@@ -135,6 +135,10 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const connected=await admin(callback);
  assert.equal(connected.location,project);
  assert.match((await admin(project)).html,/agenda@example.test/);
+ const secondCompany=await admin('/admin/projetos/vereda');
+ assert.equal(secondCompany.status,200);
+ assert.match(secondCompany.html,/Conectado · agenda@example.test/);
+ assert.match(secondCompany.html,/<summary>Agendar reunião<\/summary>/);
  assert.equal((await admin(callback)).status,400);
  assert.equal((await manager('/cliente/agenda/criar',{date:'2099-04-05',time:'11:30',duration:'30'})).status,404);
  await admin(project+'/agenda/criar',{date:'2099-04-05',time:'11:30',duration:'30'});
@@ -157,6 +161,8 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match((await admin(resolved.location)).html,/https:\/\/meet.google.com\/xyz-abcd-efg.*Copiar link/s);
  assert.match((await admin(project+'/videochamada')).html,/8x8.vc/);
  assert.notEqual((await manager('/cliente/agenda/avulsa',{})).status,303);
+ const videoCard=(await admin(project)).html;
+ assert.match(videoCard,/Sala disponível.*Entrar na sala de vídeo.*Gerenciar sala.*Retirar sala do portal/s);
  const meetingDashboard=(await manager('/cliente')).html;
  assert.match(meetingDashboard,/05\/04\/2099, às 11:30/);
  assert.match(meetingDashboard,/href="\/cliente\/videochamada">Entrar na sala de vídeo/);

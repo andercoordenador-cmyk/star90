@@ -83,7 +83,14 @@ export function operations(router,isAdmin){
   const manageMeet=isAdmin&&!embeddedEnabled()?`<p><a href="https://meet.google.com/new" target="_blank" rel="noopener noreferrer">Criar reunião no Google Meet</a>. Copie o link da reunião e salve abaixo.</p>`+
    res.locals.form(root+'/videochamada',input('url','Link da reunião do Google Meet',meetUrl,'url')+button('Salvar link'),'')+
    (meetUrl?res.locals.form(root+'/videochamada',`<input type="hidden" name="remove" value="1"><button class="link">Remover link da reunião</button>`,''):''):'';
-  const videoPanel=`<div class="panel video-call" id="videochamada"><h3>Videochamada</h3>${calendarMeetingDate(meeting)}${joinMeet}${embeddedActions(req,res,meeting,isAdmin)}${!isAdmin&&!meeting?.room&&!meetUrl?'<p>Nenhuma reunião disponível.</p>':''}${isAdmin?calendarPanel(req,res):''}${manageMeet}</div>`;
+  const {join,management}=embeddedActions(req,res,meeting,isAdmin);
+  const date=calendarMeetingDate(meeting);
+  const videoPanel=isAdmin?
+   `<div class="panel video-call admin-video" id="videochamada">
+    <div class="admin-video-header"><div><h3>Videochamada</h3><span class="video-availability${join||joinMeet?' is-ready':''}">${join?'Sala disponível':joinMeet?'Google Meet disponível':'Nenhuma sala disponível'}</span>${date}</div>${join||joinMeet}</div>
+    <div class="admin-video-footer"><div class="admin-video-calendar">${calendarPanel(req,res)}</div>${management}</div>${manageMeet}
+   </div>`:
+   `<div class="panel video-call" id="videochamada"><h3>Videochamada</h3>${date}${joinMeet}${join}${!meeting?.room&&!meetUrl?'<p>Nenhuma reunião disponível.</p>':''}</div>`;
   const pending=bills(id).find(b=>['pending','overdue'].includes(b.status));
   const body=`
    <div class="grid three"><div class="panel"><h3>Ciclo atual</h3><p>${day==null?'Aguardando início oficial':day<1?'Início programado para '+localDate(start):day<=30?'Implantar o piloto':day<=60?'Ajustar a rotina':day<=90?'Consolidar e transferir':'Calendário de 90 dias concluído'}</p><p>Dias decorridos ${day==null?'—':Math.max(0,day-1)}</p></div><div class="panel"><h3>Próximo passo</h3><p>${next?esc(next.action)+' · '+esc(next.owner)+' · '+localDate(next.due):diag?.status==='submitted'?'Aguardar revisão da consultoria':diag?.status==='validated'?'Registrar a prioridade acordada':'Preencher o diagnóstico'}</p></div><div class="panel"><h3>Próximo marco</h3><p>${open?'Dia '+open+' · '+(start?localDate(milestone(start,open)):'A definir'):'Marcos validados'}</p><p>Entregas aprovadas ${[30,60,90].filter(n=>read(id,'milestone',String(n))?.data.approved).length}/3</p></div></div>

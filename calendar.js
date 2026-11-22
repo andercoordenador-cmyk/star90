@@ -91,16 +91,18 @@ export const calendarMeetingDate=guestDate;
 export function calendarPanel(req,res){
  const {email}=req.user;
  const integration=account(email);
- if(!config())return '<p class="muted">Conecte o Google Agenda após configurar as credenciais do Google no Render.</p>';
- if(!integration)return res.locals.form(req.root+'/agenda/conectar',button('Conectar Google Agenda'),'');
+ const heading='<strong>Google Agenda</strong>';
+ if(!config())return `<div>${heading}<span class="admin-meta">Configure as credenciais no Render</span></div>`;
+ if(!integration)return `<div>${heading}<span class="admin-meta">Conta não conectada</span></div>`+
+  res.locals.form(req.root+'/agenda/conectar','<button class="admin-secondary">Conectar Google Agenda</button>','');
  const pending=read(req.project.id,'calendarPending')?.data;
  const busy=pending?.id&&!pending.completed;
- const current=`<p>Google Agenda conectado · ${esc(integration.google_email)}</p>`;
+ const current=`<div>${heading}<span class="admin-meta">Conectado · ${esc(integration.google_email)}</span></div>`;
  const options='<label>Duração<select name="duration"><option value="30">30 minutos</option><option value="60">60 minutos</option><option value="90">90 minutos</option></select></label>';
  const action=busy?
   (pending.owner===email?res.locals.form(req.root+'/agenda/criar',`<p>Reunião em criação. ${localDate(pending.start.slice(0,10))}, às ${esc(pending.start.slice(11,16))}.</p>`+button('Concluir geração do link'),''):'<p>O administrador que iniciou a reunião precisa concluir a geração do link.</p>'):
   res.locals.form(req.root+'/agenda/criar','<div class="grid three">'+input('date','Data da reunião','','date')+input('time','Horário de Brasília','','time')+options+'</div>'+button(embeddedEnabled()?'Agendar sala de vídeo':'Agendar e gerar link do Meet'),'');
- return current+action+res.locals.form(req.root+'/agenda/conectar',button('Reconectar conta Google'),'');
+ return current+`<details class="video-manage" ${busy?'open':''}><summary>Agendar reunião</summary>${action}${res.locals.form(req.root+'/agenda/conectar','<button class="admin-secondary">Reconectar conta Google</button>','')}</details>`;
 }
 export function calendarCallback(app){
  app.get('/admin/google-agenda/retorno',async(req,res)=>{

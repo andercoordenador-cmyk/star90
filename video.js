@@ -60,12 +60,15 @@ export function embeddedActions(req,res,meeting,admin){
  const available=stageId.test(meeting?.room||'');
  const {config,issues}=videoConfiguration();
  const join=available&&config?`<a class="button" href="${root}/videochamada">Entrar na sala de vídeo</a>`:'';
- if(!admin)return join;
- if(!config)return `<div class="video-setup"><p>Revise a configuração de vídeo em <strong>Render → star90 → Environment</strong>.</p><ul>${issues.map(issue=>'<li>'+esc(issue)+'</li>').join('')}</ul></div>`;
- const controls=available?
-  res.locals.form(root+'/videochamada/incorporada',`<input type="hidden" name="action" value="close">`+button('Retirar sala do portal'),''):
-  res.locals.form(root+'/videochamada/incorporada',`<input type="hidden" name="action" value="open">`+button('Abrir sala de vídeo agora'),'');
- return join+controls;
+ if(!admin)return {join,management:''};
+ if(!config){
+  const diagnostics=`<div class="video-setup"><p>Revise a configuração de vídeo em <strong>Render → star90 → Environment</strong>.</p><ul>${issues.map(issue=>'<li>'+esc(issue)+'</li>').join('')}</ul></div>`;
+  return {join,management:`<details class="video-manage"><summary>Gerenciar sala</summary>${diagnostics}</details>`};
+ }
+ const action=available?'close':'open';
+ const label=available?'Retirar sala do portal':'Abrir sala de vídeo agora';
+ const controls=res.locals.form(root+'/videochamada/incorporada',`<input type="hidden" name="action" value="${action}"><button class="admin-secondary">${label}</button>`,'');
+ return {join,management:`<details class="video-manage"><summary>Gerenciar sala</summary>${controls}</details>`};
 }
 function renderRoom(res,config,room,jwt,retry,controls='',heading='',guest=false){
  res.set('Cache-Control','private, no-store');
