@@ -59,12 +59,38 @@ export function operations(router,isAdmin){
   const continuity=published?.data.continuity;
   const material=read(id,'material')?.data.released;
   const materialPanel=(material?'<p>'+href(root,'/materiais/apostila','Baixar apostila STAR 90')+'</p>':'')+(isAdmin?res.locals.form(root+'/materiais',button(material?'Recolher apostila':'Liberar apostila'),''):'');
+  const meetUrl=read(id,'videoCall')?.data.url;
+  const joinMeet=meetUrl?`<a class="button" href="${esc(meetUrl)}" target="_blank" rel="noopener noreferrer">Entrar no Google Meet</a>`:'';
+  const manageMeet=isAdmin?`<p><a href="https://meet.google.com/new" target="_blank" rel="noopener noreferrer">Criar reunião no Google Meet</a>. Copie o link da reunião e salve abaixo.</p>`+
+   res.locals.form(root+'/videochamada',input('url','Link da reunião do Google Meet',meetUrl,'url')+button('Salvar link'),'')+
+   (meetUrl?res.locals.form(root+'/videochamada',`<input type="hidden" name="remove" value="1"><button class="link">Remover link da reunião</button>`,''):''):'';
+  const videoPanel=`<div class="panel video-call"><h3>Videochamada</h3>${joinMeet||'<p>Nenhuma reunião disponível.</p>'}${manageMeet}</div>`;
   const pending=bills(id).find(b=>['pending','overdue'].includes(b.status));
   res.locals.page(name,section(name,`
    <div class="grid three"><div class="panel"><h3>Ciclo atual</h3><p>${day==null?'Aguardando início oficial':day<1?'Início programado para '+localDate(start):day<=30?'Implantar o piloto':day<=60?'Ajustar a rotina':day<=90?'Consolidar e transferir':'Calendário de 90 dias concluído'}</p><p>Dias decorridos ${day==null?'—':Math.max(0,day-1)}</p></div><div class="panel"><h3>Próximo passo</h3><p>${next?esc(next.action)+' · '+esc(next.owner)+' · '+localDate(next.due):diag?.status==='submitted'?'Aguardar revisão da consultoria':diag?.status==='validated'?'Registrar a prioridade acordada':'Preencher o diagnóstico'}</p></div><div class="panel"><h3>Próximo marco</h3><p>${open?'Dia '+open+' · '+(start?localDate(milestone(start,open)):'A definir'):'Marcos validados'}</p><p>Entregas aprovadas ${[30,60,90].filter(n=>read(id,'milestone',String(n))?.data.approved).length}/3</p></div></div>
+   ${videoPanel}
    ${!isAdmin&&pending?`<div class="panel"><h3>Cobrança pendente</h3><p>${billInfo(pending)}</p><a class="button" href="${root}/financeiro/${pending.id}">Pagar agora</a></div>`:''}
    <div class="grid two"><div class="panel"><h3>Diagnóstico e fichas</h3><p>${diagLabels[diag?.status||'draft']}</p>${href(root,'/diagnostico','Abrir diagnóstico')}<ul class="list">${sheets.map((s,i)=>`<li>${href(root,'/fichas/'+(i+1),s[0])}</li>`).join('')}</ul>${href(root,'/financeiro','Financeiro')}${!isAdmin?' · '+href(root,'/assistente','Assistente STAR 90'):''}</div>
    <div class="panel"><h3>Marcos e pendências</h3><ul class="list">${[30,60,90].map(n=>`<li>${href(root,'/marcos/'+n,'Dia '+n)} · ${read(id,'milestone',String(n))?.data.approved?'Validado':'Pendente'}</li>`).join('')}</ul>${outstanding.slice(0,6).map(a=>`<p class="${a.due<today()?'overdue':''}">${a.due<today()?'Vencida · ':''}${esc(a.code)} · ${esc(a.action)} · ${localDate(a.due)}</p>`).join('')}${read(id,'report')?href(root,'/relatorio','Consultar relatório final'):''}${continuity?.[1]?`<h3>Compromisso de continuidade</h3><p>${esc(continuity[0])} · ${localDate(continuity[1])} · ${esc(continuity[3])}</p>`:''}<h3>Notificações</h3>${notifications.map(n=>`<p>${esc(JSON.parse(n.data).message)}</p>`).join('')||'<p>Sem notificações.</p>'}</div></div>${materialPanel}${adjustments}`));
+ });
+ router.post('/videochamada',(req,res)=>{
+  if(!isAdmin)return res.sendStatus(403);
+  const remove=req.body.remove==='1';
+  let url=null;
+  if(!remove){
+   const value=typeof req.body.url==='string'?req.body.url.trim():'';
+   try{
+    const parsed=new URL(value);
+    if(parsed.origin==='https://meet.google.com'&&!parsed.username&&!parsed.password&&/^\/[a-z]{3}-[a-z]{4}-[a-z]{3}\/?$/.test(parsed.pathname)){
+     url=parsed.origin+parsed.pathname.replace(/\/$/,'');
+    }
+   }catch{}
+   if(!url)return res.locals.go(req.root,'Cole o link da reunião do Google Meet no formato https://meet.google.com/abc-defg-hij.');
+  }
+  tx(()=>{
+   if((read(r(req),'videoCall')?.data.url||null)!==url)save(r(req),'videoCall','main',{url},by(req));
+  });
+  res.locals.go(req.root,remove?'Link da reunião removido.':'Link da reunião salvo.');
  });
  router.post('/materiais',(req,res)=>{
   if(!isAdmin)return res.sendStatus(403);

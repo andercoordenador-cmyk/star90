@@ -90,6 +90,14 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal(await login(manager,'gestor@example.test','Estrela-nova-90!'),'/cliente');
  await login(other,'vereda@example.test','Estrela-demo-90!');
  assert.equal((await other(project)).status,403);
+ await admin(project+'/videochamada',{url:'https://meet.google.com.attacker.invalid/abc-defg-hij'});
+ assert.match((await admin(project)).html,/Cole o link da reunião do Google Meet/);
+ await admin(project+'/videochamada',{url:'https://meet.google.com/abc-defg-hij?authuser=1'});
+ assert.match((await manager('/cliente')).html,/href="https:\/\/meet.google.com\/abc-defg-hij"[^>]+>Entrar no Google Meet/);
+ assert.doesNotMatch((await other('/cliente')).html,/abc-defg-hij/);
+ assert.equal((await manager('/cliente/videochamada',{remove:'1'})).status,403);
+ await admin(project+'/videochamada',{remove:'1'});
+ assert.doesNotMatch((await manager('/cliente')).html,/abc-defg-hij/);
  assert.equal((await other('/cliente/materiais/apostila')).status,404);
  await admin(project+'/materiais',{});
  assert.equal((await manager('/cliente/materiais/apostila')).status,200);
