@@ -117,3 +117,7 @@ Com a integração ativa, o administrador pode abrir uma sala imediata ou agenda
 - [Criar e gerenciar chaves JaaS](https://developer.8x8.com/jaas/docs/api-keys-overview/)
 
 Para convidar alguém sem cadastro, abra a sala da empresa como administrador, clique em **Gerar link de convidado** e compartilhe o endereço exibido. Cada empresa tem um convite independente, válido por 24 horas para a sala correspondente. Use **Revogar link** para bloquear novas entradas. Participantes já conectados permanecem sob os controles de moderação da chamada, e a autorização JaaS já emitida vence em até 15 minutos.
+
+### Recuperar administrador sem e-mail
+
+Use a opção de recuperação do Render se o envio de e-mail estiver indisponível. Configure `ADMIN_EMAIL` com o endereço administrativo existente e adicione temporariamente `ADMIN_RECOVERY_PASSWORD` com uma senha inédita de 12 a 128 caracteres. Após implantar, aguarde no log **Recuperação administrativa concluída**, entre com a nova senha e remova a variável temporária. O processo altera apenas contas administrativas existentes e invalida as sessões e os links de recuperação anteriores. A mesma solicitação é aplicada uma vez. Mantenha `SESSION_SECRET` estável.

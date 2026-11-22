@@ -7,7 +7,7 @@ import {randomUUID} from 'node:crypto';
 import {parseArgs} from 'node:util';
 import {z} from 'zod';
 import {get,all,run,tx,save,read,list,enqueue} from './db.js';
-import {secret,hash,same,password,verify,validPassword,sessions} from './auth.js';
+import {secret,hash,same,password,verify,validPassword,sessions,recoverAdmin} from './auth.js';
 import {esc,input,area,button,form,layout,landing,billInfo} from './view.js';
 import {dateOK,milestone,localDate} from './method.js';
 import {operations} from './operations.js';
@@ -175,7 +175,17 @@ app.use((error,req,res,next)=>{
  if(res.headersSent)return next(error);
  res.status(error.status||500).send('Não foi possível concluir. Volte à página e tente novamente.');
 });
-if(process.env.ADMIN_EMAIL&&process.env.ADMIN_PASSWORD){
+if(process.env.ADMIN_RECOVERY_PASSWORD){
+ const parsed=email.safeParse(process.env.ADMIN_EMAIL);
+ const result=await recoverAdmin(parsed.success?parsed.data:null,process.env.ADMIN_RECOVERY_PASSWORD);
+ const messages={
+  applied:'Recuperação administrativa concluída. Remova ADMIN_RECOVERY_PASSWORD do ambiente.',
+  invalid:'Recuperação administrativa não aplicada. Confira ADMIN_EMAIL, SESSION_SECRET e o tamanho da senha.',
+  missing:'Recuperação administrativa não aplicada. ADMIN_EMAIL precisa corresponder a uma conta administrativa existente.',
+  used:'Recuperação administrativa já aplicada anteriormente. Remova ADMIN_RECOVERY_PASSWORD do ambiente.'
+ };
+ console.log(messages[result]);
+}else if(process.env.ADMIN_EMAIL&&process.env.ADMIN_PASSWORD){
  const address=email.parse(process.env.ADMIN_EMAIL);
  if(!validPassword(process.env.ADMIN_PASSWORD))throw Error('ADMIN_PASSWORD precisa ter de 12 a 128 caracteres');
  if(!get('SELECT 1 FROM users WHERE email=?',address))run('INSERT INTO users VALUES(?,?,NULL)',address,await password(process.env.ADMIN_PASSWORD));

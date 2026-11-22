@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS admin_recoveries (
+ request TEXT PRIMARY KEY,
+ email TEXT NOT NULL REFERENCES users(email),
+ applied TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

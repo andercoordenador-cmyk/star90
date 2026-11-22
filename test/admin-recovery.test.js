@@ -1,0 +1,31 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+
+test('recupera apenas administrador existente e aplica cada senha de recuperação uma vez',async()=>{
+ process.env.DATABASE_PATH=':memory:';
+ process.env.SESSION_SECRET='test-session-secret';
+ delete process.env.TURSO_DATABASE_URL;
+ delete process.env.REQUIRE_TURSO;
+ const {run,get}=await import('../db.js');
+ const {recoverAdmin,password,verify}=await import('../auth.js');
+ const admin='admin@example.test',client='client@example.test',next='Senha-Renovada-2026!';
+ const initial=await password('Senha-Inicial-2026!');
+ run('INSERT INTO projects(id,name) VALUES(?,?)','company','Cliente');
+ run('INSERT INTO users VALUES(?,?,NULL)',admin,initial);
+ run('INSERT INTO users VALUES(?,?,?)',client,initial,'company');
+ run('INSERT INTO tokens VALUES(?,?,?,?,?)','admin-token',admin,null,'reset',Date.now()+1000);
+ run('INSERT INTO sessions VALUES(?,?,?)','admin-session',JSON.stringify({email:admin}),Date.now()+1000);
+ run('INSERT INTO sessions VALUES(?,?,?)','client-session',JSON.stringify({email:client}),Date.now()+1000);
+ assert.equal(await recoverAdmin('missing@example.test',next),'missing');
+ assert.equal(await recoverAdmin(client,next),'missing');
+ assert.equal(await recoverAdmin(admin,'short'),'invalid');
+ assert.equal(await recoverAdmin(admin,next),'applied');
+ assert.equal(await verify(get('SELECT password FROM users WHERE email=?',admin).password,next),true);
+ assert.equal(get('SELECT password FROM users WHERE email=?',client).password,initial);
+ assert.equal(get('SELECT sid FROM sessions WHERE sid=?','admin-session'),undefined);
+ assert.ok(get('SELECT sid FROM sessions WHERE sid=?','client-session'));
+ assert.equal(get('SELECT hash FROM tokens WHERE email=?',admin),undefined);
+ run('UPDATE users SET password=? WHERE email=?',initial,admin);
+ assert.equal(await recoverAdmin(admin,next),'used');
+ assert.equal(get('SELECT password FROM users WHERE email=?',admin).password,initial);
+});
