@@ -1,3 +1,4 @@
+import {rateLimit} from 'express-rate-limit';
 import {randomUUID} from 'node:crypto';
 import {all,get,run,tx,enqueue,save,list} from './db.js';
 import {same} from './auth.js';
@@ -59,6 +60,54 @@ const centsFrom=value=>{
  return Number(reais)*100+Number(cents.padEnd(2,'0'));
 };
 export function finance(router,admin){
+ if(admin){
+  const customerPath='/asaas/cliente';
+  const validCustomer=id=>typeof id==='string'&&/^cus_[a-zA-Z0-9]+$/.test(id);
+  const limit=rateLimit({windowMs:15*60000,limit:30});
+  function customerPage(req,res,{name='',customers,message}={}){
+   const url=req.root+customerPath;
+   const search=res.locals.form(url,input('name','Nome do cliente no Asaas Sandbox',name)+button('Buscar cliente'));
+   const results=customers?.map(({id,name})=>res.locals.form(url+'/vincular',
+    `<p><strong>${esc(name)}</strong> · ${esc(id)}</p><input type="hidden" name="customer" value="${esc(id)}">`+button('Vincular à empresa')
+   )).join('');
+   res.locals.page('Cliente Asaas Sandbox',section('Cliente Asaas Sandbox',
+    `<p>Empresa no portal: <strong>${esc(req.project.name)}</strong></p>`+
+    (message?`<p class="notice" role="status">${esc(message)}</p>`:'')+search+(results||'')+
+    `<p><a href="${req.root}">Voltar à empresa</a></p>`));
+  }
+  router.get(customerPath,(req,res)=>customerPage(req,res));
+  router.post(customerPath,limit,async(req,res)=>{
+   const name=typeof req.body.name==='string'?req.body.name.trim():'';
+   if(!name||name.length>120)return customerPage(req,res,{message:'Informe um nome com até 120 caracteres.'});
+   if(!process.env.ASAAS_KEY)return customerPage(req,res,{name,message:'Adicione a chave ASAAS_KEY do Sandbox no Render.'});
+   try{
+    const result=await provider('/customers?'+new URLSearchParams({name,limit:'20'}));
+    const customers=result.data.filter(c=>validCustomer(c.id)&&typeof c.name==='string').map(({id,name})=>({id,name}));
+    const message=customers.length?(result.hasMore?'Mostrando os primeiros resultados. Refine o nome para localizar outros clientes.':''): 'Nenhum cliente encontrado. Confira o nome cadastrado no Sandbox.';
+    customerPage(req,res,{name,customers,message});
+   }catch(error){
+    const message=[401,403].includes(error.statusCode)?'O Asaas recusou a chave. Confira a variável ASAAS_KEY do Sandbox no Render.':'Não foi possível consultar o Asaas Sandbox. Tente novamente.';
+    customerPage(req,res,{name,message});
+   }
+  });
+  router.post(customerPath+'/vincular',limit,async(req,res)=>{
+   const id=req.body.customer;
+   if(!validCustomer(id))return res.sendStatus(400);
+   try{
+    const customer=await provider('/customers/'+id);
+    if(customer.id!==id||customer.deleted)throw Error('Cliente indisponível');
+    tx(()=>{
+     const before=get('SELECT customer FROM projects WHERE id=?',req.project.id);
+     if(before?.customer===id)return;
+     run('UPDATE projects SET customer=? WHERE id=?',id,req.project.id);
+     save(req.project.id,'asaasCustomer','main',{customer:id},req.user.email);
+    });
+    res.locals.go(req.root,'Cliente Asaas Sandbox vinculado.');
+   }catch{
+    customerPage(req,res,{message:'O cliente não pôde ser validado no Asaas Sandbox. Faça uma nova busca.'});
+   }
+  });
+ }
  router.get('/financeiro',(req,res)=>{
   const root=req.root+'/financeiro';
   let html=bills(req.project.id).filter(b=>admin||!['draft','sending'].includes(b.status)).map(b=>`<div class="panel"><p>${billInfo(b)}</p><a href="${root}/${b.id}">${admin?'Consultar cobrança':open(b)?'Pagar agora':'Ver detalhes'}</a></div>`).join('')||'<p>Sem cobranças publicadas.</p>';

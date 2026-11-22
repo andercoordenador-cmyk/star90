@@ -67,7 +67,12 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const create=await admin('/admin/projetos',{name:'Empresa Teste'});
  const project=create.location;
  assert.match(project,/^\/admin\/projetos\//);
- await admin(project+'/config',{start:'2026-01-01',customer:'cus_1234'});
+ await admin(project+'/config',{start:'2026-01-01',customer:''});
+ const sandboxCustomers=await admin(project+'/asaas/cliente',{name:'Cliente teste'});
+ assert.match(sandboxCustomers.html,/Cliente teste.*cus_1234/s);
+ const linked=await admin(project+'/asaas/cliente/vincular',{customer:'cus_1234'});
+ assert.equal(linked.location,project);
+ assert.match((await admin(project)).html,/value="cus_1234"/);
  const invite=await admin(project+'/convite',{email:'gestor@example.test'});
  const link=invite.html.match(/href="(\/senha\/[^"]+)"/)?.[1];
  assert.ok(link,invite.html);
