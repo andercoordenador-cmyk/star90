@@ -133,7 +133,7 @@ app.use('/cliente',auth,(req,res,next)=>req.user.project?project(req,res,next):r
 adminDashboard(app);
 app.post('/admin/projetos',(req,res)=>{
  const parsed=required.safeParse(req.body.name);
- if(!parsed.success)return res.locals.go('/admin/empresas#cadastro','Informe o nome da empresa.');
+ if(!parsed.success)return res.locals.go('/admin/empresas?nova=1#cadastro','Informe o nome da empresa.');
  const id=randomUUID();
  run('INSERT INTO projects(id,name) VALUES(?,?)',id,parsed.data);
  res.locals.go('/admin/projetos/'+id,'Empresa cadastrada.');

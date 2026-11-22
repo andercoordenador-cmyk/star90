@@ -2,7 +2,7 @@ import {all,run} from './db.js';
 import {open,negotiating} from './finance.js';
 import {dateOK,localDate,today} from './method.js';
 import {embeddedEnabled} from './video.js';
-import {button,currency,esc,input,statusNames} from './view.js';
+import {button,currency,esc,input,statusNames,companyStatus,companyActivity} from './view.js';
 
 const projectUrl=id=>'/admin/projetos/'+encodeURIComponent(id);
 const billUrl=b=>projectUrl(b.project)+'/financeiro/'+encodeURIComponent(b.id);
@@ -37,7 +37,7 @@ const leads=()=>all(`SELECT l.*,coalesce(j.status,'pending') AS status FROM lead
 const meetings=()=>all(`SELECT r.project,r.data,p.name FROM records r JOIN projects p ON p.id=r.project
  WHERE r.kind='videoCall' AND r.key='main' AND json_extract(r.data,'$.start') IS NOT NULL
  ORDER BY json_extract(r.data,'$.start'),p.name`).map(r=>({...r,...JSON.parse(r.data)})).filter(m=>typeof m.start==='string'&&dateOK(m.start.slice(0,10)));
-const createCompany=()=>link('/admin/empresas#cadastro','+ Cadastrar empresa','button');
+const createCompany=()=>link('/admin/empresas?nova=1#cadastro','+ Nova empresa','button');
 const detail=(title,subtitle)=>`<div><strong>${esc(title)}</strong><span class="admin-meta">${esc(subtitle)}</span></div>`;
 function meetingRow(m,embedded){
  const time=m.start.slice(11,16)+(m.end?' – '+m.end.slice(11,16):'');
@@ -75,11 +75,10 @@ function companies(req,res){
  const normalize=value=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('pt-BR');
  const list=projects().filter(p=>normalize(p.name).includes(normalize(q))&&
   (status==='ativas'?!p.paused:status==='pausadas'?p.paused:true));
- const filters=`<form class="admin-filters" action="/admin/empresas">${input('q','Buscar empresa',q,'search',false)}${select('Status','status',[['','Todos'],['ativas','Ativas'],['pausadas','Pausadas']],status)}${button('Filtrar')}</form>`;
- const data=list.map(p=>cells(esc(p.name),esc(p.contacts||'—'),p.paused?'Pausada':'Ativa',p.activity?localDate(p.activity.slice(0,10)):'—',link(projectUrl(p.id),'Ver empresa','admin-action')));
- const create=res.locals.form('/admin/projetos',input('name','Nome da empresa')+button('Cadastrar empresa'),'');
- page(res,'Empresas',filters+table(['Empresa','Contatos','Status','Última atividade','Ação'],data,'Nenhuma empresa encontrada.')+
-  `<div id="cadastro">${panel('Cadastrar empresa',create)}</div>`,createCompany());
+ const filters=`<form class="admin-filters admin-company-filters" action="/admin/empresas"><label>Buscar por nome<input type="search" name="q" value="${esc(q)}" maxlength="300" placeholder="Digite o nome da empresa"></label>${select('Situação','status',[['','Todas'],['ativas','Ativas'],['pausadas','Pausadas']],status)}<button class="admin-secondary">Aplicar filtros</button></form>`;
+ const data=list.map(p=>cells(link(projectUrl(p.id),p.name+' →','admin-action'),esc(p.contacts||'Sem contatos'),companyStatus(p.paused),companyActivity(p.activity)));
+ const create=req.query.nova==='1'?`<div id="cadastro">${panel('Nova empresa',res.locals.form('/admin/projetos',input('name','Nome da empresa')+button('Cadastrar empresa'),''),link('/admin/empresas','Cancelar','admin-action'))}</div>`:'';
+ page(res,'Empresas',create+filters+table(['Empresa','Contatos','Situação','Última atividade'],data,'Nenhuma empresa encontrada.'),createCompany());
 }
 const dateString=date=>date.toISOString().slice(0,10);
 function addDays(day,days){

@@ -39,6 +39,51 @@ async function google(url,{access,form,body}={}){
  if(!response.ok||!data)throw Object.assign(Error('Google API'),{status:response.status,code:data?.error});
  return data;
 }
+async function calendarEvent(credentials,integration,email,meeting,title,root){
+ const tokens=await google(tokenUrl,{form:{client_id:credentials.client_id,client_secret:credentials.client_secret,grant_type:'refresh_token',refresh_token:decrypt(integration.secret,email)}});
+ const access=tokens.access_token;
+ const eventUrl=eventsUrl+'/'+meeting.id;
+ let event;
+ try{event=await google(eventUrl,{access});}catch(error){
+  if(error.status!==404)throw error;
+  try{
+   event=await google(eventsUrl+'?conferenceDataVersion=1&sendUpdates=none',{access,body:{
+    id:meeting.id,summary:title,visibility:'private',
+    start:{dateTime:meeting.start,timeZone:zone},end:{dateTime:meeting.end,timeZone:zone},
+    ...(meeting.room?{description:'Entre na sala pelo STAR 90: '+new URL(root+'/videochamada',credentials.redirect_uri).href}:{conferenceData:{createRequest:{requestId:meeting.id,conferenceSolutionKey:{type:'hangoutsMeet'}}}})
+   }});
+  }catch(error){
+   if(error.status!==409)throw error;
+   event=await google(eventUrl,{access});
+  }
+ }
+ return event;
+}
+const meetLink=event=>{
+ const url=event.hangoutLink||event.conferenceData?.entryPoints?.find(point=>point.entryPointType==='video')?.uri;
+ return /^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(url||'')?url:'';
+};
+const meetRejected=event=>event.conferenceData?.createRequest?.status?.statusCode==='failure';
+const instantRecord=(project,email)=>read(project,'instantMeet',email)?.data;
+export function instantMeetingPanel(req,res){
+ const {email}=req.user;
+ const meeting=instantRecord(req.project.id,email);
+ const root=req.root;
+ const integration=account(email);
+ let content;
+ if(!config())content='<p>O Google Agenda ainda precisa ser configurado.</p>';
+ else if(!integration)content=res.locals.form(root+'/agenda/conectar',button('Conectar Google Agenda'),'');
+ else if(meeting?.url&&meeting.expires>Date.now()&&meeting.google===integration.google_email){
+  content=`<label for="instant-meet-link">Link do Google Meet</label><input id="instant-meet-link" readonly value="${esc(meeting.url)}">
+  <div class="admin-meet-links"><button type="button" class="admin-secondary" data-copy="instant-meet-link" data-copy-success="Link copiado." data-copy-failure="Selecione e copie o link acima.">Copiar link</button>
+  <a class="button" href="${esc(meeting.url)}" target="_blank" rel="noopener noreferrer">Abrir Google Meet</a><p role="status"></p></div>`;
+ }else{
+  const pending=meeting?.expires>Date.now()&&!meeting.failed&&meeting.google===integration.google_email;
+  content='<p>Gere um link do Google Meet para esta empresa.</p>'+
+   res.locals.form(root+'/agenda/avulsa',button(pending?'Concluir geração do link':'Gerar link do Meet'),'');
+ }
+ return `<details class="admin-meet" id="reuniao-avulsa"${req.query.reuniao==='avulsa'?' open':''}><summary class="button">+ Reunião avulsa</summary><div class="panel admin-meet-popover"><h2>Reunião avulsa</h2>${content}</div></details>`;
+}
 function guestDate(meeting){
  return meeting?.start?`<p>${localDate(meeting.start.slice(0,10))}, às ${esc(meeting.start.slice(11,16))} (horário de Brasília)</p>`:'';
 }
@@ -86,6 +131,35 @@ export function calendarRoutes(router){
   url.search=new URLSearchParams({client_id:credentials.client_id,redirect_uri:credentials.redirect_uri,scope:'openid email '+scope,response_type:'code',access_type:'offline',prompt:'consent select_account',state,code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')});
   res.redirect(303,url.href);
  });
+ router.post('/agenda/avulsa',async(req,res)=>{
+  const {email}=req.user;
+  const {id:project,name}=req.project;
+  const destination=req.root+'?reuniao=avulsa#reuniao-avulsa';
+  const credentials=config(),integration=account(email);
+  if(!credentials||!integration)return res.locals.go(destination,'Conecte o Google Agenda para gerar o link.');
+  const meeting=tx(()=>{
+   const current=instantRecord(project,email);
+   const now=Date.now();
+   if(current?.expires>now&&!current.failed&&current.google===integration.google_email)return current;
+   const expires=now+30*60000;
+   const localTime=ms=>new Intl.DateTimeFormat('sv-SE',{dateStyle:'short',timeStyle:'medium',timeZone:zone}).format(ms).replace(' ','T');
+   const next={id:randomUUID().replace(/-/g,''),google:integration.google_email,start:localTime(now),end:localTime(expires),expires};
+   save(project,'instantMeet',email,next,email);
+   return next;
+  });
+  if(meeting.url)return res.locals.go(destination);
+  try{
+   const event=await calendarEvent(credentials,integration,email,meeting,'Reunião avulsa · '+name,req.root);
+   const url=meetLink(event),failed=meetRejected(event);
+   if(url||failed)tx(()=>{
+    const current=instantRecord(project,email);
+    if(current?.id===meeting.id&&!current.url)save(project,'instantMeet',email,{...meeting,url,failed},email);
+   });
+   res.locals.go(destination,url?'Link do Meet pronto.':failed?'O Google recusou a geração do link.':'O Google ainda está gerando o link. Clique em Concluir geração do link.');
+  }catch{
+   res.locals.go(destination,'Não foi possível falar com o Google Agenda. Tente concluir a geração do link ou reconecte sua conta na seção Reuniões.');
+  }
+ });
  router.post('/agenda/criar',async(req,res)=>{
   const credentials=config(),email=req.user.email,project=req.project.id;
   const integration=account(email);
@@ -103,23 +177,7 @@ export function calendarRoutes(router){
   }
   if(meeting.owner!==email||meeting.google!==integration.google_email)return res.locals.go(req.root,'Use a conta Google que iniciou a reunião.');
   try{
-   const tokens=await google(tokenUrl,{form:{client_id:credentials.client_id,client_secret:credentials.client_secret,grant_type:'refresh_token',refresh_token:decrypt(integration.secret,email)}});
-   const access=tokens.access_token;
-   const eventUrl=eventsUrl+'/'+meeting.id;
-   let event;
-   try{event=await google(eventUrl,{access});}catch(error){
-    if(error.status!==404)throw error;
-    try{
-     event=await google(eventsUrl+'?conferenceDataVersion=1&sendUpdates=none',{access,body:{
-      id:meeting.id,summary:'STAR 90 · '+req.project.name,visibility:'private',
-      start:{dateTime:meeting.start,timeZone:zone},end:{dateTime:meeting.end,timeZone:zone},
-      ...(meeting.room?{description:'Entre na sala pelo STAR 90: '+new URL('/admin/projetos/'+project+'/videochamada',credentials.redirect_uri).href}:{conferenceData:{createRequest:{requestId:meeting.id,conferenceSolutionKey:{type:'hangoutsMeet'}}}})
-     }});
-    }catch(error){
-     if(error.status!==409)throw error;
-     event=await google(eventUrl,{access});
-    }
-   }
+   const event=await calendarEvent(credentials,integration,email,meeting,'STAR 90 · '+req.project.name,req.root);
    if(meeting.room){
     tx(()=>{
      const pending=read(project,'calendarPending')?.data;
@@ -129,9 +187,9 @@ export function calendarRoutes(router){
     });
     return res.locals.go(req.root,'Reunião agendada. O cliente pode entrar na sala dentro do STAR 90.');
    }
-   const meet=event.hangoutLink||event.conferenceData?.entryPoints?.find(point=>point.entryPointType==='video')?.uri;
-   if(!/^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(meet||'')){
-    if(event.conferenceData?.createRequest?.status?.statusCode==='failure'){
+   const meet=meetLink(event);
+   if(!meet){
+    if(meetRejected(event)){
      tx(()=>{if(read(project,'calendarPending')?.data.id===meeting.id)save(project,'calendarPending','main',{...meeting,completed:true},email);});
      return res.locals.go(req.root,'O evento foi criado, mas o Google recusou o link do Meet. Confira o evento no Google Agenda.');
     }

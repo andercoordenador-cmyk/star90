@@ -1,10 +1,10 @@
 import {embeddedActions,embeddedEnabled,videoRoutes} from './video.js';
-import {calendarMeetingDate,calendarPanel} from './calendar.js';
+import {calendarMeetingDate,calendarPanel,instantMeetingPanel} from './calendar.js';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {get,all,tx,save,read,list,enqueue} from './db.js';
 import {diagnostic,sheets,checks,today,dayDiff,dateOK,milestone,localDate,metrics} from './method.js';
-import {esc,input,area,button,billInfo} from './view.js';
+import {esc,input,area,button,billInfo,companyStatus,companyActivity} from './view.js';
 import {bills} from './finance.js';
 const text=(body,name)=>typeof body[name]==='string'?body[name].trim().slice(0,2000):'';
 const fields=(body,count,prefix='f')=>Array.from({length:count},(_,i)=>text(body,prefix+i));
@@ -46,6 +46,21 @@ function report(project){
  const closed=[30,60,90].map(day=>`Dia ${day}\n`+sheets[4].slice(1).map((label,i)=>label+': '+(getData('sheet5',String(day))?.values[i]||'—')).join('\n'));
  return ['STAR 90 | Relatório final',project.name,...rows.map(row=>row.join(' | ')),...detail,'Comparabilidade: '+(getData('sheet6')?.values[1]||'—'),'Decisão: '+(getData('sheet6')?.values[0]||'—'),'Proposta inicial: '+(getData('sheet2')?.values.at(-1)||'—'),...closed,'Continuidade',...sheets[6].slice(1).map((label,i)=>label+': '+getData('sheet7')?.values[i])].join('\n\n');
 }
+function companyHeader(req,res){
+ const {id,name,paused}=req.project;
+ const contacts=all('SELECT email FROM users WHERE project=? ORDER BY email',id).map(user=>user.email);
+ const activity=get('SELECT max(at) AS latest FROM history WHERE project=?',id)?.latest;
+ const shortcuts=[
+  ['Diagnóstico','/diagnostico','Ver diagnóstico'],
+  ['Reuniões','#videochamada','Ver reuniões'],
+  ['Financeiro','/financeiro','Ver cobranças'],
+  ['Pendências','#pendencias','Ver pendências']
+ ];
+ return `<nav class="company-breadcrumb" aria-label="Caminho da página"><a href="/admin/empresas">Empresas</a><span aria-hidden="true">›</span><span aria-current="page">${esc(name)}</span></nav>
+ <div class="admin-heading"><div class="company-title"><h1>${esc(name)}</h1>${companyStatus(paused)}</div>${instantMeetingPanel(req,res)}</div>
+ <dl class="panel company-data"><div><dt>Contatos</dt><dd>${esc(contacts.join(', ')||'Sem contato cadastrado')}</dd></div><div><dt>Última atividade</dt><dd>${companyActivity(activity)}</dd></div></dl>
+ <nav class="company-shortcuts" aria-label="Atalhos da empresa">${shortcuts.map(([title,path,label])=>`<a class="panel" href="${esc(req.root+path)}"><span><strong>${title}</strong><span class="admin-meta">${label}</span></span><span aria-hidden="true">›</span></a>`).join('')}</nav>`;
+}
 export function operations(router,isAdmin){
  videoRoutes(router,isAdmin);
  router.get('/',(req,res)=>{
@@ -70,12 +85,13 @@ export function operations(router,isAdmin){
    (meetUrl?res.locals.form(root+'/videochamada',`<input type="hidden" name="remove" value="1"><button class="link">Remover link da reunião</button>`,''):''):'';
   const videoPanel=`<div class="panel video-call" id="videochamada"><h3>Videochamada</h3>${calendarMeetingDate(meeting)}${joinMeet}${embeddedActions(req,res,meeting,isAdmin)}${!isAdmin&&!meeting?.room&&!meetUrl?'<p>Nenhuma reunião disponível.</p>':''}${isAdmin?calendarPanel(req,res):''}${manageMeet}</div>`;
   const pending=bills(id).find(b=>['pending','overdue'].includes(b.status));
-  res.locals.page(name,section(name,`
+  const body=`
    <div class="grid three"><div class="panel"><h3>Ciclo atual</h3><p>${day==null?'Aguardando início oficial':day<1?'Início programado para '+localDate(start):day<=30?'Implantar o piloto':day<=60?'Ajustar a rotina':day<=90?'Consolidar e transferir':'Calendário de 90 dias concluído'}</p><p>Dias decorridos ${day==null?'—':Math.max(0,day-1)}</p></div><div class="panel"><h3>Próximo passo</h3><p>${next?esc(next.action)+' · '+esc(next.owner)+' · '+localDate(next.due):diag?.status==='submitted'?'Aguardar revisão da consultoria':diag?.status==='validated'?'Registrar a prioridade acordada':'Preencher o diagnóstico'}</p></div><div class="panel"><h3>Próximo marco</h3><p>${open?'Dia '+open+' · '+(start?localDate(milestone(start,open)):'A definir'):'Marcos validados'}</p><p>Entregas aprovadas ${[30,60,90].filter(n=>read(id,'milestone',String(n))?.data.approved).length}/3</p></div></div>
    ${videoPanel}
    ${!isAdmin&&pending?`<div class="panel"><h3>Cobrança pendente</h3><p>${billInfo(pending)}</p><a class="button" href="${root}/financeiro/${pending.id}">Pagar agora</a></div>`:''}
    <div class="grid two"><div class="panel"><h3>Diagnóstico e fichas</h3><p>${diagLabels[diag?.status||'draft']}</p>${href(root,'/diagnostico','Abrir diagnóstico')}<ul class="list">${sheets.map((s,i)=>`<li>${href(root,'/fichas/'+(i+1),s[0])}</li>`).join('')}</ul>${href(root,'/financeiro','Financeiro')}${!isAdmin?' · '+href(root,'/assistente','Assistente STAR 90'):''}</div>
-   <div class="panel"><h3>Marcos e pendências</h3><ul class="list">${[30,60,90].map(n=>`<li>${href(root,'/marcos/'+n,'Dia '+n)} · ${read(id,'milestone',String(n))?.data.approved?'Validado':'Pendente'}</li>`).join('')}</ul>${outstanding.slice(0,6).map(a=>`<p class="${a.due<today()?'overdue':''}">${a.due<today()?'Vencida · ':''}${esc(a.code)} · ${esc(a.action)} · ${localDate(a.due)}</p>`).join('')}${read(id,'report')?href(root,'/relatorio','Consultar relatório final'):''}${continuity?.[1]?`<h3>Compromisso de continuidade</h3><p>${esc(continuity[0])} · ${localDate(continuity[1])} · ${esc(continuity[3])}</p>`:''}<h3>Notificações</h3>${notifications.map(n=>`<p>${esc(JSON.parse(n.data).message)}</p>`).join('')||'<p>Sem notificações.</p>'}</div></div>${materialPanel}${adjustments}`));
+   <div class="panel" id="pendencias"><h3>Marcos e pendências</h3><ul class="list">${[30,60,90].map(n=>`<li>${href(root,'/marcos/'+n,'Dia '+n)} · ${read(id,'milestone',String(n))?.data.approved?'Validado':'Pendente'}</li>`).join('')}</ul>${outstanding.slice(0,6).map(a=>`<p class="${a.due<today()?'overdue':''}">${a.due<today()?'Vencida · ':''}${esc(a.code)} · ${esc(a.action)} · ${localDate(a.due)}</p>`).join('')}${read(id,'report')?href(root,'/relatorio','Consultar relatório final'):''}${continuity?.[1]?`<h3>Compromisso de continuidade</h3><p>${esc(continuity[0])} · ${localDate(continuity[1])} · ${esc(continuity[3])}</p>`:''}<h3>Notificações</h3>${notifications.map(n=>`<p>${esc(JSON.parse(n.data).message)}</p>`).join('')||'<p>Sem notificações.</p>'}</div></div>${materialPanel}${adjustments}`;
+  res.locals.page(name,isAdmin?`<section class="admin-content"><div class="wrap">${companyHeader(req,res)}${body}</div></section>`:section(name,body));
  });
  router.post('/videochamada',(req,res)=>{
   if(!isAdmin)return res.sendStatus(403);

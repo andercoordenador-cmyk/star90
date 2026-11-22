@@ -81,6 +81,8 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const project=create.location;
  assert.match(project,/^\/admin\/projetos\//);
  assert.match((await admin('/admin/empresas?q=EMPRESA+TESTE')).html,/Empresa Teste/);
+ assert.ok((await admin('/admin/empresas?q=EMPRESA+TESTE')).html.includes('href="'+project+'">Empresa Teste →'));
+ assert.match((await admin(project)).html,/Reunião avulsa.*Contatos.*Última atividade/s);
  assert.doesNotMatch((await admin('/admin/empresas?q=inexistente')).html,/Ver empresa/);
  await admin(project+'/config',{start:'2026-01-01',customer:''});
  const sandboxCustomers=await admin(project+'/asaas/cliente',{name:'Cliente teste'});
@@ -137,6 +139,12 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(monthly.html,/data=2099-05-01" aria-label="Próximo período"/);
  assert.match(monthly.html,/Empresa Teste.*11:30/s);
  assert.notEqual((await manager('/admin/agenda')).status,200);
+ const instant=await admin(project+'/agenda/avulsa',{});
+ assert.match((await admin(instant.location)).html,/Concluir geração do link/);
+ const resolved=await admin(project+'/agenda/avulsa',{});
+ assert.match((await admin(resolved.location)).html,/https:\/\/meet.google.com\/xyz-abcd-efg.*Copiar link/s);
+ assert.match((await admin(project+'/videochamada')).html,/8x8.vc/);
+ assert.notEqual((await manager('/cliente/agenda/avulsa',{})).status,303);
  const meetingDashboard=(await manager('/cliente')).html;
  assert.match(meetingDashboard,/05\/04\/2099, às 11:30/);
  assert.match(meetingDashboard,/href="\/cliente\/videochamada">Entrar na sala de vídeo/);
