@@ -4,16 +4,32 @@ import {esc,button} from './view.js';
 
 const host='8x8.vc';
 const stageId=/^star90[a-f0-9]{32}$/;
-function configuration(){
- const {JAAS_APP_ID:app,JAAS_KEY_ID:keyId,JAAS_PRIVATE_KEY:raw}=process.env;
- if(!/^vpaas-magic-cookie-[a-zA-Z0-9-]+$/.test(app||'')||!raw||!keyId)return;
- const kid=keyId.includes('/')?keyId:app+'/'+keyId;
- if(!kid.startsWith(app+'/')||!/^vpaas-magic-cookie-[a-zA-Z0-9-]+\/[a-zA-Z0-9_-]+$/.test(kid))return;
- try{
-  const key=createPrivateKey(raw.replace(/\\n/g,'\n'));
-  if(key.asymmetricKeyType==='rsa')return {app,kid,key};
- }catch{}
+export function videoConfiguration(env=process.env){
+ const app=env.JAAS_APP_ID?.trim()||'';
+ const keyId=env.JAAS_KEY_ID?.trim()||'';
+ const raw=env.JAAS_PRIVATE_KEY?.trim()||'';
+ const issues=[];
+ if(!app)issues.push('JAAS_APP_ID está ausente.');
+ else if(!/^vpaas-magic-cookie-[a-zA-Z0-9-]+$/.test(app))issues.push('JAAS_APP_ID deve ser o ID do aplicativo, começando com vpaas-magic-cookie-. Copie com a tradução da página desativada.');
+ const shortId=keyId.includes('/')?keyId.split('/').at(-1):keyId;
+ if(!keyId)issues.push('JAAS_KEY_ID está ausente.');
+ else if(!/^[a-zA-Z0-9_-]+$/.test(shortId)||keyId.includes('/')&&keyId!==app+'/'+shortId)issues.push('JAAS_KEY_ID deve ser o trecho após a barra ou o ID completo da chave do mesmo aplicativo.');
+ let key;
+ if(!raw)issues.push('JAAS_PRIVATE_KEY está ausente.');
+ else{
+  const pem=raw.replace(/\\r\\n|\\n/g,'\n').trim().replace(/^["']|["']$/g,'').trim();
+  const block=pem.match(/^-----BEGIN (RSA PRIVATE KEY|PRIVATE KEY)-----([\sA-Za-z0-9+/=]+)-----END \1-----$/);
+  try{
+   if(block){
+    const lines=block[2].replace(/\s/g,'').match(/.{1,64}/g);
+    if(lines)key=createPrivateKey('-----BEGIN '+block[1]+'-----\n'+lines.join('\n')+'\n-----END '+block[1]+'-----');
+   }
+  }catch{}
+  if(key?.asymmetricKeyType!=='rsa')issues.push('JAAS_PRIVATE_KEY deve conter o arquivo privado RSA inteiro, incluindo as linhas BEGIN e END.');
+ }
+ return issues.length?{issues,config:null}:{issues,config:{app,kid:app+'/'+shortId,key}};
 }
+const configuration=()=>videoConfiguration().config;
 export const embeddedEnabled=()=>Boolean(configuration());
 export const newRoom=()=> 'star90'+randomUUID().replace(/-/g,'');
 const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -33,9 +49,10 @@ function credentials(config,{room,user,admin}){
 export function embeddedActions(req,res,meeting,admin){
  const root=req.root;
  const available=stageId.test(meeting?.room||'');
- const join=available&&embeddedEnabled()?`<a class="button" href="${root}/videochamada">Entrar na sala de vídeo</a>`:'';
+ const {config,issues}=videoConfiguration();
+ const join=available&&config?`<a class="button" href="${root}/videochamada">Entrar na sala de vídeo</a>`:'';
  if(!admin)return join;
- if(!embeddedEnabled())return '<p class="muted">Configure o serviço de vídeo para abrir a sala dentro do portal.</p>';
+ if(!config)return `<div class="video-setup"><p>Revise a configuração de vídeo em <strong>Render → star90 → Environment</strong>.</p><ul>${issues.map(issue=>'<li>'+esc(issue)+'</li>').join('')}</ul></div>`;
  const controls=available?
   res.locals.form(root+'/videochamada/incorporada',`<input type="hidden" name="action" value="close">`+button('Retirar sala do portal'),''):
   res.locals.form(root+'/videochamada/incorporada',`<input type="hidden" name="action" value="open">`+button('Abrir sala de vídeo agora'),'');
