@@ -87,30 +87,87 @@ function addDays(day,days){
  date.setUTCDate(date.getUTCDate()+days);
  return dateString(date);
 }
+const agendaPath='/admin/agenda';
+const calendarViews=[['dia','Dia'],['semana','Semana'],['mes','Mês']];
+const dayNames=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+const calendarUrl=(view,date)=>query(agendaPath,{visao:view,data:date});
+const weekStart=day=>addDays(day,-((new Date(day+'T12:00:00Z').getUTCDay()+6)%7));
+const consecutiveDays=(start,count)=>Array.from({length:count},(_,i)=>addDays(start,i));
+const formatDate=(date,options)=>new Intl.DateTimeFormat('pt-BR',{...options,timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
+function monthStart(day,offset=0){
+ const date=new Date(day.slice(0,7)+'-01T12:00:00Z');
+ date.setUTCMonth(date.getUTCMonth()+offset);
+ return dateString(date);
+}
+function calendarEvent(m,embedded){
+ return `<div class="admin-calendar-event">${meetingRow(m,embedded)}</div>`;
+}
+function calendarGrid(view,selected,now,list,embedded){
+ const byDay=new Map();
+ for(const meeting of list){
+  const day=meeting.start.slice(0,10);
+  if(!byDay.has(day))byDay.set(day,[]);
+  byDay.get(day).push(meeting);
+ }
+ const events=day=>byDay.get(day)||[];
+ const current=day=>day===now?' data-today':'';
+ if(view==='mes'){
+  const first=monthStart(selected);
+  const last=addDays(monthStart(selected,1),-1);
+  const start=weekStart(first);
+  const end=addDays(weekStart(last),6);
+  const html=[];
+  for(let day=start;day<=end;day=addDays(day,7)){
+   html.push('<tr>'+consecutiveDays(day,7).map(date=>`<td${current(date)}${date.slice(0,7)!==first.slice(0,7)?' data-other-month':''}>
+    <a class="admin-calendar-date" href="${esc(calendarUrl('dia',date))}" aria-label="${localDate(date)}">${Number(date.slice(8))}</a>
+    ${events(date).map(m=>calendarEvent(m,embedded)).join('')}</td>`).join('')+'</tr>');
+  }
+  return `<table class="admin-calendar-month"><thead><tr>${dayNames.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${html.join('')}</tbody></table>`;
+ }
+ const days=view==='dia'?[selected]:consecutiveDays(weekStart(selected),7);
+ const hourOf=m=>Number(m.start.slice(11,13));
+ const hours=days.flatMap(events).map(hourOf).filter(hour=>Number.isInteger(hour)&&hour>=0&&hour<24);
+ const first=Math.min(8,...hours);
+ const last=Math.max(18,...hours);
+ const headers=days.map(day=>`<th scope="col"${current(day)}>${link(calendarUrl('dia',day),formatDate(day,{weekday:'short',day:'numeric',month:'short'}))}</th>`).join('');
+ const html=Array.from({length:last-first+1},(_,index)=>{
+  const hour=first+index;
+  return `<tr><th scope="row">${String(hour).padStart(2,'0')}:00</th>${days.map(day=>`<td${current(day)}>${events(day).filter(m=>hourOf(m)===hour).map(m=>calendarEvent(m,embedded)).join('')}</td>`).join('')}</tr>`;
+ });
+ return `<table class="admin-calendar-time${view==='dia'?' admin-calendar-single':''}"><thead><tr><th scope="col">Hora</th>${headers}</tr></thead><tbody>${html.join('')}</tbody></table>`;
+}
 function agenda(req,res){
- const requested=text(req.query.semana);
+ const requested=text(req.query.data)||text(req.query.semana);
  const now=today();
- const selected=dateOK(requested)&&requested>='1900-01-07'&&requested<='9999-12-25'?requested:now;
- const weekday=new Date(selected+'T12:00:00Z').getUTCDay();
- const monday=addDays(selected,-((weekday+6)%7));
- const days=Array.from({length:7},(_,i)=>addDays(monday,i));
+ const selected=dateOK(requested)&&requested>='1900-01-01'&&requested<='9999-11-30'?requested:now;
+ const view=calendarViews.some(([key])=>key===req.query.visao)?req.query.visao:'semana';
+ const label=calendarViews.find(([key])=>key===view)[1];
+ const period=view==='mes'?formatDate(selected,{month:'long',year:'numeric'}):
+  view==='dia'?formatDate(selected,{weekday:'long',day:'numeric',month:'long',year:'numeric'}):
+  localDate(weekStart(selected))+' a '+localDate(addDays(weekStart(selected),6));
+ const step=direction=>view==='mes'?monthStart(selected,direction):addDays(selected,direction*(view==='dia'?1:7));
+ const periodLink=(day,icon,description)=>`<a class="admin-calendar-control" href="${esc(calendarUrl(view,day))}" aria-label="${description}">${icon}</a>`;
+ const toolbar=`<div class="admin-calendar-toolbar"><nav aria-label="Navegar pelas datas">
+  ${periodLink(now,'Hoje','Ir para hoje')}${periodLink(step(-1),'‹','Período anterior')}${periodLink(step(1),'›','Próximo período')}</nav>
+  <strong>${period}</strong><span class="admin-meta">Horário de Brasília</span></div>`;
+ const menu=`<details class="admin-calendar-views"><summary aria-label="Visualização da agenda: ${label}">${label} <span aria-hidden="true">▾</span></summary>
+  <nav aria-label="Visualizações da agenda">${calendarViews.map(([key,title])=>`<a href="${esc(calendarUrl(key,selected))}"${key===view?' aria-current="page"':''}>${title}</a>`).join('')}</nav></details>`;
  const list=meetings();
  const embedded=list.some(m=>m.room)&&embeddedEnabled();
  const upcoming=list.find(m=>Date.parse(m.end||m.start)>Date.now());
- const weekLink=(day,label)=>link(query('/admin/agenda',{semana:day}),label,'admin-action');
- const weekNav=`<div class="admin-week-nav">${weekLink(addDays(monday,-7),'‹ Semana anterior')}<strong>${localDate(monday)} a ${localDate(days.at(-1))}</strong>${weekLink(addDays(monday,7),'Próxima semana ›')}${link('/admin/agenda','Semana atual','admin-action')}</div>`;
- const labels=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
- const week=`<div class="admin-week" role="region" aria-label="Dias da semana" tabindex="0">${days.map((day,i)=>`<div class="admin-day"${day===now?' data-today':''}><h3>${labels[i]} · ${day.slice(8,10)}</h3>${rows(list.filter(m=>m.start.startsWith(day)),m=>meetingRow(m,embedded),'Sem reuniões')}</div>`).join('')}</div>`;
  const next=upcoming?`<p>${localDate(upcoming.start.slice(0,10))} · Horário de Brasília</p><div class="admin-meeting">${meetingRow(upcoming,embedded)}</div>`:empty('Nenhuma reunião futura.');
- const picker=projectPicker('/admin/agenda','Agendar reunião','#videochamada',req.query.empresa);
- page(res,'Agenda',weekNav+panel('Calendário semanal',week)+`<div class="admin-split">${panel('Próxima reunião',next)}<div id="agendar">${panel('Agendar reunião',picker)}</div></div>`,link('#agendar','+ Agendar reunião','button'));
+ const state=`<input type="hidden" name="visao" value="${view}"><input type="hidden" name="data" value="${selected}">`;
+ const picker=projectPicker(agendaPath,'Agendar reunião','#videochamada',req.query.empresa,state);
+ page(res,'Agenda',`<div class="admin-agenda">${toolbar}<div class="admin-calendar-grid" role="region" aria-label="Calendário · ${label}" tabindex="0">${calendarGrid(view,selected,now,list,embedded)}</div>
+  <div class="admin-split">${panel('Próxima reunião',next)}<div id="agendar">${panel('Agendar reunião',picker)}</div></div></div>`,
+  `<div class="admin-agenda-actions">${menu}${link('#agendar','+ Agendar reunião','button')}</div>`);
 }
-function projectPicker(url,label,suffix,selected){
+function projectPicker(url,label,suffix,selected,fields=''){
  const list=projects();
  const company=list.find(p=>p.id===selected);
  if(company)return `<p>${link(projectUrl(company.id)+suffix,label+' · '+company.name,'button')}</p>`;
  if(!list.length)return empty('Cadastre uma empresa para continuar.')+createCompany();
- return `<form class="admin-filters" action="${url}">${select('Empresa','empresa',list.map(p=>[p.id,p.name]),'')}${button('Continuar')}</form>`;
+ return `<form class="admin-filters" action="${url}">${fields}${select('Empresa','empresa',list.map(p=>[p.id,p.name]),'')}${button('Continuar')}</form>`;
 }
 function finances(req,res){
  const active=choice(financeFilters,req.query.status);

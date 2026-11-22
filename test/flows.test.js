@@ -127,6 +127,15 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match((await admin(project)).html,/Concluir geração do link/);
  await admin(project+'/agenda/criar',{});
  assert.match((await admin('/admin/agenda?semana=2099-04-05')).html,/Empresa Teste.*11:30.*Abrir sala/s);
+ const daily=await admin('/admin/agenda?visao=dia&data=2099-04-05');
+ assert.match(daily.html,/aria-label="Calendário · Dia"/);
+ assert.match(daily.html,/Empresa Teste.*11:30.*Abrir sala/s);
+ assert.match(daily.html,/data=2099-04-06" aria-label="Próximo período"/);
+ const monthly=await admin('/admin/agenda?visao=mes&data=2099-04-30');
+ assert.match(monthly.html,/abril de 2099/);
+ assert.match(monthly.html,/data=2099-04-30" aria-label="30\/04\/2099">30/);
+ assert.match(monthly.html,/data=2099-05-01" aria-label="Próximo período"/);
+ assert.match(monthly.html,/Empresa Teste.*11:30/s);
  assert.notEqual((await manager('/admin/agenda')).status,200);
  const meetingDashboard=(await manager('/cliente')).html;
  assert.match(meetingDashboard,/05\/04\/2099, às 11:30/);
