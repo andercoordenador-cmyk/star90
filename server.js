@@ -109,7 +109,7 @@ app.post('/senha/:token',throttle(10),async(req,res)=>{
 });
 const auth=(req,res,next)=>{
  if(req.user)return next();
- if(/^\/cliente\/financeiro\/[a-f0-9-]{36}\?retorno=1$/.test(req.originalUrl))req.session.returnTo=req.originalUrl;
+ if(req.originalUrl==='/cliente/videochamada'||/^\/cliente\/financeiro\/[a-f0-9-]{36}\?retorno=1$/.test(req.originalUrl))req.session.returnTo=req.originalUrl;
  res.redirect('/entrar');
 };
 const admin=(req,res,next)=>req.user&&!req.user.project?next():res.sendStatus(403);

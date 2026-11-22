@@ -107,3 +107,11 @@ Por padrão, a fatura hospedada não solicita redirecionamento ao final. Se a co
 5. Escolha data, horário de Brasília e duração em **Agendar e gerar link do Meet**. Se o Google estiver preparando a conferência, use **Concluir geração do link**. Assim que o link estiver pronto, o cliente vê a data e o botão **Entrar no Google Meet** na área dele. O evento fica privado na agenda, o portal não envia convites por e-mail e o anfitrião usa os controles de entrada do Google Meet.
 
 - [Configurar OAuth no Google Cloud](https://developers.google.com/identity/protocols/oauth2/web-server)
+
+### Videochamada incorporada
+
+O STAR 90 usa o Jitsi as a Service (JaaS da 8x8) para abrir câmera e áudio na área da empresa. No Render, configure `JAAS_APP_ID`, `JAAS_KEY_ID` e `JAAS_PRIVATE_KEY` com as credenciais da conta JaaS. Cole a chave privada RSA em PEM, incluindo a primeira e a última linha. Mantenha a chave apenas nas variáveis do servidor.
+
+Com a integração ativa, o administrador pode abrir uma sala imediata ou agendar a sala pelo Google Agenda. O evento aponta para o portal STAR 90. O cliente entra pela página protegida `/cliente/videochamada` e recebe autorização temporária para a sala da empresa. O Google Agenda e o serviço de vídeo têm credenciais independentes. Os links de Meet salvos anteriormente continuam disponíveis no portal.
+
+- [Criar e gerenciar chaves JaaS](https://developer.8x8.com/jaas/docs/api-keys-overview/)

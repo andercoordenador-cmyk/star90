@@ -1,3 +1,4 @@
+import {embeddedEnabled,newRoom} from './video.js';
 import {createCipheriv,createDecipheriv,createHash,randomBytes,randomUUID} from 'node:crypto';
 import {get,run,read,save,tx} from './db.js';
 import {dateOK,localDate} from './method.js';
@@ -53,7 +54,7 @@ export function calendarPanel(req,res){
  const options='<label>Duração<select name="duration"><option value="30">30 minutos</option><option value="60">60 minutos</option><option value="90">90 minutos</option></select></label>';
  const action=busy?
   (pending.owner===email?res.locals.form(req.root+'/agenda/criar',`<p>Reunião em criação. ${localDate(pending.start.slice(0,10))}, às ${esc(pending.start.slice(11,16))}.</p>`+button('Concluir geração do link'),''):'<p>O administrador que iniciou a reunião precisa concluir a geração do link.</p>'):
-  res.locals.form(req.root+'/agenda/criar','<div class="grid three">'+input('date','Data da reunião','','date')+input('time','Horário de Brasília','','time')+options+'</div>'+button('Agendar e gerar link do Meet'),'');
+  res.locals.form(req.root+'/agenda/criar','<div class="grid three">'+input('date','Data da reunião','','date')+input('time','Horário de Brasília','','time')+options+'</div>'+button(embeddedEnabled()?'Agendar sala de vídeo':'Agendar e gerar link do Meet'),'');
  return current+action+res.locals.form(req.root+'/agenda/conectar',button('Reconectar conta Google'),'');
 }
 export function calendarCallback(app){
@@ -97,7 +98,7 @@ export function calendarRoutes(router){
    const now=new Intl.DateTimeFormat('sv-SE',{dateStyle:'short',timeStyle:'medium',timeZone:zone}).format(new Date()).replace(' ','T');
    if(start<=now)return res.locals.go(req.root,'Escolha um horário futuro.');
    const end=new Date(Date.parse(start+'Z')+Number(duration)*60000).toISOString().slice(0,19);
-   meeting={id:randomUUID().replace(/-/g,''),owner:email,google:integration.google_email,start,end};
+   meeting={id:randomUUID().replace(/-/g,''),owner:email,google:integration.google_email,start,end,...(embeddedEnabled()?{room:newRoom()}:{})};
    tx(()=>save(project,'calendarPending','main',meeting,email));
   }
   if(meeting.owner!==email||meeting.google!==integration.google_email)return res.locals.go(req.root,'Use a conta Google que iniciou a reunião.');
@@ -112,12 +113,21 @@ export function calendarRoutes(router){
      event=await google(eventsUrl+'?conferenceDataVersion=1&sendUpdates=none',{access,body:{
       id:meeting.id,summary:'STAR 90 · '+req.project.name,visibility:'private',
       start:{dateTime:meeting.start,timeZone:zone},end:{dateTime:meeting.end,timeZone:zone},
-      conferenceData:{createRequest:{requestId:meeting.id,conferenceSolutionKey:{type:'hangoutsMeet'}}}
+      ...(meeting.room?{description:'Entre na sala pelo STAR 90: '+new URL('/admin/projetos/'+project+'/videochamada',credentials.redirect_uri).href}:{conferenceData:{createRequest:{requestId:meeting.id,conferenceSolutionKey:{type:'hangoutsMeet'}}}})
      }});
     }catch(error){
      if(error.status!==409)throw error;
      event=await google(eventUrl,{access});
     }
+   }
+   if(meeting.room){
+    tx(()=>{
+     const pending=read(project,'calendarPending')?.data;
+     if(pending?.id!==meeting.id||pending.completed)return;
+     save(project,'videoCall','main',{room:meeting.room,start:meeting.start,end:meeting.end},email);
+     save(project,'calendarPending','main',{...meeting,completed:true},email);
+    });
+    return res.locals.go(req.root,'Reunião agendada. O cliente pode entrar na sala dentro do STAR 90.');
    }
    const meet=event.hangoutLink||event.conferenceData?.entryPoints?.find(point=>point.entryPointType==='video')?.uri;
    if(!/^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(meet||'')){

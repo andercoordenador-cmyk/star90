@@ -12,6 +12,11 @@ globalThis.fetch=async (resource,options={})=>{
   if(options.headers.Authorization!=='Bearer test-calendar-access')return json({},401);
   if(options.method==='POST'){
    const event=JSON.parse(options.body);
+   if(event.description?.includes('/videochamada')&&!event.conferenceData){
+    if(meetings.has(event.id))return json({},409);
+    meetings.set(event.id,{id:event.id});
+    return json({},503);
+   }
    if(url.searchParams.get('conferenceDataVersion')!=='1'||event.conferenceData.createRequest.conferenceSolutionKey.type!=='hangoutsMeet')return json({},400);
    if(meetings.has(event.id))return json({},409);
    meetings.set(event.id,{hangoutLink:'https://meet.google.com/xyz-abcd-efg'});

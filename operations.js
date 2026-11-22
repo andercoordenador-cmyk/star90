@@ -1,3 +1,4 @@
+import {embeddedActions,embeddedEnabled,videoRoutes} from './video.js';
 import {calendarMeetingDate,calendarPanel} from './calendar.js';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -46,6 +47,7 @@ function report(project){
  return ['STAR 90 | Relatório final',project.name,...rows.map(row=>row.join(' | ')),...detail,'Comparabilidade: '+(getData('sheet6')?.values[1]||'—'),'Decisão: '+(getData('sheet6')?.values[0]||'—'),'Proposta inicial: '+(getData('sheet2')?.values.at(-1)||'—'),...closed,'Continuidade',...sheets[6].slice(1).map((label,i)=>label+': '+getData('sheet7')?.values[i])].join('\n\n');
 }
 export function operations(router,isAdmin){
+ videoRoutes(router,isAdmin);
  router.get('/',(req,res)=>{
   const {id,name,start,paused,customer,ai_limit}=req.project, root=req.root;
   const diag=read(id,'diagnostic')?.data;
@@ -63,10 +65,10 @@ export function operations(router,isAdmin){
   const meeting=read(id,'videoCall')?.data;
   const meetUrl=meeting?.url;
   const joinMeet=meetUrl?`<a class="button" href="${esc(meetUrl)}" target="_blank" rel="noopener noreferrer">Entrar no Google Meet</a>`:'';
-  const manageMeet=isAdmin?`<p><a href="https://meet.google.com/new" target="_blank" rel="noopener noreferrer">Criar reunião no Google Meet</a>. Copie o link da reunião e salve abaixo.</p>`+
+  const manageMeet=isAdmin&&!embeddedEnabled()?`<p><a href="https://meet.google.com/new" target="_blank" rel="noopener noreferrer">Criar reunião no Google Meet</a>. Copie o link da reunião e salve abaixo.</p>`+
    res.locals.form(root+'/videochamada',input('url','Link da reunião do Google Meet',meetUrl,'url')+button('Salvar link'),'')+
    (meetUrl?res.locals.form(root+'/videochamada',`<input type="hidden" name="remove" value="1"><button class="link">Remover link da reunião</button>`,''):''):'';
-  const videoPanel=`<div class="panel video-call"><h3>Videochamada</h3>${calendarMeetingDate(meeting)}${joinMeet||'<p>Nenhuma reunião disponível.</p>'}${isAdmin?calendarPanel(req,res):''}${manageMeet}</div>`;
+  const videoPanel=`<div class="panel video-call"><h3>Videochamada</h3>${calendarMeetingDate(meeting)}${joinMeet}${embeddedActions(req,res,meeting,isAdmin)}${!isAdmin&&!meeting?.room&&!meetUrl?'<p>Nenhuma reunião disponível.</p>':''}${isAdmin?calendarPanel(req,res):''}${manageMeet}</div>`;
   const pending=bills(id).find(b=>['pending','overdue'].includes(b.status));
   res.locals.page(name,section(name,`
    <div class="grid three"><div class="panel"><h3>Ciclo atual</h3><p>${day==null?'Aguardando início oficial':day<1?'Início programado para '+localDate(start):day<=30?'Implantar o piloto':day<=60?'Ajustar a rotina':day<=90?'Consolidar e transferir':'Calendário de 90 dias concluído'}</p><p>Dias decorridos ${day==null?'—':Math.max(0,day-1)}</p></div><div class="panel"><h3>Próximo passo</h3><p>${next?esc(next.action)+' · '+esc(next.owner)+' · '+localDate(next.due):diag?.status==='submitted'?'Aguardar revisão da consultoria':diag?.status==='validated'?'Registrar a prioridade acordada':'Preencher o diagnóstico'}</p></div><div class="panel"><h3>Próximo marco</h3><p>${open?'Dia '+open+' · '+(start?localDate(milestone(start,open)):'A definir'):'Marcos validados'}</p><p>Entregas aprovadas ${[30,60,90].filter(n=>read(id,'milestone',String(n))?.data.approved).length}/3</p></div></div>
