@@ -1,0 +1,43 @@
+export const modules = [
+ 'Enxergue o funil como ele funciona','Escolha a primeira prioridade','Coloque o acompanhamento em prática',
+ 'Destrave as propostas prioritárias','Ajuste a rotina usando indicadores','Compare o Dia 1 com o Dia 90','Transfira a gestão para a equipe'
+];
+export const cycles = [
+ ['Implantar o piloto','Mapa do funil, meta e primeira revisão.','Carla confirma com o comprador quem aprova o orçamento e quando será a decisão.'],
+ ['Ajustar a rotina','Propostas priorizadas, painel revisto e ajuste com data.','Marcos confirma a data da validação técnica antes da próxima revisão.'],
+ ['Transferir a gestão','Comparativo Dia 1 × Dia 90 e plano de continuidade.','O gestor conduz a próxima reunião e revisa o indicador acordado.']
+];
+export const diagnostic = [
+ ['Recorte do piloto','Equipe, carteira ou unidade','Gestor responsável','Ponto focal dos dados'],
+ ['Funil atual','Etapas reais','Critérios de avanço','CRM ou planilha','Gargalo percebido'],
+ ['Proposta em andamento','Código interno','Etapa','Data de envio','Última interação','Impedimento confirmado','Informação a confirmar','Próxima ação','Responsável','Prazo'],
+ ['Linha de base','Indicador','Valor inicial','Fonte','Período ou data de corte','Volume analisado','Evidência','Lacunas de dados']
+];
+export const sheets = [
+ ['Retrato do Dia 1','Equipe ou carteira do piloto','Gestor e ponto focal de dados','Gargalo e evidência','Indicador, linha de base, fonte e data','Funil e critérios de avanço'],
+ ['Raio-X de uma proposta parada',...diagnostic[2].slice(1),'Desfecho no Dia 90'],
+ ['Plano de ação STAR','Situação e evidência','Tarefa, indicador e meta','Ação, responsável e prazo','Resultado observado e decisão','Data de revisão'],
+ ['Pauta da revisão semanal','Data da reunião','Gestor','Indicador em análise'],
+ ['Página de decisão da diretoria','Marco e data','O que observamos e qual foi a evidência','O que foi decidido','Quem assume e até quando','O que ficou pendente para a próxima revisão'],
+ ['Painel comparativo Dia 1 × Dia 90','Decisão','Mudanças que afetam a comparabilidade'],
+ ['Plano de continuidade','Gestor responsável pela rotina','Data da próxima revisão','Pauta da próxima revisão','Indicador a acompanhar','Pendência e decisão necessária','Próxima ação, responsável e prazo','Data da revisão conduzida pelo gestor','Local da rotina documentada']
+];
+export const checks = [
+ ['Equipe e gestor definidos. Funil e critérios de avanço registrados.','Prioridade, indicador, linha de base e meta combinados.','Primeira revisão registrada com próximas ações, responsáveis e prazos.'],
+ ['Propostas paradas priorizadas e equipe orientada.','Painel revisto com fonte, período, volume e lacunas.','Ajuste da rotina e data da próxima leitura definidos.'],
+ ['Comparativo feito e proposta da abertura revisitada.','Gestor conduziu uma revisão e recebeu a rotina documentada.','Relatório apresentado e próxima reunião agendada.']
+];
+export const today = () => new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+export const dateOK = value => /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10)===value;
+export const dayDiff = (from,to) => (Date.parse(to)-Date.parse(from))/86400000;
+export const milestone = (start,day) => new Date(Date.parse(start)+(day-1)*86400000).toISOString().slice(0,10);
+export const localDate = date => date ? date.split('-').reverse().join('/') : 'A definir';
+export function metrics({missing,total,ages,won,lost}){
+ const sorted=[...ages].sort((a,b)=>a-b);
+ const middle=Math.floor(sorted.length/2);
+ return [
+  {value:total ? 100*missing/total : null,count:missing,total,unit:'%'},
+  {value:sorted.length ? (sorted[middle]+sorted[Math.floor((sorted.length-1)/2)])/2 : null,total:sorted.length,unit:' dias'},
+  {value:won+lost ? 100*won/(won+lost) : null,count:won,total:won+lost,unit:'%'}
+ ];
+}

@@ -1,0 +1,283 @@
+import {randomUUID} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+import {get,all,tx,save,read,list,enqueue} from './db.js';
+import {diagnostic,sheets,checks,today,dayDiff,dateOK,milestone,localDate,metrics} from './method.js';
+import {esc,input,area,button,billInfo} from './view.js';
+import {bills} from './finance.js';
+const text=(body,name)=>typeof body[name]==='string'?body[name].trim().slice(0,2000):'';
+const fields=(body,count,prefix='f')=>Array.from({length:count},(_,i)=>text(body,prefix+i));
+const section=(title,body)=>`<section><div class="wrap"><p class="eyebrow">STAR 90 · PROJETO</p><h1>${esc(title)}</h1>${body}</div></section>`;
+const href=(root,path,label)=>`<a href="${root}${path}">${esc(label)}</a>`;
+const diagLabels={draft:'Rascunho',submitted:'Em revisão',more:'Complementos solicitados',validated:'Validado'};
+const r=(req)=>req.project.id;
+const by=(req)=>req.user.email;
+const blank=()=>diagnostic.map(group=>group.slice(1).map(()=>''));
+const requiredDiag=(data)=>data.every((row,i)=>row.every((value,j)=>(i===3&&j===6)||Boolean(value)))&&dateOK(data[2][2])&&dateOK(data[2][8])&&/^\d+$/.test(data[3][4]);
+const dates=['Data de envio','Prazo','Data de revisão','Data da reunião','Data da próxima revisão','Data da revisão conduzida pelo gestor'];
+const field=(name,label,value,required=false)=>dates.includes(label)?input(name,label,value,'date',required):area(name,label,value,required);
+const showRows=(labels,values)=>`<dl>${labels.map((label,i)=>`<dt><strong>${esc(label)}</strong></dt><dd>${esc(values?.[i]||'—')}</dd>`).join('')}</dl>`;
+const priorityLabels=['Prioridade','Indicador','Meta acordada','Responsável','Data de revisão'];
+const metricLabels=['Propostas sem próximo passo completo','Tempo em aberto (mediana)','Conversão das propostas decididas'];
+const metricFields=['Fonte','Início do período','Data de corte','População analisada','Propostas abertas','Abertas sem próximo passo completo','Datas de envio das abertas (AAAA-MM-DD, uma por linha)','Ganhas','Perdidas','Lacunas de dados'];
+function measurement(raw){
+ const [source,from,cut,pop,total,missing,sends,won,lost,gaps]=raw;
+ if(!source||!pop||!dateOK(from)||!dateOK(cut)||from>cut||![total,missing,won,lost].every(v=>/^\d{1,7}$/.test(v)))return null;
+ const sent=sends?sends.split(/\s+/):[];
+ if(+missing>+total||sent.length>+total||sent.some(d=>!dateOK(d)||d>cut))return null;
+ return {source,from,cut,pop,gaps,data:metrics({total:+total,missing:+missing,won:+won,lost:+lost,ages:sent.map(d=>dayDiff(d,cut))})};
+}
+const number=v=>v.toLocaleString('pt-BR',{maximumFractionDigits:2});
+const metricText=m=>!m||m.value===null?'Sem base para cálculo'+(m?' · '+m.total+' registro(s)':''):number(m.value)+m.unit+' · '+(m.count===undefined?m.total+' proposta(s)':m.count+'/'+m.total);
+function compare(base,end){
+ return metricLabels.map((label,i)=>{
+  const a=base?.data[i],b=end?.data[i];
+  return [label,metricText(a),metricText(b),a?.value!=null&&b?.value!=null?number(b.value-a.value)+(i===1?' dias':' p.p.'):'Sem base para cálculo'];
+ });
+}
+function report(project){
+ const getData=(kind,key)=>read(project.id,kind,key)?.data;
+ const rows=compare(getData('measurement','1')?.result,getData('measurement','90')?.result);
+ const detail=[1,90].map(day=>{
+  const m=getData('measurement',String(day))?.result;
+  return m?`Dia ${day} — Fonte: ${m.source}; período: ${localDate(m.from)} a ${localDate(m.cut)}; população: ${m.pop}; lacunas: ${m.gaps||'sem lacunas informadas'}`:'';
+ });
+ const closed=[30,60,90].map(day=>`Dia ${day}\n`+sheets[4].slice(1).map((label,i)=>label+': '+(getData('sheet5',String(day))?.values[i]||'—')).join('\n'));
+ return ['STAR 90 | Relatório final',project.name,...rows.map(row=>row.join(' | ')),...detail,'Comparabilidade: '+(getData('sheet6')?.values[1]||'—'),'Decisão: '+(getData('sheet6')?.values[0]||'—'),'Proposta inicial: '+(getData('sheet2')?.values.at(-1)||'—'),...closed,'Continuidade',...sheets[6].slice(1).map((label,i)=>label+': '+getData('sheet7')?.values[i])].join('\n\n');
+}
+export function operations(router,isAdmin){
+ router.get('/',(req,res)=>{
+  const {id,name,start,paused,customer,ai_limit}=req.project, root=req.root;
+  const diag=read(id,'diagnostic')?.data;
+  const day=start?1+dayDiff(start,today()):null;
+  const open=[30,60,90].find(n=>!read(id,'milestone',String(n))?.data.approved);
+  const outstanding=list(id,'sheet4').flatMap(meeting=>meeting.data.actions||[]).filter(a=>!a.done).sort((a,b)=>a.due.localeCompare(b.due));
+  const priority=read(id,'priority')?.data.values;
+  const next=outstanding[0]|| (priority&&{action:priority[0],owner:priority[3],due:priority[4]});
+  const adjustments=isAdmin?'<h2>Configuração</h2><div class="grid two">'+res.locals.form(root+'/config',input('start','Início oficial',start,'date',false)+input('customer','Identificador do cliente Asaas',customer,'text',false)+input('ai_limit','Limite diário de IA (opcional)',ai_limit,'number',false)+`<label class="check"><input type="checkbox" name="paused" ${paused?'checked':''}> Pausar automações do projeto</label>`+button('Salvar configuração'))+res.locals.form(root+'/convite',input('email','E-mail do gestor','','email')+button('Publicar convite'))+'</div>':'';
+  const notifications=all("SELECT data FROM jobs WHERE project=? AND status IN ('done','failed') AND kind IN ('notice','paymentNotice','actionNotice','billNotice','weekNotice','milestoneNotice') ORDER BY rowid DESC LIMIT 8",id);
+  const published=read(id,'report');
+  const continuity=published?.data.continuity;
+  const material=read(id,'material')?.data.released;
+  const materialPanel=(material?'<p>'+href(root,'/materiais/apostila','Baixar apostila STAR 90')+'</p>':'')+(isAdmin?res.locals.form(root+'/materiais',button(material?'Recolher apostila':'Liberar apostila'),''):'');
+  const pending=bills(id).find(b=>['pending','overdue'].includes(b.status));
+  res.locals.page(name,section(name,`
+   <div class="grid three"><div class="panel"><h3>Ciclo atual</h3><p>${day==null?'Aguardando início oficial':day<1?'Início programado para '+localDate(start):day<=30?'Implantar o piloto':day<=60?'Ajustar a rotina':day<=90?'Consolidar e transferir':'Calendário de 90 dias concluído'}</p><p>Dias decorridos ${day==null?'—':Math.max(0,day-1)}</p></div><div class="panel"><h3>Próximo passo</h3><p>${next?esc(next.action)+' · '+esc(next.owner)+' · '+localDate(next.due):diag?.status==='submitted'?'Aguardar revisão da consultoria':diag?.status==='validated'?'Registrar a prioridade acordada':'Preencher o diagnóstico'}</p></div><div class="panel"><h3>Próximo marco</h3><p>${open?'Dia '+open+' · '+(start?localDate(milestone(start,open)):'A definir'):'Marcos validados'}</p><p>Entregas aprovadas ${[30,60,90].filter(n=>read(id,'milestone',String(n))?.data.approved).length}/3</p></div></div>
+   ${!isAdmin&&pending?`<div class="panel"><h3>Cobrança pendente</h3><p>${billInfo(pending)}</p><a class="button" href="${root}/financeiro/${pending.id}">Pagar agora</a></div>`:''}
+   <div class="grid two"><div class="panel"><h3>Diagnóstico e fichas</h3><p>${diagLabels[diag?.status||'draft']}</p>${href(root,'/diagnostico','Abrir diagnóstico')}<ul class="list">${sheets.map((s,i)=>`<li>${href(root,'/fichas/'+(i+1),s[0])}</li>`).join('')}</ul>${href(root,'/financeiro','Financeiro')}${!isAdmin?' · '+href(root,'/assistente','Assistente STAR 90'):''}</div>
+   <div class="panel"><h3>Marcos e pendências</h3><ul class="list">${[30,60,90].map(n=>`<li>${href(root,'/marcos/'+n,'Dia '+n)} · ${read(id,'milestone',String(n))?.data.approved?'Validado':'Pendente'}</li>`).join('')}</ul>${outstanding.slice(0,6).map(a=>`<p class="${a.due<today()?'overdue':''}">${a.due<today()?'Vencida · ':''}${esc(a.code)} · ${esc(a.action)} · ${localDate(a.due)}</p>`).join('')}${read(id,'report')?href(root,'/relatorio','Consultar relatório final'):''}${continuity?.[1]?`<h3>Compromisso de continuidade</h3><p>${esc(continuity[0])} · ${localDate(continuity[1])} · ${esc(continuity[3])}</p>`:''}<h3>Notificações</h3>${notifications.map(n=>`<p>${esc(JSON.parse(n.data).message)}</p>`).join('')||'<p>Sem notificações.</p>'}</div></div>${materialPanel}${adjustments}`));
+ });
+ router.post('/materiais',(req,res)=>{
+  if(!isAdmin)return res.sendStatus(403);
+  tx(()=>save(r(req),'material','main',{released:!read(r(req),'material')?.data.released},by(req)));
+  res.locals.go(req.root,'Acesso à apostila atualizado.');
+ });
+ router.get('/materiais/apostila',(req,res)=>{
+  if(!read(r(req),'material')?.data.released)return res.sendStatus(404);
+  res.download(fileURLToPath(new URL('./materials/apostila-star90.pdf',import.meta.url)),'Apostila-STAR-90.pdf');
+ });
+ router.get('/diagnostico',(req,res)=>{
+  const row=read(r(req),'diagnostic');
+  const {status='draft',groups=blank(),note} = row?.data||{};
+  const root=req.root;
+  const step=/^[1-5]$/.test(req.query.etapa)?Number(req.query.etapa):1;
+  const editable=!isAdmin&&['draft','more'].includes(status);
+  const renderGroup=(group,i)=>showRows(group.slice(1),groups[i]);
+  const nav=`<nav class="inline" aria-label="Etapas do diagnóstico">${[1,2,3,4,5].map(n=>`<a href="?etapa=${n}" ${step===n?'aria-current="step"':''}>${n===5?'Revisão':'Etapa '+n}</a>`).join('')}</nav>`;
+  let body='';
+  if(editable&&step<5){
+   body=res.locals.form(root+'/diagnostico/'+step,`<input type="hidden" name="version" value="${row?.version||0}"><h2>${diagnostic[step-1][0]}</h2>`+diagnostic[step-1].slice(1).map((label,i)=>field('f'+i,label,groups[step-1][i])).join('')+button('Salvar e continuar'), 'panel');
+  }else{
+   body=diagnostic.map((group,i)=>`<article class="panel"><h3>${group[0]}</h3>${renderGroup(group,i)}</article>`).join('');
+   if(editable)body+=res.locals.form(root+'/diagnostico/enviar',`<input type="hidden" name="version" value="${row?.version||0}">`+button('Enviar para revisão'));
+  }
+  if(isAdmin&&status==='submitted'){
+   const [pilot,funil,proposal,base]=groups;
+   body+=`<div class="panel"><h3>Resumo para revisão</h3><p>Piloto: ${esc(pilot[0])}. Gargalo: ${esc(funil[3])}. Proposta: ${esc(proposal[0])}.</p><p>Lacunas informadas: ${esc(base[6]||'nenhuma informada')}.</p></div>`;
+   body+=res.locals.form(root+'/diagnostico/revisar',`<input type="hidden" name="version" value="${row.version}">`+area('note','Complementos ou observação da consultoria','',false)+'<div class="inline"><button class="button" name="decision" value="more">Solicitar complementos</button><button class="button" name="decision" value="validated">Validar diagnóstico</button></div>');
+  }
+  if(status==='validated'){
+   const priority=read(r(req),'priority')?.data.values;
+   body+=res.locals.form(root+'/prioridade','<h2>Prioridade acordada</h2>'+priorityLabels.map((label,i)=>field('f'+i,label,priority?.[i],true)).join('')+button('Registrar acordo'));
+  }
+  body+=href(root,'/historico/diagnostic/main','Histórico de submissões e rascunhos');
+  res.locals.page('Diagnóstico',section('Diagnóstico comercial',`<p>Status · <strong>${diagLabels[status]}</strong></p>${note?`<p class="notice">${esc(note)}</p>`:''}${editable?nav:''}${body}`));
+ });
+ router.post('/diagnostico/:action',(req,res)=>{
+  const action=req.params.action;
+  const url=req.root+'/diagnostico';
+  const result=tx(()=>{
+   const row=read(r(req),'diagnostic');
+   const current=row?.data||{status:'draft',groups:blank()};
+   if(String(row?.version||0)!==req.body.version)return 'O diagnóstico mudou em outra janela. Revise a versão mais recente.';
+   if(isAdmin&&action==='revisar'&&current.status==='submitted'&&['more','validated'].includes(req.body.decision)){
+    const status=req.body.decision,note=text(req.body,'note');
+    if(status==='more'&&!note)return 'Descreva o complemento solicitado.';
+    save(r(req),'diagnostic','main',{...current,status,note},by(req));
+    if(status==='validated'){
+     const [a,b,c,d]=current.groups;
+     save(r(req),'sheet1','main',{values:[a[0],a.slice(1).join(' · '),[b[3],d[5]].join(' · '),d.slice(0,5).join(' · '),b.slice(0,3).join(' · ')]},by(req));
+     save(r(req),'sheet2','main',{values:[...c,'']},by(req));
+    }
+    enqueue('diagnostic:'+r(req)+':'+(row.version+1),r(req),'notice',{message:status==='more'?'A consultoria solicitou complementos.':'A consultoria validou o diagnóstico.'});
+    return 'Revisão registrada.';
+   }
+   if(isAdmin||!['draft','more'].includes(current.status))return null;
+   if(action==='enviar'){
+    if(!requiredDiag(current.groups))return 'Complete as quatro etapas. Confira datas e informe o volume analisado em números.';
+    save(r(req),'diagnostic','main',{...current,status:'submitted'},by(req));
+    enqueue('review:'+r(req)+':'+((row?.version||0)+1),r(req),'review',{message:'Diagnóstico disponível para revisão.'});
+    return 'Diagnóstico enviado para revisão.';
+   }
+   if(!/^[1-4]$/.test(action))return null;
+   const i=Number(action)-1;
+   current.groups[i]=fields(req.body,diagnostic[i].length-1);
+   save(r(req),'diagnostic','main',current,by(req));
+   return 'Rascunho salvo.';
+  });
+  if(!result)return res.sendStatus(403);
+  res.locals.go(url+(/^[1-4]$/.test(action)&&result==='Rascunho salvo.'?'?etapa='+(Number(action)+1):''),result);
+ });
+ router.post('/prioridade',(req,res)=>{
+  if(read(r(req),'diagnostic')?.data.status!=='validated')return res.sendStatus(403);
+  const values=fields(req.body,5);
+  if(!values.every(Boolean)||!dateOK(values[4]))return res.locals.go(req.root+'/diagnostico','Preencha os dados do acordo.');
+  tx(()=>{
+   const row=read(r(req),'sheet3')?.data.values||[];
+   save(r(req),'priority','main',{values},by(req));
+   const diagnosis=read(r(req),'diagnostic').data.groups;
+   save(r(req),'sheet3','main',{values:[row[0]||diagnosis[3][5],[values[0],values[1],values[2]].join(' · '),[values[0],values[3],values[4]].join(' · '),row[3]||'',values[4]]},by(req));
+  });
+  res.locals.go(req.root+'/fichas/3','Prioridade acordada registrada.');
+ });
+ router.get('/fichas/:number',(req,res)=>{
+  const n=Number(req.params.number);
+  if(!sheets[n-1])return res.sendStatus(404);
+  const root=req.root,id=r(req),kind='sheet'+n;
+  const key=n===4?(typeof req.query.registro==='string'?req.query.registro:'new'):n===5?(req.query.marco||'30'):'main';
+  if(n===5&&!['30','60','90'].includes(key))return res.sendStatus(404);
+  const row=read(id,kind,key);
+  if(n===4&&key!=='new'&&!row)return res.sendStatus(404);
+  const labels=sheets[n-1].slice(1);
+  const values=row?.data.values||[];
+  if(n===5&&!row&&req.project.start)values[0]='Dia '+key+' · '+localDate(milestone(req.project.start,Number(key)));
+  let body='';
+  if(n===4){
+   const draft=list(id,'weeklyDraft')[0]?.data;
+   if(draft)body+='<div class="panel"><h3>Rascunho da pauta</h3><p>'+esc(draft.message)+'</p>'+draft.actions.map(a=>'<p>'+esc(a.code+' · '+a.action+' · '+a.owner)+' · '+localDate(a.due)+'</p>').join('')+'</div>';
+  }
+  if(n===4)body+='<p>'+href(root,'/fichas/4','Nova reunião')+'</p>'+list(id,kind).sort((a,b)=>b.data.values[0].localeCompare(a.data.values[0])).map(m=>`<p>${href(root,'/fichas/4?registro='+m.key,localDate(m.data.values[0])+' · '+m.data.values[1])}</p>`).join('');
+  if(n===5)body='<nav>'+[30,60,90].map(day=>href(root,'/fichas/5?marco='+day,'Dia '+day)).join(' ')+'</nav>';
+  if(n===6){
+   const results=[1,30,60,90].map(day=>read(id,'measurement',String(day))?.data.result);
+   body+=`<div class="table"><table><thead><tr><th>Indicador</th><th>Dia 1</th><th>Dia 30</th><th>Dia 60</th><th>Dia 90</th><th>Variação 1–90</th></tr></thead><tbody>${compare(results[0],results[3]).map(([label,a,b,delta],i)=>'<tr>'+[label,a,metricText(results[1]?.data[i]),metricText(results[2]?.data[i]),b,delta].map(cell=>'<td>'+esc(cell)+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`;
+   body+='<p>'+[1,30,60,90].map(day=>href(root,'/medicao/'+day,'Registrar Dia '+day)).join(' · ')+'</p>';
+   body+=results.map((m,i)=>m?`<p>Dia ${[1,30,60,90][i]} · ${esc(m.source)} · ${localDate(m.from)} a ${localDate(m.cut)} · ${esc(m.pop)} · Lacunas ${esc(m.gaps||'—')}</p>`:'').join('');
+  }
+  const locked=(n<=2&&read(id,'diagnostic')?.data.status!=='validated')||(n===3&&!read(id,'priority'));
+  const approved=n===5&&read(id,'milestone',key)?.data.approved;
+  if(locked)body+='<p>Aguardando a validação do diagnóstico ou o registro da prioridade.</p>';
+  else if(approved)body+=showRows(labels,values);
+  else{
+   let editor=labels.map((label,i)=>field('f'+i,label,values[i],(n===4||n===5)&&!(n===5&&i===4))).join('');
+   if(n===4)editor+=Array.from({length:Math.max(6,row?.data.actions?.length||0)},(_,i)=>{
+    const a=row?.data.actions[i]||{};
+    return `<fieldset><legend>Proposta ${i+1}</legend>${input('code'+i,'Código da proposta',a.code,'text',false)}${input('reason'+i,'Impedimento',a.reason,'text',false)}${input('action'+i,'Próxima ação',a.action,'text',false)}${input('owner'+i,'Responsável',a.owner,'text',false)}${input('due'+i,'Prazo',a.due,'date',false)}<label class="check"><input type="checkbox" name="done${i}" ${a.done?'checked':''}> Ação concluída</label></fieldset>`;
+   }).join('');
+   body+=res.locals.form(root+'/fichas/'+n,`<input type="hidden" name="key" value="${esc(key)}"><input type="hidden" name="version" value="${row?.version||0}">`+editor+button('Salvar ficha'));
+  }
+  if(row)body+=href(root,'/historico/'+kind+'/'+key,'Consultar histórico');
+  res.locals.page(sheets[n-1][0],section(sheets[n-1][0],body));
+ });
+ router.post('/fichas/:number',(req,res)=>{
+  const n=Number(req.params.number),kind='sheet'+n,key=req.body.key;
+  if(!sheets[n-1]||typeof key!=='string'||!(n===4?/^(new|[0-9a-f-]{36})$/.test(key):n===5?/^(30|60|90)$/.test(key):key==='main'))return res.sendStatus(404);
+  if((n<=2&&read(r(req),'diagnostic')?.data.status!=='validated')||(n===3&&!read(r(req),'priority'))||(n===5&&read(r(req),'milestone',key)?.data.approved))return res.sendStatus(403);
+  const values=fields(req.body,sheets[n-1].length-1),back=req.root+'/fichas/'+n+(n===5?'?marco='+key:n===4&&key!=='new'?'?registro='+key:'');
+  if(values.some((v,i)=>dates.includes(sheets[n-1][i+1])&&v&&!dateOK(v)))return res.locals.go(back,'Confira as datas.');
+  const data={values};
+  if(n===4){
+   data.actions=Array.from({length:6},(_,i)=>Object.fromEntries([...['code','reason','action','owner','due'].map(k=>[k,text(req.body,k+i)]),['done',req.body['done'+i]==='on']])).filter(a=>a.code||a.action||a.owner||a.due||a.reason);
+   if(!values.every(Boolean)||!data.actions.length||data.actions.some(a=>!a.code||!a.action||!a.owner||!dateOK(a.due)))return res.locals.go(back,'Registre a reunião e preencha código, ação, responsável e prazo de cada proposta.');
+  }
+  if(n===5&&!values.slice(0,4).every(Boolean))return res.locals.go(back,'Preencha marco, evidência, decisão e responsável com prazo.');
+  const actual=key==='new'?randomUUID():key;
+  const saved=tx(()=>{
+   const row=read(r(req),kind,key);
+   if(String(row?.version||0)!==req.body.version||(n===4&&key!=='new'&&!row))return false;
+   save(r(req),kind,actual,data,by(req));
+   return true;
+  });
+  res.locals.go(n===4&&saved?req.root+'/fichas/4?registro='+actual:back,saved?'Ficha salva.':'A ficha foi atualizada em outra janela. Revise a versão mais recente.');
+ });
+ router.get('/medicao/:day',(req,res)=>{
+  if(!['1','30','60','90'].includes(req.params.day))return res.sendStatus(404);
+  const raw=read(r(req),'measurement',req.params.day)?.data.raw;
+  const body=metricFields.map((label,i)=>i===6||i===9?area('f'+i,label,raw?.[i],false):input('f'+i,label,raw?.[i],[1,2].includes(i)?'date':[4,5,7,8].includes(i)?'number':'text')).join('');
+  res.locals.page('Registrar indicadores',section('Indicadores · Dia '+req.params.day,res.locals.form(req.root+'/medicao/'+req.params.day,body+button('Salvar medição'))));
+ });
+ router.post('/medicao/:day',(req,res)=>{
+  const day=req.params.day;
+  if(!['1','30','60','90'].includes(day))return res.sendStatus(404);
+  const raw=fields(req.body,metricFields.length),result=measurement(raw);
+  if(!result)return res.locals.go(req.root+'/medicao/'+day,'Confira datas, população e contagens. Use uma data de envio por linha, até a data de corte.');
+  tx(()=>save(r(req),'measurement',day,{raw,result},by(req)));
+  res.locals.go(req.root+'/fichas/6','Indicadores salvos.');
+ });
+ router.get('/marcos/:day',(req,res)=>{
+  const day=Number(req.params.day),idx=[30,60,90].indexOf(day);
+  if(idx<0)return res.sendStatus(404);
+  const current=read(r(req),'milestone',String(day))?.data;
+  const ref=[[1,3,4],[4,6,5],[6,7,5]][idx];
+  const values=checks[idx].map((label,i)=>`<label class="check"><input name="c${i}" type="checkbox" ${current?.checks[i]?'checked':''}> ${label}</label><p>${href(req.root,'/fichas/'+ref[i]+(ref[i]===5?'?marco='+day:''),'Abrir ficha '+ref[i])}</p>`).join('');
+  const closed=read(r(req),'sheet5',String(day))?.data.values;
+  const draft=read(r(req),'milestoneDraft',String(day))?.data;
+  res.locals.page('Dia '+day,section('Dia '+day,`<p>${req.project.start?localDate(milestone(req.project.start,day)):'Data a definir'} · ${current?.approved?'Validado':'Em preparação'}</p>
+   ${current?.approved?'<ul>'+checks[idx].map(label=>'<li>'+esc(label)+'</li>').join('')+'</ul>':res.locals.form(req.root+'/marcos/'+day,values+'<div class="inline"><button class="button" name="decision" value="save">Salvar checklist</button>'+(isAdmin?'<button class="button" name="decision" value="approve">Validar marco</button>':'')+'</div>')}
+   <h2>Decisão da diretoria</h2>${closed?showRows(sheets[4].slice(1),closed):'<p>A decisão ainda não foi registrada.</p>'}${href(req.root,'/fichas/5?marco='+day,'Abrir ficha de decisão')}
+   ${isAdmin&&draft?`<div class="panel"><h3>Rascunho de devolutiva</h3><p>${esc(draft.message)}</p></div>`:''}
+   ${day===90&&isAdmin&&current?.approved&&!read(r(req),'report')?res.locals.form(req.root+'/relatorio',button('Publicar relatório final')):''}${day===90&&read(r(req),'report')?href(req.root,'/relatorio','Consultar relatório publicado'):''}`));
+ });
+ router.post('/marcos/:day',(req,res)=>{
+  const day=Number(req.params.day);
+  if(![30,60,90].includes(day))return res.sendStatus(404);
+  const approved=req.body.decision==='approve',checked=[0,1,2].map(i=>req.body['c'+i]==='on'),id=r(req);
+  if(approved&&!isAdmin)return res.sendStatus(403);
+  if(read(id,'milestone',String(day))?.data.approved)return res.sendStatus(409);
+  const decision=read(id,'sheet5',String(day));
+  const continuity=read(id,'sheet7')?.data.values;
+  const prior=day===30||read(id,'milestone',String(day-30))?.data.approved;
+  const ready=day===30?read(id,'diagnostic')?.data.status==='validated'&&read(id,'priority')&&list(id,'sheet4').length:
+   day===60?read(id,'measurement','60')&&list(id,'sheet4').length:
+   read(id,'measurement','1')&&read(id,'measurement','90')&&read(id,'sheet6')?.data.values[0]&&read(id,'sheet2')?.data.values.at(-1)&&continuity?.[0]&&dateOK(continuity[1])&&continuity[2]&&continuity[3]&&dateOK(continuity[6])&&continuity[7];
+  if(approved&&(!req.project.start||!checked.every(Boolean)||!decision||!prior||!ready))return res.locals.go(req.root+'/marcos/'+day,'Registre o início, as entregas, a decisão e os marcos anteriores antes de validar.');
+  tx(()=>save(id,'milestone',String(day),{approved,checks:checked,...(approved&&day===90?{report:report(req.project),continuity}: {})},by(req)));
+  res.locals.go(req.root+'/marcos/'+day,approved?'Marco validado.':'Checklist salvo.');
+ });
+ router.get('/historico/:kind/:key',(req,res)=>{
+  const {kind,key}=req.params;
+  if(!/^(diagnostic|sheet[1-7]|measurement|milestone|priority)$/.test(kind))return res.sendStatus(404);
+  const history=all('SELECT data,at FROM history WHERE project=? AND kind=? AND key=? ORDER BY id DESC',r(req),kind,key);
+  if(!history.length)return res.sendStatus(404);
+  res.locals.page('Histórico',section('Histórico',history.map(h=>`<details><summary>${esc(new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'medium',timeZone:'America/Sao_Paulo'}).format(new Date(h.at.replace(' ','T')+'Z')))}</summary><pre>${esc(JSON.stringify(JSON.parse(h.data),null,2))}</pre></details>`).join('')));
+ });
+ router.post('/relatorio',(req,res)=>{
+  if(!isAdmin)return res.sendStatus(403);
+  if(!read(r(req),'milestone','90')?.data.approved)return res.sendStatus(409);
+  tx(()=>{
+   if(read(r(req),'report'))return;
+   save(r(req),'report','main',{text:read(r(req),'milestone','90').data.report||report(req.project),continuity:read(r(req),'milestone','90').data.continuity},by(req));
+   enqueue('final:'+r(req),r(req),'notice',{message:'Relatório final disponível e compromisso de continuidade registrado.'});
+  });
+  res.locals.go(req.root+'/relatorio','Relatório publicado.');
+ });
+ router.get('/relatorio',(req,res)=>{
+  const row=read(r(req),'report');
+  if(!row)return res.sendStatus(404);
+  res.locals.page('Relatório final',section('Relatório final',`<a class="button" href="${req.root}/relatorio/baixar">Baixar relatório</a><pre>${esc(row.data.text)}</pre>`));
+ });
+ router.get('/relatorio/baixar',(req,res)=>{
+  const row=read(r(req),'report');
+  if(!row)return res.sendStatus(404);
+  res.attachment('relatorio-star90.txt').type('text/plain').send(row.data.text);
+ });
+}

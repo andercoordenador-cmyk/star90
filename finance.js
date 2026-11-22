@@ -1,0 +1,155 @@
+import {randomUUID} from 'node:crypto';
+import {all,get,run,tx,enqueue,save,list} from './db.js';
+import {same} from './auth.js';
+import {dateOK,today} from './method.js';
+import {esc,input,button,billInfo} from './view.js';
+const parse=b=>b&&({...b,data:JSON.parse(b.data)});
+export const bills=p=>all("SELECT * FROM bills WHERE project=? ORDER BY json_extract(data,'$.due'),rowid",p).map(parse);
+const lookup=(project,id)=>parse(get('SELECT * FROM bills WHERE project=? AND id=?',project,id));
+const statuses={PENDING:'pending',OVERDUE:'overdue',RECEIVED:'paid',CONFIRMED:'paid',RECEIVED_IN_CASH:'paid',REFUNDED:'refunded',REFUND_REQUESTED:'paid',REFUND_IN_PROGRESS:'paid',CHARGEBACK_REQUESTED:'refunded',CHARGEBACK_DISPUTE:'refunded',AWAITING_CHARGEBACK_REVERSAL:'refunded',DUNNING_REQUESTED:'overdue',DUNNING_RECEIVED:'paid',AWAITING_RISK_ANALYSIS:'pending'};
+const serviceNames=['Diagnóstico Comercial','Implantação STAR 90'];
+const open=b=>['pending','overdue'].includes(b.status);
+const appUrl=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL;
+const sandbox='https://api-sandbox.asaas.com/v3';
+const hosts=new Set(['sandbox.asaas.com','www.asaas.com','asaas.com','sandbox.asaas.com.br','www.asaas.com.br','asaas.com.br']);
+function safeLink(link){
+ try {const u=new URL(link);return u.protocol==='https:'&&hosts.has(u.hostname)&&!u.username&&!u.password?u.href:'';}
+ catch{return '';}
+}
+async function provider(path,{method='GET',body}={}){
+ if(!process.env.ASAAS_KEY)throw Error('Asaas Sandbox indisponível');
+ const resp=await fetch(sandbox+path,{method,headers:{access_token:process.env.ASAAS_KEY,'Content-Type':'application/json','User-Agent':'STAR90-Dev/1.0'},body:body&&JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+ if(!resp.ok){const error=Error('Erro Asaas');error.statusCode=resp.status;throw error;}
+ return resp.json();
+}
+function reconcile(b,payment,eventId){
+ if(!/^pay_[\w]+$/.test(payment.id)||payment.externalReference!==b.id||payment.customer!==b.data.customer||Math.round(Number(payment.value)*100)!==b.data.cents)throw Error('Cobrança divergente');
+ const status=payment.deleted?'cancelled':statuses[payment.status];
+ if(!status)throw Error('Status Asaas desconhecido');
+ tx(()=>{
+  if(eventId&&!run('INSERT OR IGNORE INTO events(id) VALUES(?)',eventId).changes)return;
+  const current=lookup(b.project,b.id);
+  if(current.updated!==b.updated||current.provider&&current.provider!==payment.id)throw Error('Cobrança atualizada em paralelo');
+  const data={...current.data,invoice:safeLink(payment.invoiceUrl),receipt:safeLink(payment.transactionReceiptUrl)};
+  run('UPDATE bills SET data=?,provider=?,status=?,updated=? WHERE id=?',JSON.stringify(data),payment.id,status,current.updated+1,b.id);
+  if(status!==current.status)save(b.project,'bill',b.id,{status,...data},'asaas');
+  if(status==='paid')enqueue('payment:'+b.id,b.project,'paymentNotice',{id:b.id,message:'O Asaas confirmou o pagamento de '+b.data.service+'.'});
+ });
+}
+export async function handleWebhook(req,res){
+ if(!process.env.ASAAS_WEBHOOK_TOKEN||!same(req.get('asaas-access-token'),process.env.ASAAS_WEBHOOK_TOKEN))return res.sendStatus(403);
+ const event=req.body?.id, id=req.body?.payment?.id;
+ if(typeof event!=='string'||event.length>150||typeof id!=='string'||!/^pay_[\w]+$/.test(id))return res.sendStatus(400);
+ if(get('SELECT id FROM events WHERE id=?',event))return res.sendStatus(204);
+ try{
+  const b=parse(get('SELECT * FROM bills WHERE provider=?',id));
+  if(b) reconcile(b,await provider('/payments/'+id),event);
+  else {
+   const p=await provider('/payments/'+id);
+   const waiting=parse(get("SELECT * FROM bills WHERE id=? AND status='sending'",String(p.externalReference||'')));
+   if(waiting)reconcile(waiting,p,event);
+  }
+  res.sendStatus(204);
+ }catch{res.sendStatus(503);}
+}
+const section=(title,html)=>`<section><div class="wrap"><h1>${esc(title)}</h1>${html}</div></section>`;
+const centsFrom=value=>{
+ if(typeof value!=='string'||!/^\d{1,7}([,.]\d{1,2})?$/.test(value))return 0;
+ const [reais,cents='']=value.replace(',','.').split('.');
+ return Number(reais)*100+Number(cents.padEnd(2,'0'));
+};
+export function finance(router,admin){
+ router.get('/financeiro',(req,res)=>{
+  const root=req.root+'/financeiro';
+  let html=bills(req.project.id).filter(b=>admin||!['draft','sending'].includes(b.status)).map(b=>`<div class="panel"><p>${billInfo(b)}</p><a href="${root}/${b.id}">${admin?'Consultar cobrança':open(b)?'Pagar agora':'Ver detalhes'}</a></div>`).join('')||'<p>Sem cobranças publicadas.</p>';
+  if(admin) html+=res.locals.form(root,`<h2>Cadastro de obrigação</h2><label>Serviço<select name="service">${serviceNames.map(s=>'<option>'+s+'</option>').join('')}</select></label>${input('reference','Referência única da obrigação no contrato')}${input('amount','Valor em reais')}${input('due','Vencimento','','date')}${input('installment','Sequência da parcela (opcional)','','text',false)}<label>Pagamento<select name="method"><option value="PIX">Pix</option><option value="UNDEFINED">Escolha na fatura</option></select></label>${button('Salvar para revisão')}`);
+  res.locals.page('Financeiro',section('Financeiro',html));
+ });
+ router.post('/financeiro',(req,res)=>{
+  if(!admin)return res.sendStatus(403);
+  const {service,due,method,reference,installment}=req.body;
+  const cents=centsFrom(req.body.amount);
+  const ref=typeof reference==='string'?reference.trim().toLowerCase():'';
+  if(!cents||!dateOK(due)||!ref||ref.length>200||!serviceNames.includes(service)||!['PIX','UNDEFINED'].includes(method))return res.locals.go(req.root+'/financeiro','Confira os dados da cobrança.');
+  const id=tx(()=>{
+   const existing=bills(req.project.id).find(b=>b.data.reference===ref);
+   if(existing)return existing.id;
+   const id=randomUUID(),data={service,due,method,reference:ref,cents,installment:typeof installment==='string'?installment.trim().slice(0,50):''};
+   run('INSERT INTO bills(id,project,data) VALUES(?,?,?)',id,req.project.id,JSON.stringify(data));
+   save(req.project.id,'bill',id,{...data,status:'draft'},req.user.email);
+   return id;
+  });
+  res.locals.go(req.root+'/financeiro/'+id);
+ });
+ router.get('/financeiro/:id',async(req,res)=>{
+  const b=lookup(req.project.id,req.params.id),url=req.root+'/financeiro/'+req.params.id;
+  if(!b||(!admin&&['draft','sending'].includes(b.status)))return res.sendStatus(404);
+  let html=`<div class="panel"><p>${billInfo(b)}</p>${b.data.receipt&&b.status==='paid'?`<a href="${esc(b.data.receipt)}" rel="noreferrer">Abrir comprovante de pagamento</a><p>A nota fiscal é emitida separadamente.</p>`:''}`;
+  if(req.query.retorno&&open(b))html+='<p role="status">Aguardando confirmação</p>';
+  if(!admin&&open(b)){
+   html+=res.locals.form(url+'/atualizar',button('Consultar confirmação'),'');
+   if(b.data.method==='PIX'){
+    try{
+     const pix=await provider('/payments/'+b.provider+'/pixQrCode');
+     if(!/^[a-zA-Z0-9+/=]+$/.test(pix.encodedImage)||typeof pix.payload!=='string')throw Error('Pix sem dados');
+     html+=`<h2>Pagamento via Pix</h2><img class="qr" src="data:image/png;base64,${pix.encodedImage}" alt="QR Code Pix da cobrança"><p>Validade informada pelo Asaas · ${esc(pix.expirationDate)} (São Paulo)</p><label for="pix">Pix Copia e Cola</label><textarea id="pix" readonly>${esc(pix.payload)}</textarea><button class="button" type="button" data-copy="pix">Copiar código Pix</button><p role="status"></p>`;
+    }catch{html+='<p>Pix indisponível no momento. Consulte novamente em alguns minutos.</p>';}
+   }
+   if(b.data.invoice)html+=`<p><a class="button" href="${esc(b.data.invoice)}" rel="noreferrer">Abrir fatura Asaas</a></p>`;
+  }
+  if(admin){
+   if(['draft','sending'].includes(b.status))html+=res.locals.form(url+'/publicar',button(b.status==='sending'?'Conciliar tentativa anterior':'Aprovar e publicar cobrança'),'');
+   if(open(b))html+=res.locals.form(url+'/cancelar',button('Cancelar no Asaas'),'');
+   if(b.provider) html+=res.locals.form(url+'/atualizar',button('Consultar Asaas'),'');
+   html+='<h3>Histórico</h3>'+listBill(b).map(e=>`<p>${esc(e.status)} · ${esc(e.actor)}</p>`).join('');
+  }
+  res.locals.page('Cobrança',section('Cobrança',html+'</div><a href="'+req.root+'/financeiro">Voltar ao financeiro</a>'));
+ });
+ router.post('/financeiro/:id/publicar',async(req,res)=>{
+  if(!admin)return res.sendStatus(403);
+  const project=req.project,url=req.root+'/financeiro/'+req.params.id;
+  if(!process.env.ASAAS_KEY||!project.customer)return res.locals.go(url,'Configure o cliente e a chave Asaas Sandbox.');
+  const attempt=tx(()=>{
+   const b=lookup(project.id,req.params.id);
+   if(!b||!['draft','sending'].includes(b.status))return null;
+   if(b.status==='sending')return {b,create:false};
+   if(b.data.due<today())return {expired:true};
+   b.data.customer=project.customer;
+   run("UPDATE bills SET status='sending',data=?,updated=updated+1 WHERE id=?",JSON.stringify(b.data),b.id);
+   save(b.project,'bill',b.id,{status:'sending',...b.data},req.user.email);
+   return {b:lookup(project.id,b.id),create:true};
+  });
+  if(!attempt)return res.sendStatus(409);
+  if(attempt.expired)return res.locals.go(url,'O vencimento da obrigação já passou. Revise o acordo.');
+  const {b,create}=attempt;
+  try{
+   const matches=await provider('/payments?externalReference='+encodeURIComponent(b.id));
+   if(matches.data?.length===1){reconcile(b,matches.data[0]);}
+   else if(matches.data?.length===0&&create){
+    const payment=await provider('/payments',{method:'POST',body:{customer:b.data.customer,billingType:b.data.method,value:b.data.cents/100,dueDate:b.data.due,description:b.data.service,externalReference:b.id,...(appUrl?.startsWith('https://')?{callback:{successUrl:appUrl+'/cliente/financeiro/'+b.id+'?retorno=1',autoRedirect:true}}:{})}});
+    reconcile(b,payment);
+   }else return res.locals.go(url,'Envio anterior em conciliação. Verifique a referência no Asaas antes de intervir.');
+   res.locals.go(url,'Cobrança publicada no Sandbox.');
+  }catch{return res.locals.go(url,'A resposta do Sandbox não foi confirmada. Use a conciliação da mesma cobrança.');}
+ });
+ router.post('/financeiro/:id/atualizar',async(req,res)=>{
+  const b=lookup(req.project.id,req.params.id);
+  if(!b?.provider)return res.sendStatus(404);
+  try{reconcile(b,await provider('/payments/'+b.provider));}
+  catch{return res.locals.go(req.root+'/financeiro/'+b.id+'?retorno=1','Não foi possível consultar o Asaas agora.');}
+  res.locals.go(req.root+'/financeiro/'+b.id+'?retorno=1');
+ });
+ router.post('/financeiro/:id/cancelar',async(req,res)=>{
+  if(!admin)return res.sendStatus(403);
+  const b=lookup(req.project.id,req.params.id);
+  if(!b?.provider||!open(b))return res.sendStatus(404);
+  try{
+   await provider('/payments/'+b.provider,{method:'DELETE'});
+   reconcile(b,{id:b.provider,externalReference:b.id,customer:b.data.customer,value:b.data.cents/100,deleted:true,status:'PENDING'});
+   res.locals.go(req.root+'/financeiro/'+b.id,'Cobrança cancelada.');
+  }catch{return res.locals.go(req.root+'/financeiro/'+b.id,'Consulte o status antes de repetir o cancelamento.');}
+ });
+}
+function listBill(b){
+ return all("SELECT data,actor FROM history WHERE project=? AND kind='bill' AND key=? ORDER BY id DESC",b.project,b.id).map(row=>({...JSON.parse(row.data),actor:row.actor}));
+}

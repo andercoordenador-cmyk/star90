@@ -1,0 +1,87 @@
+# Anderson Magalhães | Método STAR Comercial
+
+Landing e portal do STAR 90 em português do Brasil. Projeto para desenvolvimento local. A sequência dos módulos segue a apostila STAR 90 de 2026, pp. 4–11. Os registros e checklists seguem as pp. 12–15. A assinatura visual vem da capa do PDF fornecido.
+
+## Instalar e executar
+
+Requisitos: Node.js 24 ou mais recente, npm e um diretório gravável para a base SQLite.
+
+```sh
+npm ci
+cp .env.example .env
+npm start
+```
+
+1. Preencha `ADMIN_EMAIL` e `ADMIN_PASSWORD` no arquivo `.env` antes da primeira execução. Use uma senha forte de 12 a 128 caracteres. O servidor cria a conta se esse e-mail ainda estiver disponível. Para gerar `SESSION_SECRET` localmente, use `node -p "require('node:crypto').randomBytes(32).toString('hex')"`.
+2. Abra `http://localhost:3000/`. Use **Área do cliente** para entrar com o e-mail administrativo. A conta abre o painel da consultoria.
+3. Cadastre uma empresa, abra seu projeto, defina a data oficial e publique o convite. A primeira versão cria um projeto STAR 90 por empresa. O preenchimento do diagnóstico e a aceitação do convite podem ocorrer antes da data oficial.
+4. As migrações SQL em `migrations/` são aplicadas em transações no início da aplicação. `DATABASE_PATH` permite usar bancos separados por ambiente. Guarde a base fora de `public/` e faça cópias pelo mecanismo de backup do SQLite com a aplicação em funcionamento.
+
+## Demonstração local
+
+Em um banco novo de teste, configure `DEMO=1`. O servidor cria dois projetos independentes, com os logins `aurora@example.test` e `vereda@example.test`. A senha fictícia é `Estrela-demo-90!` para ambos. Cada um começa sem registros operacionais. O modo de demonstração permite que a consultoria abra o link do convite no painel quando o SMTP estiver desabilitado. A prévia da landing usa dados fictícios separados da base.
+
+Use `npm test` para executar os testes em bancos temporários. A suíte percorre solicitação e deduplicação, cadastro, convite, redefinição de senha, versões do diagnóstico, publicação de fichas, revisões, cálculos e marcos, isolamento e download. Os testes de pagamento e IA usam respostas HTTP simuladas. O agendador é testado separadamente para deduplicação, pausa e distinção entre devolutiva e aprovação.
+
+## Operação do portal
+
+- **Diagnóstico**. Salve cada etapa para retomar em outra sessão. A etapa de revisão mostra todos os dados antes do envio. A consultoria pode validar ou solicitar complementos. As versões anteriores ficam no histórico. A validação gera as fichas 1 e 2. Registre a prioridade acordada para gerar a ficha 3.
+- **Revisão**. Crie a ficha 4 para cada reunião. Use códigos internos da proposta e preencha ação, responsável e prazo. Marque as ações concluídas para retirá-las dos lembretes. Cada revisão comporta até seis propostas.
+- **Indicadores**. A ficha 6 recebe medições manuais do Dia 1, 30, 60 e 90. Informe o período, a fonte, a população, os totais e as lacunas. Informe as datas de envio das propostas abertas para calcular a mediana sobre o conjunto disponível. A interface mostra o volume efetivamente usado. A entrada de datas é limitada a 2.000 caracteres. A comparação de taxas usa pontos percentuais.
+- **Marcos e encerramento**. Registre a ficha 5 para cada marco, confira as entregas e aprove na conta da consultoria. O Dia 90 exige comparação, revisão da proposta inicial, registro da reunião conduzida pelo gestor e plano de continuidade. A aprovação guarda um retrato do comparativo. A publicação é uma ação posterior e disponibiliza o relatório em texto para consulta e download.
+- **Materiais**. Libere a apostila na visão geral da empresa. O PDF fica fora do diretório público e o download exige sessão e liberação para o projeto.
+
+## E-mail e fila
+
+Defina uma URL absoluta em `APP_URL`, o endereço de envio em `MAIL_FROM` e a conexão SMTP em `SMTP_URL`. Use um remetente verificado. O convite expira em 72 horas e o link de recuperação em uma hora. Para validar localmente, use uma caixa SMTP de teste, cadastre um gestor com endereço fictício e abra os dois links a partir da caixa. O teste automatizado valida os tokens localmente, sem transmitir e-mails.
+
+O processo verifica a fila na inicialização e a cada minuto. Ele prepara pautas e devolutivas, lembra pendências, registra falhas e tenta o envio até três vezes. O painel mostra itens que precisam de atenção. A pausa por empresa suspende lembretes e devolutivas. Mensagens para criação ou recuperação de acesso continuam disponíveis. As chaves de eventos deduplicam avisos e a fila verifica a pendência antes de enviar. Entregas conhecidas são anotadas por destinatário. Em caso de interrupção depois da aceitação do SMTP e antes do registro local, o transporte pode entregar uma cópia.
+
+Os textos transacionais estão em `worker.js`. Valide os modelos com a consultoria antes de ativar o SMTP de operação. Links de acesso pendentes ficam na fila privada pelo tempo necessário ao envio. A aplicação substitui o conteúdo ao concluir ou descartar a tarefa. Restrinja permissões sobre o banco e seus backups.
+
+## Asaas Sandbox
+
+1. Crie um cliente fictício no Asaas Sandbox. Guarde a chave Sandbox em `ASAAS_KEY`. Na configuração do projeto, informe o identificador `cus_...` daquele cliente.
+2. Cadastre a obrigação no Financeiro da consultoria, revise valor e vencimento e use **Aprovar e publicar cobrança**. Use referências distintas para obrigações e parcelas distintas. O sistema usa um identificador estável de referência externa. A tela **Pagar agora** usa a cobrança publicada.
+3. Para Pix, a página privada consulta o QR Code dinâmico da mesma cobrança. Para escolha de meios, abra a fatura hospedada. Os meios oferecidos dependem da conta. Configure `APP_URL` com HTTPS em ambiente de teste acessível ao Asaas para enviar o endereço de retorno. Na página de retorno, **Consultar confirmação** consulta o provedor. O comprovante de pagamento é exibido quando fornecido.
+4. Configure o webhook em `APP_URL/webhooks/asaas` com autenticação pelo cabeçalho `asaas-access-token` e o mesmo segredo em `ASAAS_WEBHOOK_TOKEN`. Selecione eventos de cobrança relevantes. A aplicação valida o token, consulta o status atualizado pelo servidor e deduplica pelo ID do evento. O status só muda após conferência da referência, do cliente e do valor. `BILL_REMINDER_DAYS` define os dias de antecedência dos lembretes.
+5. Se a resposta de criação for incerta, use **Conciliar tentativa anterior**. Se a referência ainda não aparecer, confirme no próprio Asaas se a operação foi recebida. A aplicação mantém a tentativa em conciliação e evita uma segunda criação automática. Revise cobranças presas nesse estado antes de criar uma nova obrigação.
+6. Para validação conectada, faça pelo menos um Pix e uma fatura hospedada com dados fictícios. Verifique retorno antes da confirmação, vencimento, pagamento, cancelamento, eventos repetidos e fora de ordem. Use o histórico administrativo e outra conta gestora para verificar a visibilidade.
+
+O backend está fixado no Sandbox. Cobrança de produção exige configuração e autorização específicas.
+
+- [Criar cobrança](https://docs.asaas.com/reference/criar-nova-cobranca)
+- [QR Code Pix](https://docs.asaas.com/reference/obter-qr-code-para-pagamentos-via-pix)
+- [Receber eventos do Asaas](https://docs.asaas.com/docs/receba-eventos-do-asaas-no-seu-endpoint-de-webhook)
+
+## Assistente STAR 90
+
+Configure `OPENAI_API_KEY` e `OPENAI_MODEL` com um modelo que suporte saídas estruturadas na Responses API. As duas variáveis vazias desativam a integração. As cotas padrão são em `OPENAI_PUBLIC_DAILY_LIMIT` e `OPENAI_COMPANY_DAILY_LIMIT`. A consultoria pode alterar a cota de cada empresa, inclusive para zero.
+
+O assistente público classifica a pergunta e o servidor escolhe uma resposta da base pública. O assistente privado recebe a síntese da apostila de 2026, os números calculados e a pergunta da sessão. A interface mostra a fonte por módulo e página e distingue fatos, hipóteses e dados faltantes. O modelo propõe campos para o diagnóstico. Para aplicar, o gestor confirma um conjunto de sugestões, que só preenche campos vazios de um rascunho que tenha permanecido na mesma versão. Fichas, datas, indicador, relatório e financeiro ficam sujeitos às validações e permissões do portal.
+
+A aplicação não registra o texto integral das conversas em logs ou em uma tabela de conversas. Uma sugestão pendente fica na sessão com validade de 15 minutos para confirmação. A sessão tem prazo de oito horas. A chamada configura `store: false`. A retenção e os controles do provedor dependem da conta e da política da API. Use códigos de propostas nas mensagens e evite informações pessoais. Revise a política de tratamento antes de liberar o recurso a clientes. O uso da API tem cobrança separada da assinatura do ChatGPT.
+
+- [Saídas estruturadas na Responses API](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses)
+
+## Preparar uma publicação
+
+Defina um banco persistente e um backup verificável, HTTPS, `NODE_ENV=production` e um segredo de sessão longo. Atrás de um proxy confiável com um salto, configure `TRUST_PROXY=1`. Use um único processo para a aplicação e fila nesta versão. Desabilite a demonstração, remova as variáveis de senha administrativa após o provisionamento, valide políticas de dados e teste SMTP, Asaas Sandbox e OpenAI com credenciais de teste. Confira o formulário e os dois perfis em telas estreitas e largas, incluindo navegação por teclado. A publicação depende de autorização.
+
+### Executar em contêiner
+
+O `Dockerfile` executa o app em Node.js 24 com um usuário sem privilégios. Monte um volume persistente em `/data` para preservar o SQLite entre implantações. Configure o proxy HTTPS com um único salto, `TRUST_PROXY=1`, `APP_URL` com a origem final e as credenciais no gerenciador de segredos da hospedagem. Use `/healthz` como verificação do processo e da conexão com o banco. Garanta que o usuário do contêiner (UID 1000) possa escrever no volume. Mantenha apenas uma instância ativa.
+
+Exemplo de construção local: `docker build -t star90 .`. Configure o roteamento TLS e use um volume nomeado ou o disco persistente do provedor para executar a imagem.
+
+### Hospedar no Render
+
+O `render.yaml` configura um serviço Docker Starter, uma instância, disco persistente de 1 GB e verificação em `/healthz`. Esse serviço e o disco têm cobrança. Mantenha o repositório privado porque ele inclui a apostila liberada pelo painel.
+
+1. Em uma conta Render habilitada para serviços pagos, conecte o repositório privado e crie um Blueprint. Revise o plano e o disco antes de provisionar.
+2. Informe `ADMIN_EMAIL` e uma senha individual de 12 a 128 caracteres no formulário protegido do Render. O Blueprint gera `SESSION_SECRET`.
+3. Use a URL HTTPS `onrender.com` que o Render atribuir ao serviço. A aplicação usa essa origem para convites e retornos. Se conectar um domínio, defina `APP_URL` para a origem final.
+4. Após o primeiro acesso administrativo, remova a senha de provisionamento das variáveis. Configure SMTP para publicar convites e recuperar senhas. Valide o acesso antes de cadastrar clientes. Asaas e OpenAI podem ser habilitados separadamente.
+
+- [Discos persistentes](https://render.com/docs/disks)
+- [Configuração do Blueprint](https://render.com/docs/blueprint-spec)
