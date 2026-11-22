@@ -1,9 +1,17 @@
-import {createHash,createPrivateKey,randomUUID,sign} from 'node:crypto';
-import {read,save,tx} from './db.js';
+import {createHash,createHmac,createPrivateKey,randomBytes,randomUUID,sign} from 'node:crypto';
+import {get,run,read,save,tx} from './db.js';
+import {same} from './auth.js';
+import {rateLimit} from 'express-rate-limit';
 import {esc,button} from './view.js';
 
 const host='8x8.vc';
 const stageId=/^star90[a-f0-9]{32}$/;
+const guestKey=process.env.SESSION_SECRET||randomBytes(32);
+const guestLifetime=24*60*60*1000;
+const guestRow=project=>get('SELECT * FROM video_guest_links WHERE project=?',project);
+const guestSignature=nonce=>createHmac('sha256',guestKey).update('star90-video-guest:'+nonce).digest('base64url');
+const guestPath=nonce=>'/video/convite/'+nonce+'.'+guestSignature(nonce);
+const portalUrl=path=>new URL(path,process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000').href;
 export function videoConfiguration(env=process.env){
  const app=env.JAAS_APP_ID?.trim()||'';
  const keyId=env.JAAS_KEY_ID?.trim()||'';
@@ -33,13 +41,13 @@ const configuration=()=>videoConfiguration().config;
 export const embeddedEnabled=()=>Boolean(configuration());
 export const newRoom=()=> 'star90'+randomUUID().replace(/-/g,'');
 const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
-function credentials(config,{room,user,admin}){
+function credentials(config,{room,identity,admin,guest=false,expires=Infinity}){
  const now=Math.floor(Date.now()/1000);
- const participantId=createHash('sha256').update(config.app+'|'+user.email).digest('hex');
+ const participantId=createHash('sha256').update(config.app+'|'+identity).digest('hex');
  const body={
-  aud:'jitsi',iss:'chat',sub:config.app,room,nbf:now-10,exp:now+900,
+  aud:'jitsi',iss:'chat',sub:config.app,room,nbf:now-10,exp:Math.min(now+900,Math.ceil(expires/1000)),
   context:{
-   user:{id:participantId,email:'star90-'+participantId.slice(0,24)+'@example.com',name:admin?'Consultoria STAR 90':'Cliente STAR 90',moderator:admin?'true':'false'},
+   user:{id:participantId,email:'star90-'+participantId.slice(0,24)+'@example.com',name:admin?'Consultoria STAR 90':guest?'Convidado STAR 90':'Cliente STAR 90',moderator:admin?'true':'false'},
    features:{recording:false,livestreaming:false,transcription:false,'outbound-call':false},
    room:{regex:false}
   }
@@ -59,24 +67,79 @@ export function embeddedActions(req,res,meeting,admin){
   res.locals.form(root+'/videochamada/incorporada',`<input type="hidden" name="action" value="open">`+button('Abrir sala de vídeo agora'),'');
  return join+controls;
 }
+function renderRoom(res,config,room,jwt,retry,controls='',heading='',guest=false){
+ res.set('Cache-Control','private, no-store');
+ res.set('Referrer-Policy','no-referrer');
+ res.set('Permissions-Policy','camera=(self "https://8x8.vc"), microphone=(self "https://8x8.vc"), fullscreen=(self "https://8x8.vc")');
+ res.set('Content-Security-Policy',`default-src 'self'; script-src 'self' https://${host}/${config.app}/external_api.js; frame-src https://${host}; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`);
+ res.locals.page('Sala de vídeo',`<section><div class="wrap"><h1>Sala de vídeo STAR 90</h1>${heading}
+  <div class="video-room" id="video-room" data-room="${esc(config.app+'/'+room)}" data-token="${esc(jwt)}"></div>
+  <p role="status" id="video-room-status">Carregando sala de vídeo.</p>
+  <p id="video-room-retry" hidden><a class="button" href="${esc(retry)}">Tentar entrar novamente</a></p>
+  <noscript>Ative o JavaScript para participar da chamada.</noscript>${controls}
+  <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js"></script></div></section>`,guest?{user:null}:{});
+}
+export function guestVideoRoutes(app){
+ app.get('/video/convite/:token',rateLimit({windowMs:15*60000,limit:80}), (req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  res.set('Referrer-Policy','no-referrer');
+  const unavailable=()=>{
+   res.status(404);
+   return res.locals.page('Convite indisponível','<section><div class="wrap"><h1>Convite indisponível</h1><p>Peça um novo link a quem organizou a videochamada.</p></div></section>',{user:null});
+  };
+  const parts=/^([a-zA-Z0-9_-]{32})\.([a-zA-Z0-9_-]{43})$/.exec(req.params.token);
+  if(!parts||!same(parts[2],guestSignature(parts[1])))return unavailable();
+  const config=configuration();
+  const link=get('SELECT * FROM video_guest_links WHERE nonce=? AND expires>?',parts[1],Date.now());
+  if(!config||!link||!stageId.test(link.room)||read(link.project,'videoCall')?.data.room!==link.room)return unavailable();
+  const join=guestPath(link.nonce)+'?entrar=1';
+  if(req.query.entrar!=='1'){
+   return res.locals.page('Convite para videochamada',`<section><div class="wrap narrow"><h1>Convite para videochamada</h1><p>Você pode entrar na sala como convidado. O navegador poderá pedir acesso à câmera e ao microfone.</p><a class="button" href="${esc(join)}">Entrar na videochamada</a></div></section>`,{user:null});
+  }
+  req.session.videoGuestIdentity??=randomUUID();
+  const jwt=credentials(config,{room:link.room,identity:'guest:'+req.session.videoGuestIdentity,guest:true,admin:false,expires:link.expires});
+  renderRoom(res,config,link.room,jwt,join,'','',true);
+ });
+}
 export function videoRoutes(router,admin){
  router.get('/videochamada',(req,res)=>{
   const config=configuration();
   const meeting=read(req.project.id,'videoCall')?.data;
   if(!config||!stageId.test(meeting?.room||''))return res.locals.go(req.root,'A sala de vídeo ainda não está disponível.');
-  const jwt=credentials(config,{room:meeting.room,user:req.user,admin});
-  res.set('Cache-Control','private, no-store');
-  res.set('Referrer-Policy','no-referrer');
-  res.set('Permissions-Policy','camera=(self "https://8x8.vc"), microphone=(self "https://8x8.vc"), fullscreen=(self "https://8x8.vc")');
-  res.set('Content-Security-Policy',`default-src 'self'; script-src 'self' https://${host}/${config.app}/external_api.js; frame-src https://${host}; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`);
-  res.locals.page('Sala de vídeo',`<section><div class="wrap"><h1>Sala de vídeo STAR 90</h1><p>${esc(req.project.name)}</p>
-   <div class="video-room" id="video-room" data-room="${esc(config.app+'/'+meeting.room)}" data-token="${esc(jwt)}"></div>
-   <p role="status" id="video-room-status">Carregando sala de vídeo.</p>
-   <p id="video-room-retry" hidden><a class="button" href="${req.root}/videochamada">Tentar entrar novamente</a></p>
-   <noscript>Ative o JavaScript para participar da chamada.</noscript>
-   ${admin?`<label>Link do cliente <input readonly value="${esc(new URL('/cliente/videochamada',process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000').href)}"></label>`:''}
-   <p><a href="${req.root}">Voltar à empresa</a></p>
-   <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js"></script></div></section>`);
+  const jwt=credentials(config,{room:meeting.room,identity:req.user.email,admin});
+  let controls=`<p><a href="${req.root}">Voltar à empresa</a></p>`;
+  if(admin){
+   const link=guestRow(req.project.id);
+   const active=link?.room===meeting.room&&link.expires>Date.now();
+   if(active){
+    const expires=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(new Date(link.expires));
+    controls=`<div class="panel"><h2>Link de convidado</h2><p>Válido até ${esc(expires)} (horário de Brasília). Compartilhe com quem deve participar da chamada.</p><label>Link para entrar sem cadastro <input readonly id="video-guest-link" value="${esc(portalUrl(guestPath(link.nonce)))}"></label><button class="button" type="button" data-copy="video-guest-link" data-copy-success="Link do convidado copiado." data-copy-failure="Selecione e copie o link no campo acima.">Copiar link do convidado</button><p role="status"></p>`+
+     res.locals.form(req.root+'/videochamada/convite','<input type="hidden" name="action" value="revoke">'+button('Revogar link'),'')+'</div>'+controls;
+   }else{
+    controls=`<div class="panel"><h2>Link de convidado</h2><p>Gere um link de 24 horas para o cliente entrar sem cadastro.</p>`+
+     res.locals.form(req.root+'/videochamada/convite','<input type="hidden" name="action" value="create">'+button('Gerar link de convidado'),'')+'</div>'+controls;
+   }
+  }
+  renderRoom(res,config,meeting.room,jwt,req.root+'/videochamada',controls,`<p>${esc(req.project.name)}</p>`);
+ });
+ router.post('/videochamada/convite',(req,res)=>{
+  if(!admin)return res.sendStatus(403);
+  const {action}=req.body;
+  if(!['create','revoke'].includes(action))return res.sendStatus(400);
+  const project=req.project.id;
+  const outcome=tx(()=>{
+   const room=read(project,'videoCall')?.data.room;
+   if(!stageId.test(room||''))return false;
+   if(action==='revoke'){
+    run('DELETE FROM video_guest_links WHERE project=?',project);
+   }else{
+    run('INSERT INTO video_guest_links(project,nonce,room,expires) VALUES(?,?,?,?) ON CONFLICT(project) DO UPDATE SET nonce=excluded.nonce,room=excluded.room,expires=excluded.expires',
+     project,randomBytes(24).toString('base64url'),room,Date.now()+guestLifetime);
+   }
+   return true;
+  });
+  if(!outcome)return res.locals.go(req.root,'Abra uma sala de vídeo antes de gerar o convite.');
+  res.locals.go(req.root+'/videochamada',action==='create'?'Link de convidado gerado.':'Link de convidado revogado.');
  });
  router.post('/videochamada/incorporada',(req,res)=>{
   if(!admin)return res.sendStatus(403);

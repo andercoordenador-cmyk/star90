@@ -1,3 +1,4 @@
+import {guestVideoRoutes} from './video.js';
 import {calendarCallback,calendarRoutes} from './calendar.js';
 import express from 'express';
 import helmet from 'helmet';
@@ -42,6 +43,7 @@ app.use((req,res,next)=>{
  res.locals.go=(url,notice)=>{if(notice)req.session.notice=notice;res.redirect(303,url);};
  next();
 });
+guestVideoRoutes(app);
 const throttle=(limit)=>rateLimit({windowMs:15*60000,limit,message:'Muitas tentativas. Aguarde alguns minutos e tente novamente.'});
 app.get('/',(req,res)=>{res.set('Cache-Control','no-store');res.locals.page('Método STAR Comercial',landing(res.locals.csrf,randomUUID()),{publicPage:true});});
 const email=z.string().trim().toLowerCase().email().max(254);

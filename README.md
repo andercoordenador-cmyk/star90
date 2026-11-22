@@ -115,3 +115,5 @@ O STAR 90 usa o Jitsi as a Service (JaaS da 8x8) para abrir câmera e áudio na 
 Com a integração ativa, o administrador pode abrir uma sala imediata ou agendar a sala pelo Google Agenda. O evento aponta para o portal STAR 90. O cliente entra pela página protegida `/cliente/videochamada` e recebe autorização temporária para a sala da empresa. O Google Agenda e o serviço de vídeo têm credenciais independentes. Os links de Meet salvos anteriormente continuam disponíveis no portal.
 
 - [Criar e gerenciar chaves JaaS](https://developer.8x8.com/jaas/docs/api-keys-overview/)
+
+Para convidar alguém sem cadastro, abra a sala da empresa como administrador, clique em **Gerar link de convidado** e compartilhe o endereço exibido. Cada empresa tem um convite independente, válido por 24 horas para a sala correspondente. Use **Revogar link** para bloquear novas entradas. Participantes já conectados permanecem sob os controles de moderação da chamada, e a autorização JaaS já emitida vence em até 15 minutos.

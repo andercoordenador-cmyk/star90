@@ -10,9 +10,9 @@ document.querySelectorAll('[data-copy]').forEach(button => {
     const status = button.parentElement.querySelector('[role=status]');
     try {
       await navigator.clipboard.writeText(document.getElementById(button.dataset.copy).value);
-      status.textContent = 'Código Pix copiado.';
+      status.textContent = button.dataset.copySuccess || 'Código Pix copiado.';
     } catch {
-      status.textContent = 'Selecione e copie o código Pix no campo acima.';
+      status.textContent = button.dataset.copyFailure || 'Selecione e copie o código Pix no campo acima.';
     }
   });
 });
