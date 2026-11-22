@@ -20,8 +20,27 @@ function safeLink(link){
 async function provider(path,{method='GET',body}={}){
  if(!process.env.ASAAS_KEY)throw Error('Asaas Sandbox indisponível');
  const resp=await fetch(sandbox+path,{method,headers:{access_token:process.env.ASAAS_KEY,'Content-Type':'application/json','User-Agent':'STAR90-Dev/1.0'},body:body&&JSON.stringify(body),signal:AbortSignal.timeout(10000)});
- if(!resp.ok){const error=Error('Erro Asaas');error.statusCode=resp.status;throw error;}
+ if(!resp.ok){
+  const error=Error('Erro Asaas');
+  error.statusCode=resp.status;
+  if(method==='POST'&&path==='/payments'&&resp.status===400){
+   const result=await resp.json().catch(()=>null);
+   const invalid=result?.errors?.find?.(item=>item.code==='invalid_object');
+   error.rejected=Boolean(invalid);
+   error.missingDocument=typeof invalid?.description==='string'&&/CPF ou CNPJ/i.test(invalid.description);
+  }
+  throw error;
+ }
  return resp.json();
+}
+function reopenDraft(b,actor,details){
+ return tx(()=>{
+  const current=lookup(b.project,b.id);
+  if(!current||current.status!=='sending'||current.updated!==b.updated||current.provider)return false;
+  run("UPDATE bills SET status='draft',updated=updated+1 WHERE project=? AND id=?",b.project,b.id);
+  save(b.project,'bill',b.id,{...current.data,status:'draft',...details},actor);
+  return true;
+ });
 }
 function reconcile(b,payment,eventId){
  if(!/^pay_[\w]+$/.test(payment.id)||payment.externalReference!==b.id||payment.customer!==b.data.customer||Math.round(Number(payment.value)*100)!==b.data.cents)throw Error('Cobrança divergente');
@@ -148,6 +167,10 @@ export function finance(router,admin){
   }
   if(admin){
    if(['draft','sending'].includes(b.status))html+=res.locals.form(url+'/publicar',button(b.status==='sending'?'Conciliar tentativa anterior':'Aprovar e publicar cobrança'),'');
+   if(b.status==='sending')html+=`<details><summary>Asaas recusou a criação</summary><p>Use esta opção somente se o log do POST original confirmar a recusa desta cobrança. Referência da cobrança: <code>${esc(b.id)}</code>.</p>`+
+    res.locals.form(url+'/reabrir',input('log','Número do log da recusa no Asaas Sandbox')+
+      '<label class="check"><input type="checkbox" name="confirmed" required> Conferi que o POST desta referência foi recusado.</label>'+
+      button('Voltar a rascunho'),'')+'</details>';
    if(open(b))html+=res.locals.form(url+'/cancelar',button('Cancelar no Asaas'),'');
    if(b.provider) html+=res.locals.form(url+'/atualizar',button('Consultar Asaas'),'');
    html+='<h3>Histórico</h3>'+listBill(b).map(e=>`<p>${esc(e.status)} · ${esc(e.actor)}</p>`).join('');
@@ -179,7 +202,30 @@ export function finance(router,admin){
     reconcile(b,payment);
    }else return res.locals.go(url,'Envio anterior em conciliação. Verifique a referência no Asaas antes de intervir.');
    res.locals.go(url,'Cobrança publicada no Sandbox.');
-  }catch{return res.locals.go(url,'A resposta do Sandbox não foi confirmada. Use a conciliação da mesma cobrança.');}
+  }catch(error){
+   if(create&&error.rejected&&reopenDraft(b,req.user.email,{reason:'provider_rejection'})){
+    return res.locals.go(url,error.missingDocument?'O Asaas recusou a cobrança. Complete o CPF ou CNPJ do cliente de teste e tente publicar este rascunho novamente.':'O Asaas recusou os dados da cobrança. Confira o log do Sandbox e tente novamente após corrigir.');
+   }
+   return res.locals.go(url,'A resposta do Sandbox não foi confirmada. Use a conciliação da mesma cobrança.');
+  }
+ });
+ router.post('/financeiro/:id/reabrir',async(req,res)=>{
+  if(!admin)return res.sendStatus(403);
+  const b=lookup(req.project.id,req.params.id),url=req.root+'/financeiro/'+req.params.id;
+  if(!b||b.status!=='sending'||b.provider)return res.sendStatus(409);
+  const log=req.body.log;
+  if(req.body.confirmed!=='on'||typeof log!=='string'||!/^\d{1,30}$/.test(log))return res.locals.go(url,'Informe o número do log que confirma a recusa.');
+  try{
+   const matches=await provider('/payments?externalReference='+encodeURIComponent(b.id));
+   if(matches.data?.length===1){
+    reconcile(b,matches.data[0]);
+    return res.locals.go(url,'Cobrança original localizada no Asaas Sandbox.');
+   }
+   if(matches.data?.length===0&&matches.hasMore!==true&&reopenDraft(b,req.user.email,{reason:'operator_confirmed_rejection',log})){
+    return res.locals.go(url,'Cobrança reaberta como rascunho. Corrija os dados antes de publicar.');
+   }
+  }catch{}
+  res.locals.go(url,'A cobrança segue em conciliação. Não foi possível confirmar a reabertura.');
  });
  router.post('/financeiro/:id/atualizar',async(req,res)=>{
   const b=lookup(req.project.id,req.params.id);

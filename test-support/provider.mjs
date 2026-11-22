@@ -17,6 +17,10 @@ globalThis.fetch=async (resource,options={})=>{
  if(url.pathname==='/v3/customers/cus_1234')return json({id:'cus_1234',name:'Cliente teste'});
  if(url.pathname==='/v3/payments'&&options.method==='POST'){
   const data=JSON.parse(options.body),id='pay_'+(payments.length+1);
+  let failure;
+  try{failure=JSON.parse(readFileSync(process.env.TEST_PROVIDER_STATE,'utf8')).creation;}catch{}
+  if(failure==='rejected')return json({errors:[{code:'invalid_object',description:'Preencha o CPF ou CNPJ do cliente.'}]},400);
+  if(failure==='unknown')return json({},503);
   const payment={...data,id,status:'PENDING',invoiceUrl:'https://sandbox.asaas.com/i/'+id};
   payments.push(payment);
   return json(payment);
