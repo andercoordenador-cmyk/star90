@@ -199,6 +199,17 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await writeFile(state,'{}');
  await admin(rejected.location+'/publicar',{});
  assert.match((await admin(rejected.location)).html,/Em aberto/);
+ const imported=await admin(project+'/financeiro',{...bill,reference:'A-04'});
+ await admin(imported.location+'/consultar',{});
+ assert.match((await admin(imported.location)).html,/não encontrou uma única cobrança/);
+ const mismatch=await admin(project+'/financeiro',{...bill,reference:'A-05',amount:'35,00'});
+ await admin(mismatch.location+'/consultar',{payment:'pay_external'});
+ assert.match((await admin(mismatch.location)).html,/divergem deste registro/);
+ await admin(imported.location+'/consultar',{payment:'pay_external'});
+ assert.match((await admin(imported.location)).html,/Em aberto/);
+ await writeFile(state,JSON.stringify({pay_external:'RECEIVED'}));
+ await admin(imported.location+'/atualizar',{});
+ assert.match((await admin(imported.location)).html,/Paga/);
  assert.equal((await fetch(base+'/webhooks/asaas',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,403);
  assert.equal((await manager('/sair',{})).status,303);
  assert.equal((await manager('/cliente')).location,'/entrar');

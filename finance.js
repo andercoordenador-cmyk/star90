@@ -42,15 +42,22 @@ function reopenDraft(b,actor,details){
   return true;
  });
 }
-function reconcile(b,payment,eventId){
- if(!/^pay_[\w]+$/.test(payment.id)||payment.externalReference!==b.id||payment.customer!==b.data.customer||Math.round(Number(payment.value)*100)!==b.data.cents)throw Error('Cobrança divergente');
+function reconcile(b,payment,eventId,{customer=b.data.customer,linkById=false}={}){
+ const reference=String(payment.externalReference||'');
+ const externalLink=linkById&&!reference&&!b.provider;
+ const existingLink=b.provider===payment.id&&b.data.linkedWithoutReference&&!reference;
+ if(!/^pay_[\w]+$/.test(payment.id)||(!externalLink&&!existingLink&&reference!==b.id)||payment.customer!==customer||Math.round(Number(payment.value)*100)!==b.data.cents){
+  throw Error('Cobrança divergente');
+ }
+ if(externalLink&&(payment.dueDate!==b.data.due||payment.deleted))throw Error('Cobrança divergente');
  const status=payment.deleted?'cancelled':statuses[payment.status];
  if(!status)throw Error('Status Asaas desconhecido');
  tx(()=>{
   if(eventId&&!run('INSERT OR IGNORE INTO events(id) VALUES(?)',eventId).changes)return;
   const current=lookup(b.project,b.id);
   if(current.updated!==b.updated||current.provider&&current.provider!==payment.id)throw Error('Cobrança atualizada em paralelo');
-  const data={...current.data,invoice:safeLink(payment.invoiceUrl),receipt:safeLink(payment.transactionReceiptUrl)};
+  const data={...current.data,customer,invoice:safeLink(payment.invoiceUrl),receipt:safeLink(payment.transactionReceiptUrl)};
+  if(externalLink)data.linkedWithoutReference=true;
   run('UPDATE bills SET data=?,provider=?,status=?,updated=? WHERE id=?',JSON.stringify(data),payment.id,status,current.updated+1,b.id);
   if(status!==current.status)save(b.project,'bill',b.id,{status,...data},'asaas');
   if(status==='paid')enqueue('payment:'+b.id,b.project,'paymentNotice',{id:b.id,message:'O Asaas confirmou o pagamento de '+b.data.service+'.'});
@@ -167,6 +174,8 @@ export function finance(router,admin){
   }
   if(admin){
    if(['draft','sending'].includes(b.status))html+=res.locals.form(url+'/publicar',button(b.status==='sending'?'Conciliar tentativa anterior':'Aprovar e publicar cobrança'),'');
+   if(!b.provider&&['draft','sending'].includes(b.status))html+=`<details><summary>Consultar cobrança existente</summary><p>Consulte pela referência deste registro. Se a cobrança veio de fora do portal, informe o ID Asaas (pay_...). A consulta só vincula uma cobrança compatível e não cria outra.</p>`+
+    res.locals.form(url+'/consultar',input('payment','ID da cobrança no Asaas (opcional)','','text',false)+button('Consultar no Asaas Sandbox'),'')+'</details>';
    if(b.status==='sending')html+=`<details><summary>Asaas recusou a criação</summary><p>Use esta opção somente se o log do POST original confirmar a recusa desta cobrança. Referência da cobrança: <code>${esc(b.id)}</code>.</p>`+
     res.locals.form(url+'/reabrir',input('log','Número do log da recusa no Asaas Sandbox')+
       '<label class="check"><input type="checkbox" name="confirmed" required> Conferi que o POST desta referência foi recusado.</label>'+
@@ -227,12 +236,35 @@ export function finance(router,admin){
   }catch{}
   res.locals.go(url,'A cobrança segue em conciliação. Não foi possível confirmar a reabertura.');
  });
+ router.post('/financeiro/:id/consultar',async(req,res)=>{
+  if(!admin)return res.sendStatus(403);
+  const b=lookup(req.project.id,req.params.id);
+  if(!b||b.provider||!['draft','sending'].includes(b.status))return res.sendStatus(409);
+  const url=req.root+'/financeiro/'+b.id;
+  const id=typeof req.body.payment==='string'?req.body.payment.trim():'';
+  if(id&&!/^pay_[\w]{1,80}$/.test(id))return res.locals.go(url,'Informe o ID da cobrança no Asaas, que começa com pay_.');
+  const customer=b.data.customer||req.project.customer;
+  if(!customer||!process.env.ASAAS_KEY)return res.locals.go(url,'Configure o cliente e a chave Asaas Sandbox.');
+  try{
+   const matches=id?[await provider('/payments/'+id)]:(await provider('/payments?externalReference='+encodeURIComponent(b.id))).data;
+   if(matches?.length!==1||!matches[0])return res.locals.go(url,'A busca pela referência não encontrou uma única cobrança. Confira o ID no Asaas e tente a consulta por ID.');
+   const payment=matches[0];
+   if(id&&payment.id!==id)throw Error('Cobrança divergente');
+   reconcile(b,payment,undefined,{customer,linkById:Boolean(id)});
+   return res.locals.go(url,'Status da cobrança existente atualizado pelo Asaas Sandbox.');
+  }catch(error){
+   if(error.message==='Cobrança divergente')return res.locals.go(url,'Os dados da fatura no Asaas divergem deste registro. Confira a referência, o cliente, o valor e o vencimento.');
+   if(error.statusCode===404)return res.locals.go(url,'Cobrança não encontrada no Asaas Sandbox.');
+   if(error.code?.startsWith?.('SQLITE_CONSTRAINT'))return res.locals.go(url,'A cobrança do Asaas já está vinculada a outro registro.');
+   return res.locals.go(url,'Não foi possível consultar a cobrança no Asaas Sandbox.');
+  }
+ });
  router.post('/financeiro/:id/atualizar',async(req,res)=>{
   const b=lookup(req.project.id,req.params.id);
   if(!b?.provider)return res.sendStatus(404);
   try{reconcile(b,await provider('/payments/'+b.provider));}
   catch{return res.locals.go(req.root+'/financeiro/'+b.id+'?retorno=1','Não foi possível consultar o Asaas agora.');}
-  res.locals.go(req.root+'/financeiro/'+b.id+'?retorno=1');
+  res.locals.go(req.root+'/financeiro/'+b.id+'?retorno=1',admin?'Status consultado no Asaas Sandbox.':undefined);
  });
  router.post('/financeiro/:id/cancelar',async(req,res)=>{
   if(!admin)return res.sendStatus(403);

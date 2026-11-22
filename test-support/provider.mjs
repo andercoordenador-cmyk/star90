@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 const payments=[];
+const external={id:'pay_external',customer:'cus_1234',value:30.25,dueDate:'2099-01-01',externalReference:null,status:'PENDING'};
 const upstream=globalThis.fetch;
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
 globalThis.fetch=async (resource,options={})=>{
@@ -29,7 +30,7 @@ globalThis.fetch=async (resource,options={})=>{
   return json({data:payments.filter(row=>row.externalReference===url.searchParams.get('externalReference'))});
  }
  const [,id,pix]=url.pathname.match(/^\/v3\/payments\/([^/]+)(\/pixQrCode)?$/)||[];
- const payment=payments.find(row=>row.id===id);
+ const payment=id===external.id?external:payments.find(row=>row.id===id);
  if(!payment)return json({},404);
  if(pix)return json({encodedImage:'eA==',payload:'PIX TESTE',expirationDate:'2099-01-01 12:00:00'});
  if(options.method==='DELETE'){payment.deleted=true;return json({deleted:true,id});}
