@@ -89,6 +89,11 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
   assert.match(screen.html,/<aside class="admin-sidebar">/);
   assert.match(screen.html,/href="\/admin\.css\?v=/);
   assert.ok(screen.html.includes('href="/admin/'+active+'" aria-current="page"'));
+  if(suffix==='/diagnostico'){
+   const backLink='href="'+project+'">← Voltar à ficha da empresa</a>';
+   const position=screen.html.indexOf(backLink);
+   assert.ok(position>=0&&position<screen.html.indexOf('<h1>Diagnóstico comercial</h1>'));
+  }
  }
  assert.doesNotMatch((await admin('/admin/empresas?q=inexistente')).html,/Ver empresa/);
  await admin(project+'/config',{start:'2026-01-01',customer:''});

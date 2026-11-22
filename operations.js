@@ -8,7 +8,7 @@ import {esc,input,area,button,billInfo,companyStatus,companyActivity} from './vi
 import {bills} from './finance.js';
 const text=(body,name)=>typeof body[name]==='string'?body[name].trim().slice(0,2000):'';
 const fields=(body,count,prefix='f')=>Array.from({length:count},(_,i)=>text(body,prefix+i));
-const section=(title,body)=>`<section><div class="wrap"><p class="eyebrow">STAR 90 · PROJETO</p><h1>${esc(title)}</h1>${body}</div></section>`;
+const section=(title,body,beforeTitle='')=>`<section><div class="wrap"><p class="eyebrow">STAR 90 · PROJETO</p>${beforeTitle}<h1>${esc(title)}</h1>${body}</div></section>`;
 const href=(root,path,label)=>`<a href="${root}${path}">${esc(label)}</a>`;
 const diagLabels={draft:'Rascunho',submitted:'Em revisão',more:'Complementos solicitados',validated:'Validado'};
 const r=(req)=>req.project.id;
@@ -146,7 +146,8 @@ export function operations(router,isAdmin){
    body+=res.locals.form(root+'/prioridade','<h2>Prioridade acordada</h2>'+priorityLabels.map((label,i)=>field('f'+i,label,priority?.[i],true)).join('')+button('Registrar acordo'));
   }
   body+=href(root,'/historico/diagnostic/main','Histórico de submissões e rascunhos');
-  res.locals.page('Diagnóstico',section('Diagnóstico comercial',`<p>Status · <strong>${diagLabels[status]}</strong></p>${note?`<p class="notice">${esc(note)}</p>`:''}${editable?nav:''}${body}`));
+  const back=isAdmin?`<a class="admin-back" href="${esc(root)}">← Voltar à ficha da empresa</a>`:'';
+  res.locals.page('Diagnóstico',section('Diagnóstico comercial',`<p>Situação · <strong>${diagLabels[status]}</strong></p>${note?`<p class="notice">${esc(note)}</p>`:''}${editable?nav:''}${body}`,back));
  });
  router.post('/diagnostico/:action',(req,res)=>{
   const action=req.params.action;

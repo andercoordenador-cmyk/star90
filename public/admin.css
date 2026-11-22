@@ -272,3 +272,15 @@
   .company-data { grid-template-columns: minmax(0, 1fr); }
   .admin-meet-popover { inset-inline: 0 auto; }
 }
+
+.admin-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .4rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--gold);
+  text-decoration: none;
+}
+.admin-back:hover { background: var(--surface); }
