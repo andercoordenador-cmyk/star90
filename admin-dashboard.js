@@ -1,0 +1,172 @@
+import {all,run} from './db.js';
+import {open,negotiating} from './finance.js';
+import {dateOK,localDate,today} from './method.js';
+import {embeddedEnabled} from './video.js';
+import {button,currency,esc,input,statusNames} from './view.js';
+
+const projectUrl=id=>'/admin/projetos/'+encodeURIComponent(id);
+const billUrl=b=>projectUrl(b.project)+'/financeiro/'+encodeURIComponent(b.id);
+const link=(href,label,cls='')=>`<a class="${cls}" href="${esc(href)}">${esc(label)}</a>`;
+const empty=message=>`<p class="muted">${esc(message)}</p>`;
+const stat=(label,value)=>`<div class="panel admin-stat"><span>${label}</span><strong>${value}</strong></div>`;
+const total=rows=>currency(rows.reduce((sum,b)=>sum+b.data.cents,0));
+const text=value=>typeof value==='string'?value:'';
+const select=(label,name,options,value)=>`<label>${label}<select name="${name}">${options.map(([key,title])=>`<option value="${esc(key)}"${key===value?' selected':''}>${esc(title)}</option>`).join('')}</select></label>`;
+const panel=(title,body,action='')=>`<div class="panel admin-panel"><div class="admin-panel-head"><h2>${title}</h2>${action}</div>${body}</div>`;
+const rows=(items,render,message)=>items.length?`<ul class="admin-list">${items.map(item=>`<li>${render(item)}</li>`).join('')}</ul>`:empty(message);
+const table=(heads,body,message)=>body.length?`<div class="panel admin-table" role="region" aria-label="${heads[0]} e detalhes" tabindex="0"><table><thead><tr>${heads.map(head=>`<th scope="col">${head}</th>`).join('')}</tr></thead><tbody>${body.join('')}</tbody></table></div>`:empty(message);
+const cells=(...values)=>'<tr>'+values.map(value=>`<td>${value}</td>`).join('')+'</tr>';
+const query=(url,params)=>url+'?'+new URLSearchParams(params);
+function page(res,title,body,action=''){
+ res.locals.page(title,`<section class="admin-content"><div class="wrap"><div class="admin-heading"><h1>${title}</h1>${action}</div>${body}</div></section>`);
+}
+function tabs(path,options,active){
+ return `<nav class="admin-tabs" aria-label="Filtrar por situação">${options.map(([key,label])=>`<a href="${esc(query(path,{status:key}))}"${active===key?' aria-current="page"':''}>${esc(label)}</a>`).join('')}</nav>`;
+}
+function choice(options,value){
+ return options.some(([key])=>key===value)?value:options[0][0];
+}
+function projects(){
+ return all(`SELECT p.*, (SELECT group_concat(email, ', ') FROM users WHERE project=p.id) AS contacts,
+   (SELECT max(at) FROM history WHERE project=p.id) AS activity FROM projects p ORDER BY p.name COLLATE NOCASE`);
+}
+const bills=()=>all(`SELECT b.*,p.name FROM bills b JOIN projects p ON p.id=b.project
+ ORDER BY json_extract(b.data,'$.due'),b.id`).map(b=>({...b,data:JSON.parse(b.data)}));
+const leads=()=>all(`SELECT l.*,coalesce(j.status,'pending') AS status FROM leads l
+ LEFT JOIN jobs j ON j.id='lead:'||l.id AND j.kind='lead' ORDER BY l.created DESC,l.id`).map(l=>({...l,data:JSON.parse(l.data)}));
+const meetings=()=>all(`SELECT r.project,r.data,p.name FROM records r JOIN projects p ON p.id=r.project
+ WHERE r.kind='videoCall' AND r.key='main' AND json_extract(r.data,'$.start') IS NOT NULL
+ ORDER BY json_extract(r.data,'$.start'),p.name`).map(r=>({...r,...JSON.parse(r.data)})).filter(m=>typeof m.start==='string'&&dateOK(m.start.slice(0,10)));
+const createCompany=()=>link('/admin/empresas#cadastro','+ Cadastrar empresa','button');
+const detail=(title,subtitle)=>`<div><strong>${esc(title)}</strong><span class="admin-meta">${esc(subtitle)}</span></div>`;
+function meetingRow(m,embedded){
+ const time=m.start.slice(11,16)+(m.end?' – '+m.end.slice(11,16):'');
+ const path=projectUrl(m.project);
+ const action=m.room&&embedded?link(path+'/videochamada','Abrir sala','admin-action'):
+  m.url?link(path+'#videochamada','Acessar reunião','admin-action'):'';
+ return detail(m.name,time)+action;
+}
+const financeFilters=[['em-aberto','Em aberto'],['pagas','Pagas'],['em-negociacao','Em negociação'],['outros','Outros status']];
+const leadFilters=[['pending','Novas'],['handling','Em atendimento'],['done','Concluídas']];
+function overview(_req,res){
+ const companies=projects();
+ const day=today();
+ const openBills=bills().filter(b=>open(b)&&!negotiating(b));
+ const current=meetings().filter(m=>m.start.slice(0,10)===day);
+ const embedded=current.length>0&&embeddedEnabled();
+ const diagnostics=all(`SELECT p.id,p.name FROM records r JOIN projects p ON p.id=r.project
+  WHERE r.kind='diagnostic' AND r.key='main' AND json_extract(r.data,'$.status')='submitted' ORDER BY p.name LIMIT 5`);
+ const pending=[
+  ...openBills.filter(b=>b.status==='overdue'||b.data.due<day).slice(0,5).map(b=>['Cobrança vencida',b.name,billUrl(b),'Ver cobrança']),
+  ...diagnostics.map(p=>['Diagnóstico para revisar',p.name,projectUrl(p.id)+'/diagnostico','Revisar']),
+  ...leads().filter(l=>l.status==='pending').slice(0,5).map(l=>['Nova solicitação',l.data.company,query('/admin/solicitacoes',{id:l.id}),'Ver solicitação'])
+ ];
+ const attention=all("SELECT kind,status,tries FROM jobs WHERE status IN ('failed','pending') AND kind!='lead' ORDER BY tries DESC LIMIT 20");
+ const automations=rows(attention,j=>detail(j.kind,`${j.status==='failed'?'Falhou':'Aguardando'} · ${j.tries} tentativa(s)`),'Nenhuma pendência de entrega.');
+ page(res,'Visão geral',
+  `<div class="admin-stats">${stat('Empresas ativas',companies.filter(p=>!p.paused).length)}${stat('Cobranças em aberto',total(openBills))}${stat('Reuniões hoje',current.length)}</div>
+  <div class="admin-split">${panel('Pendências',rows(pending,([title,company,url,action])=>detail(title,company)+link(url,action,'admin-action'),'Nenhuma pendência para revisar.'))}
+  ${panel('Agenda de hoje',rows(current,m=>meetingRow(m,embedded),'Nenhuma reunião agendada para hoje.'),link('/admin/agenda','Ver agenda','admin-action'))}</div>
+  ${panel('Automações que exigem atenção',automations)}`,createCompany());
+}
+function companies(req,res){
+ const q=text(req.query.q).trim().slice(0,300);
+ const status=text(req.query.status);
+ const normalize=value=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('pt-BR');
+ const list=projects().filter(p=>normalize(p.name).includes(normalize(q))&&
+  (status==='ativas'?!p.paused:status==='pausadas'?p.paused:true));
+ const filters=`<form class="admin-filters" action="/admin/empresas">${input('q','Buscar empresa',q,'search',false)}${select('Status','status',[['','Todos'],['ativas','Ativas'],['pausadas','Pausadas']],status)}${button('Filtrar')}</form>`;
+ const data=list.map(p=>cells(esc(p.name),esc(p.contacts||'—'),p.paused?'Pausada':'Ativa',p.activity?localDate(p.activity.slice(0,10)):'—',link(projectUrl(p.id),'Ver empresa','admin-action')));
+ const create=res.locals.form('/admin/projetos',input('name','Nome da empresa')+button('Cadastrar empresa'),'');
+ page(res,'Empresas',filters+table(['Empresa','Contatos','Status','Última atividade','Ação'],data,'Nenhuma empresa encontrada.')+
+  `<div id="cadastro">${panel('Cadastrar empresa',create)}</div>`,createCompany());
+}
+const dateString=date=>date.toISOString().slice(0,10);
+function addDays(day,days){
+ const date=new Date(day+'T12:00:00Z');
+ date.setUTCDate(date.getUTCDate()+days);
+ return dateString(date);
+}
+function agenda(req,res){
+ const requested=text(req.query.semana);
+ const now=today();
+ const selected=dateOK(requested)&&requested>='1900-01-07'&&requested<='9999-12-25'?requested:now;
+ const weekday=new Date(selected+'T12:00:00Z').getUTCDay();
+ const monday=addDays(selected,-((weekday+6)%7));
+ const days=Array.from({length:7},(_,i)=>addDays(monday,i));
+ const list=meetings();
+ const embedded=list.some(m=>m.room)&&embeddedEnabled();
+ const upcoming=list.find(m=>Date.parse(m.end||m.start)>Date.now());
+ const weekLink=(day,label)=>link(query('/admin/agenda',{semana:day}),label,'admin-action');
+ const weekNav=`<div class="admin-week-nav">${weekLink(addDays(monday,-7),'‹ Semana anterior')}<strong>${localDate(monday)} a ${localDate(days.at(-1))}</strong>${weekLink(addDays(monday,7),'Próxima semana ›')}${link('/admin/agenda','Semana atual','admin-action')}</div>`;
+ const labels=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+ const week=`<div class="admin-week" role="region" aria-label="Dias da semana" tabindex="0">${days.map((day,i)=>`<div class="admin-day"${day===now?' data-today':''}><h3>${labels[i]} · ${day.slice(8,10)}</h3>${rows(list.filter(m=>m.start.startsWith(day)),m=>meetingRow(m,embedded),'Sem reuniões')}</div>`).join('')}</div>`;
+ const next=upcoming?`<p>${localDate(upcoming.start.slice(0,10))} · Horário de Brasília</p><div class="admin-meeting">${meetingRow(upcoming,embedded)}</div>`:empty('Nenhuma reunião futura.');
+ const picker=projectPicker('/admin/agenda','Agendar reunião','#videochamada',req.query.empresa);
+ page(res,'Agenda',weekNav+panel('Calendário semanal',week)+`<div class="admin-split">${panel('Próxima reunião',next)}<div id="agendar">${panel('Agendar reunião',picker)}</div></div>`,link('#agendar','+ Agendar reunião','button'));
+}
+function projectPicker(url,label,suffix,selected){
+ const list=projects();
+ const company=list.find(p=>p.id===selected);
+ if(company)return `<p>${link(projectUrl(company.id)+suffix,label+' · '+company.name,'button')}</p>`;
+ if(!list.length)return empty('Cadastre uma empresa para continuar.')+createCompany();
+ return `<form class="admin-filters" action="${url}">${select('Empresa','empresa',list.map(p=>[p.id,p.name]),'')}${button('Continuar')}</form>`;
+}
+function finances(req,res){
+ const active=choice(financeFilters,req.query.status);
+ const day=today();
+ const list=bills();
+ const groups={
+  'em-aberto':list.filter(b=>open(b)&&!negotiating(b)),
+  pagas:list.filter(b=>b.status==='paid'),
+  'em-negociacao':list.filter(negotiating),
+  outros:list.filter(b=>!open(b)&&b.status!=='paid'&&!negotiating(b))
+ };
+ const metrics=`<div class="admin-stats">${financeFilters.slice(0,3).map(([key,label])=>stat(label,total(groups[key]))).join('')}</div>`;
+ const data=groups[active].map(b=>{
+  const overdue=b.status==='overdue'||b.status==='pending'&&b.data.due<day;
+  const status=negotiating(b)?'Em negociação':overdue?'Vencida':statusNames[b.status]||b.status;
+  return cells(esc(b.name),esc(b.data.service),localDate(b.data.due),currency(b.data.cents),
+   `<span class="admin-badge${overdue?' is-overdue':''}">${esc(status)}</span>`,link(billUrl(b),'Ver cobrança','admin-action'));
+ });
+ page(res,'Financeiro',empty('Asaas Sandbox · Ambiente de teste')+metrics+tabs('/admin/financeiro',financeFilters,active)+
+  table(['Empresa','Serviço','Vencimento','Valor','Status','Ação'],data,'Nenhuma cobrança nesta situação.')+
+  `<div id="nova">${panel('Nova cobrança',projectPicker('/admin/financeiro','Abrir cadastro','/financeiro#nova-cobranca',req.query.empresa))}</div>`,
+  link('#nova','+ Nova cobrança','button'));
+}
+function requests(req,res){
+ const list=leads();
+ const active=choice(leadFilters,req.query.status);
+ const filtered=list.filter(l=>l.status===active);
+ const selected=filtered.find(l=>l.id===req.query.id)||filtered[0];
+ const listPanel=rows(filtered,l=>`<a class="admin-request"${l.id===selected?.id?' aria-current="true"':''} href="${esc(query('/admin/solicitacoes',{status:active,id:l.id}))}">${detail(l.data.company,localDate(l.created.slice(0,10)))}</a>`,'Nenhuma solicitação nesta situação.');
+ let body=empty('Selecione uma solicitação para consultar os detalhes.');
+ if(selected){
+  const d=selected.data;
+  const action=active==='done'?'':res.locals.form('/admin/solicitacoes/'+encodeURIComponent(selected.id),
+   `<button class="button" name="action" value="${active==='pending'?'start':'finish'}">${active==='pending'?'Iniciar atendimento':'Concluir acompanhamento'}</button>`,'');
+  body=`<p>${esc(d.name)} · ${esc(d.email)} ${esc(d.phone)}</p><p class="admin-message">${esc(d.challenge)}</p>${action}`;
+ }
+ const filters=leadFilters.map(([key,label])=>[key,`${label} (${list.filter(l=>l.status===key).length})`]);
+ page(res,'Solicitações',tabs('/admin/solicitacoes',filters,active)+
+  `<div class="admin-split admin-inbox">${panel('Solicitações',listPanel)}${panel(esc(selected?.data.company||'Detalhes'),body)}</div>`);
+}
+export function adminDashboard(app){
+ app.get('/admin',overview);
+ app.get('/admin/empresas',companies);
+ app.get('/admin/agenda',agenda);
+ app.get('/admin/financeiro',finances);
+ app.get('/admin/solicitacoes',requests);
+ app.post('/admin/solicitacoes/:id',(req,res)=>{
+  const id='lead:'+req.params.id;
+  if(req.body.action==='start'){
+   run("UPDATE jobs SET status='handling' WHERE id=? AND kind='lead' AND status='pending'",id);
+   return res.locals.go(query('/admin/solicitacoes',{status:'handling',id:req.params.id}),'Atendimento iniciado.');
+  }
+  if(req.body.action==='finish'||req.body.action===undefined){
+   run("UPDATE jobs SET status='done' WHERE id=? AND kind='lead' AND status IN ('pending','handling')",id);
+   return res.locals.go(query('/admin/solicitacoes',{status:'done',id:req.params.id}),'Acompanhamento concluído.');
+  }
+  res.sendStatus(400);
+ });
+}

@@ -7,7 +7,17 @@ export function form(action,body,token,cls=''){
  return `<form class="${cls}" method="post" action="${esc(action)}"><input type="hidden" name="_csrf" value="${esc(token)}">${body}</form>`;
 }
 const brand='<a href="/" class="brand"><img src="/marca-01.png" alt="Anderson Magalhães | Método STAR Comercial"></a>';
-export function layout(title,body,{user,csrf,publicPage=false,notice}={}){
+export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath}={}){
+ if(user&&!user.project&&/^\/admin(?:\/|$)/.test(adminPath||'')){
+  const items=[
+   ['/admin','Visão geral'],['/admin/empresas','Empresas'],['/admin/agenda','Agenda'],
+   ['/admin/financeiro','Financeiro'],['/admin/solicitacoes','Solicitações']
+  ];
+  const active=adminPath.startsWith('/admin/projetos/')?
+   (adminPath.includes('/financeiro')?'/admin/financeiro':'/admin/empresas'):adminPath.replace(/\/$/,'');
+  const nav=items.map(([path,label])=>`<a href="${path}"${active===path?' aria-current="page"':''}>${label}</a>`).join('');
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(title)} | Anderson Magalhães</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/admin.css?v=1"><script src="/app.js" defer></script></head><body class="admin-shell"><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside class="admin-sidebar"><a class="brand" href="/admin"><img src="/marca-01.png" alt="Anderson Magalhães | Método Star Comercial"></a><nav aria-label="Administração">${nav}</nav></aside><div class="admin-workspace"><header class="admin-top"><span>${esc(user.email)}</span>${form('/sair','<button class="link">Sair</button>',csrf)}</header><main id="conteudo">${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main></div></body></html>`;
+ }
  const desc='Implante uma rotina de acompanhamento de propostas B2B e compare a evolução do Dia 1 ao Dia 90.';
  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} | STAR 90</title><meta name="description" content="${desc}"><meta property="og:title" content="${esc(title)} | STAR 90"><meta property="og:description" content="${desc}">${publicPage?'':'<meta name="robots" content="noindex,nofollow">'}<link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><header><div class="wrap nav">${brand}<nav aria-label="Principal">${user?`<a href="${user.project?'/cliente':'/admin'}">Visão geral</a>${user.project?'<a href="/cliente/financeiro">Financeiro</a>':''}${form('/sair','<button class="link">Sair</button>',csrf)}`:'<a href="/entrar">Área do cliente</a><a class="button top-cta" href="/#diagnostico">Solicitar diagnóstico comercial</a>'}</nav></div></header><main id="conteudo">${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main><footer><div class="wrap footer">${brand}<a href="/assistente">Assistente STAR 90</a><a href="/entrar">Área do cliente</a></div></footer></body></html>`;
 }

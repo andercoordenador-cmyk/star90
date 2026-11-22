@@ -9,9 +9,9 @@ export const bills=p=>all("SELECT * FROM bills WHERE project=? ORDER BY json_ext
 const lookup=(project,id)=>parse(get('SELECT * FROM bills WHERE project=? AND id=?',project,id));
 const statuses={PENDING:'pending',OVERDUE:'overdue',RECEIVED:'paid',CONFIRMED:'paid',RECEIVED_IN_CASH:'paid',REFUNDED:'refunded',REFUND_REQUESTED:'paid',REFUND_IN_PROGRESS:'paid',CHARGEBACK_REQUESTED:'refunded',CHARGEBACK_DISPUTE:'refunded',AWAITING_CHARGEBACK_REVERSAL:'refunded',DUNNING_REQUESTED:'overdue',DUNNING_RECEIVED:'paid',AWAITING_RISK_ANALYSIS:'pending'};
 const serviceNames=['Diagnóstico Comercial','Implantação STAR 90'];
-const open=b=>['pending','overdue'].includes(b.status);
+export const open=b=>['pending','overdue'].includes(b.status);
 const canNegotiate=b=>open(b)||b.status==='draft';
-const negotiating=b=>canNegotiate(b)&&b.data.negotiating===true;
+export const negotiating=b=>canNegotiate(b)&&b.data.negotiating===true;
 const negotiationBadge='<span class="finance-badge">Em negociação</span>';
 const appUrl=process.env.ASAAS_CHECKOUT_RETURN==='1'?(process.env.APP_URL||process.env.RENDER_EXTERNAL_URL):null;
 const sandbox='https://api-sandbox.asaas.com/v3';
@@ -161,9 +161,9 @@ export function finance(router,admin){
   const summary=groups.map(({id,title,rows})=>`<a class="panel finance-summary" href="#${id}"><span>${title}</span><strong>${currency(rows.reduce((sum,b)=>sum+b.data.cents,0))}</strong><span class="muted">${rows.length} ${rows.length===1?'cobrança':'cobranças'}</span></a>`).join('');
   const renderBill=b=>`<li class="finance-row"><div>${billInfo(b)} ${negotiating(b)?negotiationBadge:''}</div><a href="${root}/${b.id}">${admin?'Consultar cobrança':open(b)?'Pagar agora':'Ver detalhes'}</a></li>`;
   const renderGroup=({id,title,rows})=>`<section class="panel finance-group" id="${id}"><h2>${title}</h2>${rows.length?`<ul>${rows.map(renderBill).join('')}</ul>`:'<p class="muted">Nenhuma cobrança nesta seção.</p>'}</section>`;
-  let html=`<p class="muted">Asaas Sandbox · Ambiente de teste</p><div class="grid three">${summary}</div>${groups.map(renderGroup).join('')}`;
+  let html=`${admin?'<p><a href="/admin/financeiro">Todas as cobranças</a></p>':''}<p class="muted">Asaas Sandbox · Ambiente de teste</p><div class="grid three">${summary}</div>${groups.map(renderGroup).join('')}`;
   if(remaining.length)html+=renderGroup({id:'outros-status',title:'Outros status',rows:remaining});
-  if(admin) html+=res.locals.form(root,`<h2>Cadastro de obrigação</h2><label>Serviço<select name="service">${serviceNames.map(s=>'<option>'+s+'</option>').join('')}</select></label>${input('reference','Referência única da obrigação no contrato')}${input('amount','Valor em reais')}${input('due','Vencimento','','date')}${input('installment','Sequência da parcela (opcional)','','text',false)}<label>Pagamento<select name="method"><option value="PIX">Pix</option><option value="UNDEFINED">Escolha na fatura</option></select></label>${button('Salvar para revisão')}`);
+  if(admin) html+=res.locals.form(root,`<h2 id="nova-cobranca">Cadastro de obrigação</h2><label>Serviço<select name="service">${serviceNames.map(s=>'<option>'+s+'</option>').join('')}</select></label>${input('reference','Referência única da obrigação no contrato')}${input('amount','Valor em reais')}${input('due','Vencimento','','date')}${input('installment','Sequência da parcela (opcional)','','text',false)}<label>Pagamento<select name="method"><option value="PIX">Pix</option><option value="UNDEFINED">Escolha na fatura</option></select></label>${button('Salvar para revisão')}`);
   res.locals.page('Financeiro',section('Financeiro',html));
  });
  router.post('/financeiro',(req,res)=>{

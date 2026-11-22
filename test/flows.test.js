@@ -64,10 +64,24 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal((await publicSite('/contato',lead)).status,303);
  assert.equal((await publicSite('/contato',lead)).status,303);
  assert.equal(await login(admin,'admin@example.test','Estrela-admin-90!'),'/admin');
- assert.equal(((await admin('/admin')).html.match(/Pessoa Teste/g)||[]).length,1);
+ assert.equal(((await admin('/admin/solicitacoes')).html.match(/Pessoa Teste/g)||[]).length,1);
+ for(const path of ['/admin','/admin/empresas','/admin/agenda','/admin/financeiro','/admin/solicitacoes']){
+  const screen=await admin(path);
+  assert.equal(screen.status,200);
+  assert.ok(screen.html.includes('href="'+path+'" aria-current="page"'));
+  assert.match(screen.html,/marca-01\.png/);
+  assert.notEqual((await publicSite(path)).status,200);
+ }
+ const started=await admin('/admin/solicitacoes/'+lead.id,{action:'start'});
+ assert.match((await admin(started.location)).html,/Concluir acompanhamento/);
+ const closed=await admin('/admin/solicitacoes/'+lead.id,{action:'finish'});
+ assert.match((await admin(closed.location)).html,/Pessoa Teste/);
+ assert.doesNotMatch((await admin('/admin/solicitacoes')).html,/Pessoa Teste/);
  const create=await admin('/admin/projetos',{name:'Empresa Teste'});
  const project=create.location;
  assert.match(project,/^\/admin\/projetos\//);
+ assert.match((await admin('/admin/empresas?q=EMPRESA+TESTE')).html,/Empresa Teste/);
+ assert.doesNotMatch((await admin('/admin/empresas?q=inexistente')).html,/Ver empresa/);
  await admin(project+'/config',{start:'2026-01-01',customer:''});
  const sandboxCustomers=await admin(project+'/asaas/cliente',{name:'Cliente teste'});
  assert.match(sandboxCustomers.html,/Cliente teste.*cus_1234/s);
@@ -112,6 +126,8 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await admin(project+'/agenda/criar',{date:'2099-04-05',time:'11:30',duration:'30'});
  assert.match((await admin(project)).html,/Concluir geração do link/);
  await admin(project+'/agenda/criar',{});
+ assert.match((await admin('/admin/agenda?semana=2099-04-05')).html,/Empresa Teste.*11:30.*Abrir sala/s);
+ assert.notEqual((await manager('/admin/agenda')).status,200);
  const meetingDashboard=(await manager('/cliente')).html;
  assert.match(meetingDashboard,/05\/04\/2099, às 11:30/);
  assert.match(meetingDashboard,/href="\/cliente\/videochamada">Entrar na sala de vídeo/);
@@ -252,6 +268,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(financialSection(overview,'em-aberto'),/30,25/);
  assert.equal((await manager('/cliente/financeiro/'+billId+'/negociacao',{action:'start'})).status,403);
  await admin(bill1.location+'/negociacao',{action:'start'});
+ assert.ok((await admin('/admin/financeiro?status=em-negociacao')).html.includes(bill1.location));
  const negotiation=(await manager('/cliente/financeiro')).html;
  assert.match(financialSection(negotiation,'em-negociacao'),/30,25.*Pagar agora/s);
  assert.doesNotMatch(financialSection(negotiation,'em-aberto'),/30,25/);
@@ -270,6 +287,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match((await manager('/cliente/financeiro/'+billId)).html,/Paga.*comprovante/s);
  const settlement=(await manager('/cliente/financeiro')).html;
  assert.match(financialSection(settlement,'ja-pago'),/30,25/);
+ assert.ok((await admin('/admin/financeiro?status=pagas')).html.includes(bill1.location));
  assert.doesNotMatch(financialSection(settlement,'em-negociacao'),/30,25/);
  assert.equal((await admin(bill1.location+'/negociacao',{action:'start'})).status,409);
  const hosted=await admin(project+'/financeiro',{...bill,method:'UNDEFINED',reference:'A-02'});

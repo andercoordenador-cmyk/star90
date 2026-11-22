@@ -1,3 +1,4 @@
+import {adminDashboard} from './admin-dashboard.js';
 import {guestVideoRoutes} from './video.js';
 import {calendarCallback,calendarRoutes} from './calendar.js';
 import express from 'express';
@@ -6,10 +7,10 @@ import {rateLimit} from 'express-rate-limit';
 import {randomUUID} from 'node:crypto';
 import {parseArgs} from 'node:util';
 import {z} from 'zod';
-import {get,all,run,tx,save,read,list,enqueue} from './db.js';
+import {get,run,tx,save,list,enqueue} from './db.js';
 import {secret,hash,same,password,verify,validPassword,sessions,recoverAdmin} from './auth.js';
 import {esc,input,area,button,form,layout,landing,loginView,billInfo} from './view.js';
-import {dateOK,milestone,localDate} from './method.js';
+import {dateOK} from './method.js';
 import {operations} from './operations.js';
 import {startWorker} from './worker.js';
 import {finance,handleWebhook} from './finance.js';
@@ -38,7 +39,7 @@ app.use((req,res,next)=>{
  res.locals.page=(title,body,opts={})=>{
   const notice=req.session.notice;
   delete req.session.notice;
-  res.send(layout(title,body,{user:req.user,csrf:req.session.csrf,notice,...opts}));
+  res.send(layout(title,body,{user:req.user,csrf:req.session.csrf,notice,adminPath:req.path,...opts}));
  };
  res.locals.go=(url,notice)=>{if(notice)req.session.notice=notice;res.redirect(303,url);};
  next();
@@ -129,20 +130,10 @@ const project=(req,res,next)=>{
 };
 app.use('/admin',auth,admin);
 app.use('/cliente',auth,(req,res,next)=>req.user.project?project(req,res,next):res.redirect('/admin'));
-app.get('/admin',(req,res)=>{
- const leads=all('SELECT * FROM leads ORDER BY created DESC').map(l=>({...l,data:JSON.parse(l.data)}));
- const projects=all('SELECT * FROM projects ORDER BY name');
- const attention=all("SELECT kind,status,tries FROM jobs WHERE status IN ('failed','pending') AND kind!='lead' ORDER BY tries DESC LIMIT 20");
- res.locals.page('Painel da consultoria',`<section><div class="wrap"><p class="eyebrow">CONSULTORIA</p><h1>Painel de projetos</h1><div class="grid two"><div><h2>Empresas</h2>${projects.map(p=>{
- const d=read(p.id,'diagnostic')?.data;
- const next=p.start&&[30,60,90].find(day=>!read(p.id,'milestone',String(day))?.data.approved);
- return `<div class="panel"><a href="/admin/projetos/${p.id}"><strong>${esc(p.name)}</strong></a><p>${d?.status==='submitted'?'Diagnóstico a revisar. ':''}${next?'Próximo marco: Dia '+next+' · '+localDate(milestone(p.start,next)):''}</p></div>`;
- }).join('')}${res.locals.form('/admin/projetos',input('name','Nome da empresa')+button('Cadastrar empresa'))}</div><div><h2>Solicitações</h2>${leads.map(l=>`<article class="panel"><h3>${esc(l.data.company)}</h3><p>${esc(l.data.name)} · ${esc(l.data.email)} ${esc(l.data.phone)}</p><p>${esc(l.data.challenge)}</p>${get("SELECT status FROM jobs WHERE id=?",'lead:'+l.id)?.status==='done'?'<p>Acompanhamento concluído.</p>':res.locals.form('/admin/solicitacoes/'+l.id,button('Concluir acompanhamento'),'')}</article>`).join('')||'<p>Nenhuma solicitação registrada.</p>'}<h3>Automações que exigem atenção</h3>${attention.map(j=>`<p>${esc(j.kind)} · ${j.status==='failed'?'Falhou':'Aguardando'} · ${j.tries} tentativa(s)</p>`).join('')||'<p>Nenhuma pendência de entrega.</p>'}</div></div></div></section>`);
-});
-app.post('/admin/solicitacoes/:id',(req,res)=>{run("UPDATE jobs SET status='done' WHERE id=? AND kind='lead'",'lead:'+req.params.id);res.locals.go('/admin','Acompanhamento concluído.');});
+adminDashboard(app);
 app.post('/admin/projetos',(req,res)=>{
  const parsed=required.safeParse(req.body.name);
- if(!parsed.success)return res.locals.go('/admin','Informe o nome da empresa.');
+ if(!parsed.success)return res.locals.go('/admin/empresas#cadastro','Informe o nome da empresa.');
  const id=randomUUID();
  run('INSERT INTO projects(id,name) VALUES(?,?)',id,parsed.data);
  res.locals.go('/admin/projetos/'+id,'Empresa cadastrada.');
