@@ -83,6 +83,13 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match((await admin('/admin/empresas?q=EMPRESA+TESTE')).html,/Empresa Teste/);
  assert.ok((await admin('/admin/empresas?q=EMPRESA+TESTE')).html.includes('href="'+project+'">Empresa Teste →'));
  assert.match((await admin(project)).html,/Reunião avulsa.*Contatos.*Última atividade/s);
+ for(const [suffix,active] of [['','empresas'],['/diagnostico','empresas'],['/financeiro','financeiro']]){
+  const screen=await admin(project+suffix);
+  assert.equal(screen.status,200);
+  assert.match(screen.html,/<aside class="admin-sidebar">/);
+  assert.match(screen.html,/href="\/admin\.css\?v=/);
+  assert.ok(screen.html.includes('href="/admin/'+active+'" aria-current="page"'));
+ }
  assert.doesNotMatch((await admin('/admin/empresas?q=inexistente')).html,/Ver empresa/);
  await admin(project+'/config',{start:'2026-01-01',customer:''});
  const sandboxCustomers=await admin(project+'/asaas/cliente',{name:'Cliente teste'});

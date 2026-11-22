@@ -36,10 +36,12 @@ app.use((req,res,next)=>{
  req.session.csrf??=secret();
  res.locals.csrf=req.session.csrf;
  res.locals.form=(action,body,cls='panel')=>form(action,body,req.session.csrf,cls);
+ // Express trims req.path inside mounted routers. Keep the full page path for navigation.
+ const pagePath=req.path;
  res.locals.page=(title,body,opts={})=>{
   const notice=req.session.notice;
   delete req.session.notice;
-  res.send(layout(title,body,{user:req.user,csrf:req.session.csrf,notice,adminPath:req.path,...opts}));
+  res.send(layout(title,body,{user:req.user,csrf:req.session.csrf,notice,adminPath:pagePath,...opts}));
  };
  res.locals.go=(url,notice)=>{if(notice)req.session.notice=notice;res.redirect(303,url);};
  next();
