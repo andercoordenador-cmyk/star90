@@ -11,6 +11,21 @@ export function layout(title,body,{user,csrf,publicPage=false,notice}={}){
  const desc='Implante uma rotina de acompanhamento de propostas B2B e compare a evolução do Dia 1 ao Dia 90.';
  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} | STAR 90</title><meta name="description" content="${desc}"><meta property="og:title" content="${esc(title)} | STAR 90"><meta property="og:description" content="${desc}">${publicPage?'':'<meta name="robots" content="noindex,nofollow">'}<link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><header><div class="wrap nav">${brand}<nav aria-label="Principal">${user?`<a href="${user.project?'/cliente':'/admin'}">Visão geral</a>${user.project?'<a href="/cliente/financeiro">Financeiro</a>':''}${form('/sair','<button class="link">Sair</button>',csrf)}`:'<a href="/entrar">Área do cliente</a><a class="button top-cta" href="/#diagnostico">Solicitar diagnóstico comercial</a>'}</nav></div></header><main id="conteudo">${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main><footer><div class="wrap footer">${brand}<a href="/assistente">Assistente STAR 90</a><a href="/entrar">Área do cliente</a></div></footer></body></html>`;
 }
+export function loginView(csrf,notice){
+ const fields=`<label for="login-email">E-mail</label><input id="login-email" name="email" type="email" autocomplete="username" maxlength="254" placeholder="voce@empresa.com.br" required>
+   <label for="login-password">Senha</label><div class="login-password"><input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="128" required><button type="button" data-password-toggle aria-controls="login-password" hidden>Mostrar</button></div>
+   ${button('Entrar')}<a class="login-recovery" href="/recuperar">Recuperar senha</a>`;
+ return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Entrar no STAR 90</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/login.css"><script src="/login.js" defer></script></head>
+ <body class="login-page"><a class="skip" href="#conteudo">Ir ao conteúdo</a><header><div class="wrap nav">${brand}<nav aria-label="Principal"><a href="/">Voltar ao site</a></nav></div></header><main id="conteudo">
+  ${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}
+  <section class="login-scene" aria-labelledby="login-title"><div class="login-ambient" aria-hidden="true"></div><div class="login-arc" aria-hidden="true"></div><div class="login-specks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="wrap login-composition">
+   <div class="login-intro"><p class="eyebrow">PORTAL DO CLIENTE</p><h1 id="login-title">Sua evolução comercial <em>em um só lugar.</em></h1><p>Acompanhe seu diagnóstico, suas reuniões e os resultados do STAR 90.</p></div>
+   <div class="login-card"><h2>Acesse seu portal</h2>${form('/entrar',fields,csrf,'login-form')}</div>
+   <ul class="login-steps" aria-label="Etapas do STAR 90"><li><i class="step-search" aria-hidden="true"></i>Diagnóstico</li><li><i class="step-plan" aria-hidden="true"></i>Implantação</li><li><i class="step-chart" aria-hidden="true"></i>Resultados</li></ul>
+   <button type="button" class="login-motion" data-motion-toggle aria-pressed="false" hidden>Pausar movimento</button>
+  </div></section></main></body></html>`;
+}
 export const demoPanel=(i)=>`<div class="demo-focus"><span>FOCO DO CICLO</span><strong>${cycles[i][0]}</strong></div><div class="demo-delivery"><span>ENTREGA DO MARCO</span><p>${cycles[i][1]}</p></div><div class="demo-action"><span>EXEMPLO DE PRÓXIMA AÇÃO</span><p>${cycles[i][2]}</p></div>`;
 export function landing(csrf,leadId){
  const phases=['Situação','Tarefa','Ação','Resultado'];

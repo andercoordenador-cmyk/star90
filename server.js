@@ -8,7 +8,7 @@ import {parseArgs} from 'node:util';
 import {z} from 'zod';
 import {get,all,run,tx,save,read,list,enqueue} from './db.js';
 import {secret,hash,same,password,verify,validPassword,sessions,recoverAdmin} from './auth.js';
-import {esc,input,area,button,form,layout,landing,billInfo} from './view.js';
+import {esc,input,area,button,form,layout,landing,loginView,billInfo} from './view.js';
 import {dateOK,milestone,localDate} from './method.js';
 import {operations} from './operations.js';
 import {startWorker} from './worker.js';
@@ -57,8 +57,12 @@ app.post('/contato',throttle(8),(req,res)=>{
  res.locals.go('/#conteudo','Solicitação registrada. A consultoria usará seus dados para entrar em contato.');
 });
 const authPage=(res,title,body)=>res.locals.page(title,`<section><div class="wrap narrow"><h1>${title}</h1>${body}</div></section>`);
-const loginFields=input('email','E-mail','','email')+input('password','Senha','','password');
-app.get('/entrar',(req,res)=>req.user?res.redirect(req.user.project?'/cliente':'/admin'):authPage(res,'Área do cliente',res.locals.form('/entrar',loginFields+button('Entrar'))+'<a href="/recuperar">Recuperar senha</a>'));
+app.get('/entrar',(req,res)=>{
+ if(req.user)return res.redirect(req.user.project?'/cliente':'/admin');
+ const notice=req.session.notice;
+ delete req.session.notice;
+ res.send(loginView(res.locals.csrf,notice));
+});
 const dummy=await password(secret());
 app.post('/entrar',throttle(12),async(req,res)=>{
  const address=email.safeParse(req.body.email);
