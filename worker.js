@@ -2,6 +2,19 @@ import nodemailer from 'nodemailer';
 import {all,get,run,read,list,save,enqueue,tx} from './db.js';
 import {today,milestone,dayDiff,localDate} from './method.js';
 const smtp=process.env.SMTP_URL&&nodemailer.createTransport(process.env.SMTP_URL,{connectionTimeout:10000,socketTimeout:15000});
+const brevo=process.env.BREVO_API_KEY;
+async function sendMail(to,subject,message){
+ if(brevo){
+  const result=await fetch('https://api.brevo.com/v3/smtp/email',{
+   method:'POST',headers:{'api-key':brevo,'Content-Type':'application/json'},
+   body:JSON.stringify({sender:{email:process.env.MAIL_FROM},to:[{email:to}],subject,textContent:message}),
+   signal:AbortSignal.timeout(15000)
+  });
+  if(!result.ok)throw Error('Falha no envio transacional');
+  return;
+ }
+ await smtp.sendMail({from:process.env.MAIL_FROM,to,subject,text:message});
+}
 const projectEmails=p=>all('SELECT email FROM users WHERE project=?',p).map(u=>u.email);
 const adminEmails=()=>all('SELECT email FROM users WHERE project IS NULL').map(u=>u.email);
 const server=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000';
@@ -71,12 +84,12 @@ export async function tick(){
    const access=['invite','reset'].includes(job.kind);
    try{
     if(!applicable(job,data)){run("UPDATE jobs SET status='skipped',data=? WHERE id=?",JSON.stringify({message:data.message||'Acesso expirado'}),job.id);continue;}
-    if(smtp){
+    if(smtp||brevo){
      const recipients=access?[data.email]:['review','milestoneNotice'].includes(job.kind)?adminEmails():projectEmails(job.project);
      const message=access?(job.kind==='invite'?'Seu convite STAR 90 está disponível por 72 horas.':'Seu link de recuperação está disponível por uma hora.')+'\n'+data.url:data.message+'\n'+server;
      for(const to of recipients){
       if(get('SELECT job FROM deliveries WHERE job=? AND recipient=?',job.id,to))continue;
-      await smtp.sendMail({from:process.env.MAIL_FROM,to,subject:access?'Acesso ao STAR 90':'Atualização do STAR 90',text:message});
+      await sendMail(to,access?'Acesso ao STAR 90':'Atualização do STAR 90',message);
       run('INSERT OR IGNORE INTO deliveries VALUES(?,?)',job.id,to);
      }
     }else if(access)throw Error('SMTP indisponível');

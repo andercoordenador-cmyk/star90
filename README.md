@@ -74,14 +74,18 @@ O `Dockerfile` executa o app em Node.js 24 com um usuário sem privilégios. Mon
 
 Exemplo de construção local: `docker build -t star90 .`. Configure o roteamento TLS e use um volume nomeado ou o disco persistente do provedor para executar a imagem.
 
-### Hospedar no Render
+### Hospedar sem disco pago do Render
 
-O `render.yaml` configura um serviço Docker Starter, uma instância, disco persistente de 1 GB e verificação em `/healthz`. Esse serviço e o disco têm cobrança. Mantenha o repositório privado porque ele inclui a apostila liberada pelo painel.
+O `render.yaml` configura um serviço Docker **Free** no Render e usa um banco remoto Turso/libSQL. O banco persiste quando o serviço for reiniciado. O portal exige essa conexão neste ambiente e interrompe a inicialização se faltar uma variável. A conta Render precisa oferecer o plano Free. O serviço pode suspender por inatividade, o primeiro acesso pode demorar e as tarefas da fila rodam enquanto o processo está ativo.
 
-1. Em uma conta Render habilitada para serviços pagos, conecte o repositório privado e crie um Blueprint. Revise o plano e o disco antes de provisionar.
-2. Informe `ADMIN_EMAIL` e uma senha individual de 12 a 128 caracteres no formulário protegido do Render. O Blueprint gera `SESSION_SECRET`.
-3. Use a URL HTTPS `onrender.com` que o Render atribuir ao serviço. A aplicação usa essa origem para convites e retornos. Se conectar um domínio, defina `APP_URL` para a origem final.
-4. Após o primeiro acesso administrativo, remova a senha de provisionamento das variáveis. Configure SMTP para publicar convites e recuperar senhas. Valide o acesso antes de cadastrar clientes. Asaas e OpenAI podem ser habilitados separadamente.
+1. Crie um banco vazio `star90` no plano gratuito do Turso e gere um token de acesso com escrita exclusivo para esse banco. Guarde a URL e o token para o formulário de variáveis do Render. Para um banco já em uso, faça backup e importe os dados antes de direcionar o portal ao novo banco.
+2. No Render, conecte o repositório privado e selecione **New → Blueprint**. Confira **Free** e a ausência de recursos pagos antes de confirmar.
+3. Informe `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ADMIN_EMAIL` e uma senha individual de 12 a 128 caracteres diretamente no formulário protegido do Render. O Blueprint gera `SESSION_SECRET`. A URL Turso usa `libsql://` ou `https://`.
+4. Abra a URL HTTPS `onrender.com` atribuída e valide a landing, o painel e a persistência após reinicialização. A aplicação usa a origem atribuída em convites e retornos. Para um domínio próprio, ajuste `APP_URL`. Após o primeiro acesso administrativo, remova a senha de provisionamento das variáveis.
+5. Para convites, recuperação e notificações por e-mail no Render Free, cadastre um remetente verificado no Brevo e configure `BREVO_API_KEY` e `MAIL_FROM`. A rota por API HTTPS funciona independentemente das portas SMTP. Asaas e OpenAI podem ser habilitados separadamente.
 
-- [Discos persistentes](https://render.com/docs/disks)
-- [Configuração do Blueprint](https://render.com/docs/blueprint-spec)
+O teste com um servidor libSQL local descartável pode ser executado com `STAR90_TEST_REMOTE_URL=http://127.0.0.1:8080 npm test`. Use um banco novo para cada execução.
+
+- [Limites do Render Free](https://render.com/docs/free)
+- [Planos do Turso](https://turso.tech/pricing)
+- [API de e-mail transacional do Brevo](https://developers.brevo.com/reference/sendtransacemail)

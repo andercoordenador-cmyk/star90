@@ -19,13 +19,15 @@ test('calcula denominadores, mediana e marcos',()=>{
 test('ciclo da empresa, autenticação, persistência, permissões e publicação',async t=>{
  const folder=await mkdtemp(join(tmpdir(),'star90-'));
  const database=join(folder,'test.sqlite');
+ const remote=process.env.STAR90_TEST_REMOTE_URL;
+ if(remote&&!/^http:\/\/127\.0\.0\.1:\d+$/.test(remote))throw Error('Use um servidor libSQL local descartável');
  const net=createServer();
  await new Promise(resolve=>net.listen(0,'127.0.0.1',resolve));
  const port=net.address().port;
  await new Promise(resolve=>net.close(resolve));
  const base='http://127.0.0.1:'+port;
  const state=join(folder,'provider.json');
- const child=spawn(process.execPath,['--import','./test-support/provider.mjs','server.js'],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',APP_URL:base,DATABASE_PATH:database,NODE_ENV:'test',DEMO:'1',ADMIN_EMAIL:'admin@example.test',ADMIN_PASSWORD:'Estrela-admin-90!',SMTP_URL:'',ASAAS_KEY:'test-provider-key',TEST_PROVIDER_STATE:state,OPENAI_API_KEY:'test-ai-key',OPENAI_MODEL:'test-model',ASAAS_WEBHOOK_TOKEN:'test-webhook-secret'},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['--import','./test-support/provider.mjs','server.js'],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',APP_URL:base,DATABASE_PATH:database,TURSO_DATABASE_URL:remote||'',TURSO_AUTH_TOKEN:'',REQUIRE_TURSO:'0',BREVO_API_KEY:'',NODE_ENV:'test',DEMO:'1',ADMIN_EMAIL:'admin@example.test',ADMIN_PASSWORD:'Estrela-admin-90!',SMTP_URL:'',ASAAS_KEY:'test-provider-key',TEST_PROVIDER_STATE:state,OPENAI_API_KEY:'test-ai-key',OPENAI_MODEL:'test-model',ASAAS_WEBHOOK_TOKEN:'test-webhook-secret'},stdio:['ignore','pipe','pipe']});
  let logs='';
  child.stdout.on('data',x=>logs+=x);
  child.stderr.on('data',x=>logs+=x);
@@ -74,7 +76,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal((await manager(link)).status,404);
  await manager('/recuperar');
  await manager('/recuperar',{email:'gestor@example.test'});
- const db=new DatabaseSync(database);
+ const db=remote?new (await import('libsql')).default(remote):new DatabaseSync(database);
  const reset=db.prepare("SELECT data FROM jobs WHERE kind='reset' ORDER BY rowid DESC LIMIT 1").get();
  db.close();
  const resetLink=new URL(JSON.parse(reset.data).url).pathname;

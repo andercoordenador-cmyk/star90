@@ -8,6 +8,9 @@ test('agendador deduplica pautas, lembretes e devolutivas e respeita a pausa',as
  const dir=await mkdtemp(join(tmpdir(),'star90-worker-'));
  process.env.DATABASE_PATH=join(dir,'worker.sqlite');
  delete process.env.SMTP_URL;
+ delete process.env.BREVO_API_KEY;
+ delete process.env.TURSO_DATABASE_URL;
+ delete process.env.REQUIRE_TURSO;
  const {db,run,get,save,tx}=await import('../db.js');
  const {tick}=await import('../worker.js');
  const {today,milestone}=await import('../method.js');
