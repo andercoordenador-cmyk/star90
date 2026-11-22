@@ -184,6 +184,15 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await admin(hosted.location+'/cancelar',{});
  assert.match((await manager('/cliente/financeiro/'+hostedId)).html,/Cancelada/);
  const rejected=await admin(project+'/financeiro',{...bill,reference:'A-03'});
+ const initialDraft=(await admin(rejected.location)).html;
+ const draftVersion=initialDraft.match(/name="version" value="(\d+)"/)[1];
+ await admin(rejected.location+'/editar',{version:draftVersion,amount:'29,99',due:'2099-02-01'});
+ assert.match((await admin(rejected.location)).html,/29,99.*01\/02\/2099/);
+ await admin(rejected.location+'/editar',{version:draftVersion,amount:'1,00',due:'2099-02-01'});
+ assert.match((await admin(rejected.location)).html,/O registro mudou/);
+ await writeFile(state,JSON.stringify({missingDocument:true}));
+ await admin(rejected.location+'/publicar',{});
+ assert.match((await admin(rejected.location)).html,/cliente vinculado está sem CPF ou CNPJ/);
  await writeFile(state,JSON.stringify({creation:'rejected'}));
  await admin(rejected.location+'/publicar',{});
  const draft=(await admin(rejected.location)).html;
@@ -208,7 +217,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await admin(imported.location+'/consultar',{payment:'pay_external'});
  assert.match((await admin(imported.location)).html,/Em aberto/);
  await writeFile(state,JSON.stringify({pay_external:'RECEIVED'}));
- await admin(imported.location+'/atualizar',{});
+ assert.equal((await send('event-external','pay_external','RECEIVED')).status,204);
  assert.match((await admin(imported.location)).html,/Paga/);
  assert.equal((await fetch(base+'/webhooks/asaas',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,403);
  assert.equal((await manager('/sair',{})).status,303);

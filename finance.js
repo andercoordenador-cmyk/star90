@@ -3,14 +3,14 @@ import {randomUUID} from 'node:crypto';
 import {all,get,run,tx,enqueue,save,list} from './db.js';
 import {same} from './auth.js';
 import {dateOK,today} from './method.js';
-import {esc,input,button,billInfo} from './view.js';
+import {esc,input,button,billInfo,statusNames} from './view.js';
 const parse=b=>b&&({...b,data:JSON.parse(b.data)});
 export const bills=p=>all("SELECT * FROM bills WHERE project=? ORDER BY json_extract(data,'$.due'),rowid",p).map(parse);
 const lookup=(project,id)=>parse(get('SELECT * FROM bills WHERE project=? AND id=?',project,id));
 const statuses={PENDING:'pending',OVERDUE:'overdue',RECEIVED:'paid',CONFIRMED:'paid',RECEIVED_IN_CASH:'paid',REFUNDED:'refunded',REFUND_REQUESTED:'paid',REFUND_IN_PROGRESS:'paid',CHARGEBACK_REQUESTED:'refunded',CHARGEBACK_DISPUTE:'refunded',AWAITING_CHARGEBACK_REVERSAL:'refunded',DUNNING_REQUESTED:'overdue',DUNNING_RECEIVED:'paid',AWAITING_RISK_ANALYSIS:'pending'};
 const serviceNames=['Diagnóstico Comercial','Implantação STAR 90'];
 const open=b=>['pending','overdue'].includes(b.status);
-const appUrl=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL;
+const appUrl=process.env.ASAAS_CHECKOUT_RETURN==='1'?(process.env.APP_URL||process.env.RENDER_EXTERNAL_URL):null;
 const sandbox='https://api-sandbox.asaas.com/v3';
 const hosts=new Set(['sandbox.asaas.com','www.asaas.com','asaas.com','sandbox.asaas.com.br','www.asaas.com.br','asaas.com.br']);
 function safeLink(link){
@@ -23,11 +23,15 @@ async function provider(path,{method='GET',body}={}){
  if(!resp.ok){
   const error=Error('Erro Asaas');
   error.statusCode=resp.status;
-  if(method==='POST'&&path==='/payments'&&resp.status===400){
+  if(method==='POST'&&path==='/payments'&&[400,401,403,422].includes(resp.status)){
    const result=await resp.json().catch(()=>null);
-   const invalid=result?.errors?.find?.(item=>item.code==='invalid_object');
-   error.rejected=Boolean(invalid);
-   error.missingDocument=typeof invalid?.description==='string'&&/CPF ou CNPJ/i.test(invalid.description);
+   const item=Array.isArray(result?.errors)&&result.errors.find(entry=>typeof entry?.code==='string'&&typeof entry.description==='string');
+   error.rejected=Boolean(item);
+   if(item){
+    const description=item.description.replace(/https?:\/\/\S+|[^\s@]+@[^\s@]+|(?:\d[. ()+/-]*){8,}|\$aact_\S+/gi,'[oculto]').slice(0,250);
+    error.publicMessage=`Asaas (${resp.status}): ${description}`;
+   }
+   if(error.rejected&&[401,403].includes(resp.status))error.publicMessage='O Asaas recusou a autenticação. Confira ASAAS_KEY e as permissões da chave Sandbox.';
   }
   throw error;
  }
@@ -37,7 +41,8 @@ function reopenDraft(b,actor,details){
  return tx(()=>{
   const current=lookup(b.project,b.id);
   if(!current||current.status!=='sending'||current.updated!==b.updated||current.provider)return false;
-  run("UPDATE bills SET status='draft',updated=updated+1 WHERE project=? AND id=?",b.project,b.id);
+  const data={...current.data,lastPublishError:details.message||null};
+  run("UPDATE bills SET status='draft',data=?,updated=updated+1 WHERE project=? AND id=?",JSON.stringify(data),b.project,b.id);
   save(b.project,'bill',b.id,{...current.data,status:'draft',...details},actor);
   return true;
  });
@@ -58,6 +63,12 @@ function reconcile(b,payment,eventId,{customer=b.data.customer,linkById=false}={
   if(current.updated!==b.updated||current.provider&&current.provider!==payment.id)throw Error('Cobrança atualizada em paralelo');
   const data={...current.data,customer,invoice:safeLink(payment.invoiceUrl),receipt:safeLink(payment.transactionReceiptUrl)};
   if(externalLink)data.linkedWithoutReference=true;
+  delete data.lastPublishError;
+  data.checkedAt=new Date().toISOString();
+  if(status==='paid'){
+   const confirmation=[payment.confirmedDate,payment.paymentDate,payment.clientPaymentDate].find(value=>typeof value==='string'&&dateOK(value.slice(0,10)));
+   if(confirmation)data.paidDate=confirmation.slice(0,10);
+  }
   run('UPDATE bills SET data=?,provider=?,status=?,updated=? WHERE id=?',JSON.stringify(data),payment.id,status,current.updated+1,b.id);
   if(status!==current.status)save(b.project,'bill',b.id,{status,...data},'asaas');
   if(status==='paid')enqueue('payment:'+b.id,b.project,'paymentNotice',{id:b.id,message:'O Asaas confirmou o pagamento de '+b.data.service+'.'});
@@ -73,7 +84,7 @@ export async function handleWebhook(req,res){
   if(b) reconcile(b,await provider('/payments/'+id),event);
   else {
    const p=await provider('/payments/'+id);
-   const waiting=parse(get("SELECT * FROM bills WHERE id=? AND status='sending'",String(p.externalReference||'')));
+   const waiting=parse(get("SELECT * FROM bills WHERE id=? AND status IN ('sending','draft') AND json_extract(data,'$.customer') IS NOT NULL",String(p.externalReference||'')));
    if(waiting)reconcile(waiting,p,event);
   }
   res.sendStatus(204);
@@ -159,7 +170,7 @@ export function finance(router,admin){
  router.get('/financeiro/:id',async(req,res)=>{
   const b=lookup(req.project.id,req.params.id),url=req.root+'/financeiro/'+req.params.id;
   if(!b||(!admin&&['draft','sending'].includes(b.status)))return res.sendStatus(404);
-  let html=`<div class="panel"><p>${billInfo(b)}</p>${b.data.receipt&&b.status==='paid'?`<a href="${esc(b.data.receipt)}" rel="noreferrer">Abrir comprovante de pagamento</a><p>A nota fiscal é emitida separadamente.</p>`:''}`;
+  let html=`<div class="panel"><p><strong>Ambiente de teste · Asaas Sandbox</strong></p><p>${billInfo(b)}</p>${b.data.paidDate&&b.status==='paid'?`<p>Pagamento confirmado em ${esc(b.data.paidDate.split('-').reverse().join('/'))}.</p>`:''}${admin&&b.provider?`<p>ID Asaas: <code>${esc(b.provider)}</code></p>`:''}${b.data.receipt&&b.status==='paid'?`<a href="${esc(b.data.receipt)}" rel="noreferrer">Abrir comprovante de pagamento</a><p>A nota fiscal é emitida separadamente.</p>`:''}`;
   if(req.query.retorno&&open(b))html+='<p role="status">Aguardando confirmação</p>';
   if(!admin&&open(b)){
    html+=res.locals.form(url+'/atualizar',button('Consultar confirmação'),'');
@@ -173,6 +184,13 @@ export function finance(router,admin){
    if(b.data.invoice)html+=`<p><a class="button" href="${esc(b.data.invoice)}" rel="noreferrer">Abrir fatura Asaas</a></p>`;
   }
   if(admin){
+   if(b.status==='draft'){
+    if(b.data.lastPublishError)html+=`<p role="status">${esc(b.data.lastPublishError)}</p>`;
+    html+=`<details><summary>Editar vencimento e valor do rascunho</summary>`+
+     res.locals.form(url+'/editar',`<input type="hidden" name="version" value="${b.updated}">`+
+      input('amount','Valor em reais',(b.data.cents/100).toFixed(2).replace('.',','))+
+      input('due','Vencimento',b.data.due,'date')+button('Salvar alterações'),'')+'</details>';
+   }
    if(['draft','sending'].includes(b.status))html+=res.locals.form(url+'/publicar',button(b.status==='sending'?'Conciliar tentativa anterior':'Aprovar e publicar cobrança'),'');
    if(!b.provider&&['draft','sending'].includes(b.status))html+=`<details><summary>Consultar cobrança existente</summary><p>Consulte pela referência deste registro. Se a cobrança veio de fora do portal, informe o ID Asaas (pay_...). A consulta só vincula uma cobrança compatível e não cria outra.</p>`+
     res.locals.form(url+'/consultar',input('payment','ID da cobrança no Asaas (opcional)','','text',false)+button('Consultar no Asaas Sandbox'),'')+'</details>';
@@ -182,9 +200,25 @@ export function finance(router,admin){
       button('Voltar a rascunho'),'')+'</details>';
    if(open(b))html+=res.locals.form(url+'/cancelar',button('Cancelar no Asaas'),'');
    if(b.provider) html+=res.locals.form(url+'/atualizar',button('Consultar Asaas'),'');
-   html+='<h3>Histórico</h3>'+listBill(b).map(e=>`<p>${esc(e.status)} · ${esc(e.actor)}</p>`).join('');
+   html+='<h3>Histórico</h3>'+listBill(b).map(e=>`<p>${esc(statusNames[e.status]||e.status)} · ${esc(e.actor)} · ${esc(e.at)} UTC</p>`).join('');
   }
   res.locals.page('Cobrança',section('Cobrança',html+'</div><a href="'+req.root+'/financeiro">Voltar ao financeiro</a>'));
+ });
+ router.post('/financeiro/:id/editar',(req,res)=>{
+  if(!admin)return res.sendStatus(403);
+  const url=req.root+'/financeiro/'+req.params.id;
+  const cents=centsFrom(req.body.amount),due=req.body.due;
+  if(!cents||typeof due!=='string'||!dateOK(due)||due<today())return res.locals.go(url,'Informe um valor válido e um vencimento a partir de hoje.');
+  const edited=tx(()=>{
+   const b=lookup(req.project.id,req.params.id);
+   if(!b||b.status!=='draft'||b.provider||String(b.updated)!==req.body.version)return false;
+   const data={...b.data,cents,due};
+   delete data.lastPublishError;
+   run('UPDATE bills SET data=?,updated=updated+1 WHERE project=? AND id=?',JSON.stringify(data),b.project,b.id);
+   save(b.project,'bill',b.id,{...data,status:'draft',reason:'draft_edited'},req.user.email);
+   return true;
+  });
+  res.locals.go(url,edited?'Rascunho atualizado.':'O registro mudou. Reabra a cobrança antes de editar.');
  });
  router.post('/financeiro/:id/publicar',async(req,res)=>{
   if(!admin)return res.sendStatus(403);
@@ -203,17 +237,38 @@ export function finance(router,admin){
   if(!attempt)return res.sendStatus(409);
   if(attempt.expired)return res.locals.go(url,'O vencimento da obrigação já passou. Revise o acordo.');
   const {b,create}=attempt;
+  let submitted=false;
   try{
    const matches=await provider('/payments?externalReference='+encodeURIComponent(b.id));
-   if(matches.data?.length===1){reconcile(b,matches.data[0]);}
-   else if(matches.data?.length===0&&create){
+   if(matches.data?.length===1&&matches.hasMore!==true){reconcile(b,matches.data[0]);}
+   else if(matches.data?.length===0&&matches.hasMore!==true&&create){
+    const customer=await provider('/customers/'+b.data.customer).catch(error=>{
+     error.beforeCreation='Não foi possível validar o cliente vinculado no Asaas Sandbox. Confira o vínculo e a chave antes de tentar novamente.';
+     throw error;
+    });
+    if(customer.id!==b.data.customer||customer.deleted){
+     const message='O cliente vinculado não está disponível no Asaas Sandbox. Atualize o vínculo antes de publicar.';
+     reopenDraft(b,req.user.email,{reason:'customer_unavailable',message});
+     return res.locals.go(url,message);
+    }
+    if(!String(customer.cpfCnpj||'').replace(/\D/g,'')){
+     const message='O cliente vinculado está sem CPF ou CNPJ no Asaas Sandbox. Complete o cadastro de teste antes de publicar.';
+     reopenDraft(b,req.user.email,{reason:'missing_document',message});
+     return res.locals.go(url,message);
+    }
+    submitted=true;
     const payment=await provider('/payments',{method:'POST',body:{customer:b.data.customer,billingType:b.data.method,value:b.data.cents/100,dueDate:b.data.due,description:b.data.service,externalReference:b.id,...(appUrl?.startsWith('https://')?{callback:{successUrl:appUrl+'/cliente/financeiro/'+b.id+'?retorno=1',autoRedirect:true}}:{})}});
     reconcile(b,payment);
    }else return res.locals.go(url,'Envio anterior em conciliação. Verifique a referência no Asaas antes de intervir.');
    res.locals.go(url,'Cobrança publicada no Sandbox.');
   }catch(error){
-   if(create&&error.rejected&&reopenDraft(b,req.user.email,{reason:'provider_rejection'})){
-    return res.locals.go(url,error.missingDocument?'O Asaas recusou a cobrança. Complete o CPF ou CNPJ do cliente de teste e tente publicar este rascunho novamente.':'O Asaas recusou os dados da cobrança. Confira o log do Sandbox e tente novamente após corrigir.');
+   if(create&&error.rejected){
+    const message=error.publicMessage;
+    if(reopenDraft(b,req.user.email,{reason:'provider_rejection',message}))return res.locals.go(url,message);
+   }
+   // A failure before the POST is safe to retry only if the lookup already proved an empty result.
+   if(create&&!submitted&&error.beforeCreation&&reopenDraft(b,req.user.email,{reason:'customer_check_failed',message:error.beforeCreation})){
+    return res.locals.go(url,error.beforeCreation);
    }
    return res.locals.go(url,'A resposta do Sandbox não foi confirmada. Use a conciliação da mesma cobrança.');
   }
@@ -278,5 +333,5 @@ export function finance(router,admin){
  });
 }
 function listBill(b){
- return all("SELECT data,actor FROM history WHERE project=? AND kind='bill' AND key=? ORDER BY id DESC",b.project,b.id).map(row=>({...JSON.parse(row.data),actor:row.actor}));
+ return all("SELECT data,actor,at FROM history WHERE project=? AND kind='bill' AND key=? ORDER BY id DESC",b.project,b.id).map(row=>({...JSON.parse(row.data),actor:row.actor,at:row.at}));
 }

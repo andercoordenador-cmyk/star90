@@ -89,3 +89,11 @@ O teste com um servidor libSQL local descartável pode ser executado com `STAR90
 - [Limites do Render Free](https://render.com/docs/free)
 - [Planos do Turso](https://turso.tech/pricing)
 - [API de e-mail transacional do Brevo](https://developers.brevo.com/reference/sendtransacemail)
+
+### Operar cobranças no Asaas Sandbox
+
+Na cobrança em rascunho, a consultoria pode corrigir valor e vencimento. A publicação consulta a referência e verifica se o cliente vinculado tem CPF ou CNPJ antes de enviar a criação. Recusas explícitas do provedor voltam a rascunho com a mensagem disponível no painel. Se a criação não tiver resposta conclusiva, use a conciliação da cobrança existente.
+
+Para acompanhar uma fatura já emitida, abra **Consultar cobrança existente**. Use a referência do registro ou o ID `pay_...`. O portal protege o vínculo conferindo o cliente e o valor. Para fatura externa sem referência, também confere o vencimento. Depois de vincular, **Consultar Asaas** atualiza o status. Para automatizar as confirmações, mantenha o webhook configurado e selecione pelo menos `PAYMENT_CONFIRMED` e `PAYMENT_RECEIVED`. Valide com uma cobrança em aberto no Sandbox antes de usar o fluxo operacional.
+
+Por padrão, a fatura hospedada não solicita redirecionamento ao final. Se a conta Asaas aceitar a URL de retorno, configure `ASAAS_CHECKOUT_RETURN=1` e `APP_URL` com a origem HTTPS do portal. O status é confirmado pelo Asaas, independentemente do redirecionamento.

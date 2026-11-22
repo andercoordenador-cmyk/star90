@@ -15,7 +15,11 @@ globalThis.fetch=async (resource,options={})=>{
  if(url.hostname!=='api-sandbox.asaas.com')return upstream(resource,options);
  if(options.headers.access_token!=='test-provider-key')return json({},401);
  if(url.pathname==='/v3/customers')return json({data:url.searchParams.get('name')==='Cliente teste'?[{id:'cus_1234',name:'Cliente teste'}]:[]});
- if(url.pathname==='/v3/customers/cus_1234')return json({id:'cus_1234',name:'Cliente teste'});
+ if(url.pathname==='/v3/customers/cus_1234'){
+  let missingDocument=false;
+  try{missingDocument=JSON.parse(readFileSync(process.env.TEST_PROVIDER_STATE,'utf8')).missingDocument;}catch{}
+  return json({id:'cus_1234',name:'Cliente teste',cpfCnpj:missingDocument?'':'12345678900'});
+ }
  if(url.pathname==='/v3/payments'&&options.method==='POST'){
   const data=JSON.parse(options.body),id='pay_'+(payments.length+1);
   let failure;
