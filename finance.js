@@ -3,13 +3,16 @@ import {randomUUID} from 'node:crypto';
 import {all,get,run,tx,enqueue,save,list} from './db.js';
 import {same} from './auth.js';
 import {dateOK,today} from './method.js';
-import {esc,input,button,billInfo,statusNames} from './view.js';
+import {esc,input,button,billInfo,statusNames,currency} from './view.js';
 const parse=b=>b&&({...b,data:JSON.parse(b.data)});
 export const bills=p=>all("SELECT * FROM bills WHERE project=? ORDER BY json_extract(data,'$.due'),rowid",p).map(parse);
 const lookup=(project,id)=>parse(get('SELECT * FROM bills WHERE project=? AND id=?',project,id));
 const statuses={PENDING:'pending',OVERDUE:'overdue',RECEIVED:'paid',CONFIRMED:'paid',RECEIVED_IN_CASH:'paid',REFUNDED:'refunded',REFUND_REQUESTED:'paid',REFUND_IN_PROGRESS:'paid',CHARGEBACK_REQUESTED:'refunded',CHARGEBACK_DISPUTE:'refunded',AWAITING_CHARGEBACK_REVERSAL:'refunded',DUNNING_REQUESTED:'overdue',DUNNING_RECEIVED:'paid',AWAITING_RISK_ANALYSIS:'pending'};
 const serviceNames=['Diagnóstico Comercial','Implantação STAR 90'];
 const open=b=>['pending','overdue'].includes(b.status);
+const canNegotiate=b=>open(b)||b.status==='draft';
+const negotiating=b=>canNegotiate(b)&&b.data.negotiating===true;
+const negotiationBadge='<span class="finance-badge">Em negociação</span>';
 const appUrl=process.env.ASAAS_CHECKOUT_RETURN==='1'?(process.env.APP_URL||process.env.RENDER_EXTERNAL_URL):null;
 const sandbox='https://api-sandbox.asaas.com/v3';
 const hosts=new Set(['sandbox.asaas.com','www.asaas.com','asaas.com','sandbox.asaas.com.br','www.asaas.com.br','asaas.com.br']);
@@ -64,6 +67,7 @@ function reconcile(b,payment,eventId,{customer=b.data.customer,linkById=false}={
   const data={...current.data,customer,invoice:safeLink(payment.invoiceUrl),receipt:safeLink(payment.transactionReceiptUrl)};
   if(externalLink)data.linkedWithoutReference=true;
   delete data.lastPublishError;
+  if(['paid','cancelled','refunded'].includes(status))delete data.negotiating;
   data.checkedAt=new Date().toISOString();
   if(status==='paid'){
    const confirmation=[payment.confirmedDate,payment.paymentDate,payment.clientPaymentDate].find(value=>typeof value==='string'&&dateOK(value.slice(0,10)));
@@ -147,7 +151,18 @@ export function finance(router,admin){
  }
  router.get('/financeiro',(req,res)=>{
   const root=req.root+'/financeiro';
-  let html=bills(req.project.id).filter(b=>admin||!['draft','sending'].includes(b.status)).map(b=>`<div class="panel"><p>${billInfo(b)}</p><a href="${root}/${b.id}">${admin?'Consultar cobrança':open(b)?'Pagar agora':'Ver detalhes'}</a></div>`).join('')||'<p>Sem cobranças publicadas.</p>';
+  const visible=bills(req.project.id).filter(b=>admin||!['draft','sending'].includes(b.status));
+  const groups=[
+   {id:'em-aberto',title:'Em aberto',rows:visible.filter(b=>open(b)&&!negotiating(b))},
+   {id:'ja-pago',title:'Já pago',rows:visible.filter(b=>b.status==='paid')},
+   {id:'em-negociacao',title:'Em negociação',rows:visible.filter(negotiating)}
+  ];
+  const remaining=visible.filter(b=>!open(b)&&b.status!=='paid'&&!negotiating(b));
+  const summary=groups.map(({id,title,rows})=>`<a class="panel finance-summary" href="#${id}"><span>${title}</span><strong>${currency(rows.reduce((sum,b)=>sum+b.data.cents,0))}</strong><span class="muted">${rows.length} ${rows.length===1?'cobrança':'cobranças'}</span></a>`).join('');
+  const renderBill=b=>`<li class="finance-row"><div>${billInfo(b)} ${negotiating(b)?negotiationBadge:''}</div><a href="${root}/${b.id}">${admin?'Consultar cobrança':open(b)?'Pagar agora':'Ver detalhes'}</a></li>`;
+  const renderGroup=({id,title,rows})=>`<section class="panel finance-group" id="${id}"><h2>${title}</h2>${rows.length?`<ul>${rows.map(renderBill).join('')}</ul>`:'<p class="muted">Nenhuma cobrança nesta seção.</p>'}</section>`;
+  let html=`<p class="muted">Asaas Sandbox · Ambiente de teste</p><div class="grid three">${summary}</div>${groups.map(renderGroup).join('')}`;
+  if(remaining.length)html+=renderGroup({id:'outros-status',title:'Outros status',rows:remaining});
   if(admin) html+=res.locals.form(root,`<h2>Cadastro de obrigação</h2><label>Serviço<select name="service">${serviceNames.map(s=>'<option>'+s+'</option>').join('')}</select></label>${input('reference','Referência única da obrigação no contrato')}${input('amount','Valor em reais')}${input('due','Vencimento','','date')}${input('installment','Sequência da parcela (opcional)','','text',false)}<label>Pagamento<select name="method"><option value="PIX">Pix</option><option value="UNDEFINED">Escolha na fatura</option></select></label>${button('Salvar para revisão')}`);
   res.locals.page('Financeiro',section('Financeiro',html));
  });
@@ -170,7 +185,7 @@ export function finance(router,admin){
  router.get('/financeiro/:id',async(req,res)=>{
   const b=lookup(req.project.id,req.params.id),url=req.root+'/financeiro/'+req.params.id;
   if(!b||(!admin&&['draft','sending'].includes(b.status)))return res.sendStatus(404);
-  let html=`<div class="panel"><p><strong>Ambiente de teste · Asaas Sandbox</strong></p><p>${billInfo(b)}</p>${b.data.paidDate&&b.status==='paid'?`<p>Pagamento confirmado em ${esc(b.data.paidDate.split('-').reverse().join('/'))}.</p>`:''}${admin&&b.provider?`<p>ID Asaas: <code>${esc(b.provider)}</code></p>`:''}${b.data.receipt&&b.status==='paid'?`<a href="${esc(b.data.receipt)}" rel="noreferrer">Abrir comprovante de pagamento</a><p>A nota fiscal é emitida separadamente.</p>`:''}`;
+  let html=`<div class="panel"><p><strong>Ambiente de teste · Asaas Sandbox</strong></p><p>${billInfo(b)} ${negotiating(b)?negotiationBadge:''}</p>${b.data.paidDate&&b.status==='paid'?`<p>Pagamento confirmado em ${esc(b.data.paidDate.split('-').reverse().join('/'))}.</p>`:''}${admin&&b.provider?`<p>ID Asaas: <code>${esc(b.provider)}</code></p>`:''}${b.data.receipt&&b.status==='paid'?`<a href="${esc(b.data.receipt)}" rel="noreferrer">Abrir comprovante de pagamento</a><p>A nota fiscal é emitida separadamente.</p>`:''}`;
   if(req.query.retorno&&open(b))html+='<p role="status">Aguardando confirmação</p>';
   if(!admin&&open(b)){
    html+=res.locals.form(url+'/atualizar',button('Consultar confirmação'),'');
@@ -184,6 +199,9 @@ export function finance(router,admin){
    if(b.data.invoice)html+=`<p><a class="button" href="${esc(b.data.invoice)}" rel="noreferrer">Abrir fatura Asaas</a></p>`;
   }
   if(admin){
+   if(canNegotiate(b))html+=res.locals.form(url+'/negociacao',
+    `<input type="hidden" name="action" value="${negotiating(b)?'close':'start'}">`+
+    button(negotiating(b)?'Encerrar negociação':'Marcar em negociação'),'');
    if(b.status==='draft'){
     if(b.data.lastPublishError)html+=`<p role="status">${esc(b.data.lastPublishError)}</p>`;
     html+=`<details><summary>Editar vencimento e valor do rascunho</summary>`+
@@ -200,9 +218,26 @@ export function finance(router,admin){
       button('Voltar a rascunho'),'')+'</details>';
    if(open(b))html+=res.locals.form(url+'/cancelar',button('Cancelar no Asaas'),'');
    if(b.provider) html+=res.locals.form(url+'/atualizar',button('Consultar Asaas'),'');
-   html+='<h3>Histórico</h3>'+listBill(b).map(e=>`<p>${esc(statusNames[e.status]||e.status)} · ${esc(e.actor)} · ${esc(e.at)} UTC</p>`).join('');
+   html+='<h3>Histórico</h3>'+listBill(b).map(e=>`<p>${esc(({negotiation_started:'Negociação iniciada',negotiation_closed:'Negociação encerrada'})[e.reason]||statusNames[e.status]||e.status)} · ${esc(e.actor)} · ${esc(e.at)} UTC</p>`).join('');
   }
   res.locals.page('Cobrança',section('Cobrança',html+'</div><a href="'+req.root+'/financeiro">Voltar ao financeiro</a>'));
+ });
+ router.post('/financeiro/:id/negociacao',(req,res)=>{
+  if(!admin)return res.sendStatus(403);
+  const {action}=req.body;
+  if(action!=='start'&&action!=='close')return res.sendStatus(400);
+  const changed=tx(()=>{
+   const b=lookup(req.project.id,req.params.id);
+   if(!b||!canNegotiate(b))return false;
+   const active=action==='start';
+   if(negotiating(b)===active)return true;
+   const data={...b.data,negotiating:active};
+   run('UPDATE bills SET data=?,updated=updated+1 WHERE project=? AND id=?',JSON.stringify(data),b.project,b.id);
+   save(b.project,'bill',b.id,{...data,status:b.status,reason:active?'negotiation_started':'negotiation_closed'},req.user.email);
+   return true;
+  });
+  if(!changed)return res.sendStatus(409);
+  res.locals.go(req.root+'/financeiro/'+req.params.id,action==='start'?'Cobrança marcada em negociação.':'Negociação encerrada.');
  });
  router.post('/financeiro/:id/editar',(req,res)=>{
   if(!admin)return res.sendStatus(403);
