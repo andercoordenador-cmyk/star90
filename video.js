@@ -69,7 +69,7 @@ export function embeddedActions(req,res,meeting,admin){
 }
 function renderRoom(res,config,room,jwt,retry,controls='',heading='',guest=false){
  res.set('Cache-Control','private, no-store');
- res.set('Referrer-Policy','no-referrer');
+ res.set('Referrer-Policy','origin');
  res.set('Permissions-Policy','camera=(self "https://8x8.vc"), microphone=(self "https://8x8.vc"), fullscreen=(self "https://8x8.vc")');
  res.set('Content-Security-Policy',`default-src 'self'; script-src 'self' https://${host}/${config.app}/external_api.js; frame-src https://${host}; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`);
  res.locals.page('Sala de vídeo',`<section><div class="wrap"><h1>Sala de vídeo STAR 90</h1>${heading}

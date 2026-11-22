@@ -36,3 +36,12 @@ test('distingue saída voluntária da falha de entrada',()=>{
  assert.equal(retry.hidden,false);
  assert.equal(disposed(),1);
 });
+
+test('identifica falha de autorização sem reproduzir dados dos logs',()=>{
+ const {status,retry,listeners}=loadRoom();
+ listeners.log({logLevel:'error',args:['Invalid JWT: TOKEN-QUE-NAO-DEVE-APARECER']});
+ listeners.readyToClose();
+ assert.match(status.textContent,/JaaS recusou a autorização/);
+ assert.doesNotMatch(status.textContent,/TOKEN-QUE/);
+ assert.equal(retry.hidden,false);
+});
