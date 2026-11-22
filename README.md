@@ -97,3 +97,13 @@ Na cobrança em rascunho, a consultoria pode corrigir valor e vencimento. A publ
 Para acompanhar uma fatura já emitida, abra **Consultar cobrança existente**. Use a referência do registro ou o ID `pay_...`. O portal protege o vínculo conferindo o cliente e o valor. Para fatura externa sem referência, também confere o vencimento. Depois de vincular, **Consultar Asaas** atualiza o status. Para automatizar as confirmações, mantenha o webhook configurado e selecione pelo menos `PAYMENT_CONFIRMED` e `PAYMENT_RECEIVED`. Valide com uma cobrança em aberto no Sandbox antes de usar o fluxo operacional.
 
 Por padrão, a fatura hospedada não solicita redirecionamento ao final. Se a conta Asaas aceitar a URL de retorno, configure `ASAAS_CHECKOUT_RETURN=1` e `APP_URL` com a origem HTTPS do portal. O status é confirmado pelo Asaas, independentemente do redirecionamento.
+
+### Google Agenda e Google Meet
+
+1. No projeto do Google Cloud da conta da agenda, habilite **Google Calendar API**, configure a tela de consentimento e crie um cliente OAuth do tipo **Aplicativo da Web**.
+2. Adicione `https://star90.onrender.com/admin/google-agenda/retorno` como URI de redirecionamento autorizada para o endereço atual. Em outro domínio, use o mesmo caminho na origem definida por `APP_URL`.
+3. No Render, adicione `GOOGLE_CALENDAR_CLIENT_ID` e `GOOGLE_CALENDAR_CLIENT_SECRET` e implante. Mantenha `SESSION_SECRET` estável. O portal usa esse segredo para proteger a autorização armazenada no banco. Se o aplicativo OAuth estiver em teste, inclua a conta da agenda em **Test users** e considere a validade limitada das autorizações do Google.
+4. Como administrador, abra **Empresas → empresa → Videochamada → Conectar Google Agenda** e selecione a conta Google reservada para a agenda. O portal pede acesso aos eventos dos calendários próprios e agenda no calendário principal dessa conta.
+5. Escolha data, horário de Brasília e duração em **Agendar e gerar link do Meet**. Se o Google estiver preparando a conferência, use **Concluir geração do link**. Assim que o link estiver pronto, o cliente vê a data e o botão **Entrar no Google Meet** na área dele. O evento fica privado na agenda, o portal não envia convites por e-mail e o anfitrião usa os controles de entrada do Google Meet.
+
+- [Configurar OAuth no Google Cloud](https://developers.google.com/identity/protocols/oauth2/web-server)

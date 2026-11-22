@@ -1,10 +1,25 @@
 import {readFileSync} from 'node:fs';
 const payments=[];
+const meetings=new Map();
 const external={id:'pay_external',customer:'cus_1234',value:30.25,dueDate:'2099-01-01',externalReference:null,status:'PENDING'};
 const upstream=globalThis.fetch;
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
 globalThis.fetch=async (resource,options={})=>{
  const url=new URL(resource);
+ if(url.hostname==='oauth2.googleapis.com')return json({access_token:'test-calendar-access',refresh_token:'test-calendar-refresh',scope:'openid email https://www.googleapis.com/auth/calendar.events.owned'});
+ if(url.hostname==='openidconnect.googleapis.com')return json({email:'agenda@example.test',email_verified:true});
+ if(url.hostname==='www.googleapis.com'){
+  if(options.headers.Authorization!=='Bearer test-calendar-access')return json({},401);
+  if(options.method==='POST'){
+   const event=JSON.parse(options.body);
+   if(url.searchParams.get('conferenceDataVersion')!=='1'||event.conferenceData.createRequest.conferenceSolutionKey.type!=='hangoutsMeet')return json({},400);
+   if(meetings.has(event.id))return json({},409);
+   meetings.set(event.id,{hangoutLink:'https://meet.google.com/xyz-abcd-efg'});
+   return json({conferenceData:{createRequest:{status:{statusCode:'pending'}}}});
+  }
+  const event=meetings.get(url.pathname.split('/').at(-1));
+  return event?json(event):json({},404);
+ }
  if(url.hostname==='api.openai.com'){
   const params=JSON.parse(options.body);
   const input=JSON.parse(params.input);

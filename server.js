@@ -1,3 +1,4 @@
+import {calendarCallback,calendarRoutes} from './calendar.js';
 import express from 'express';
 import helmet from 'helmet';
 import {rateLimit} from 'express-rate-limit';
@@ -142,6 +143,8 @@ app.post('/admin/projetos',(req,res)=>{
 });
 const adminProjects=express.Router({mergeParams:true});
 app.use('/admin/projetos/:id',project,adminProjects);
+calendarCallback(app);
+calendarRoutes(adminProjects);
 adminProjects.post('/config',(req,res)=>{
  const {start,customer,paused,ai_limit}=req.body;
  const aiLimit=ai_limit==null||ai_limit===''?null:/^\d{1,4}$/.test(ai_limit)?Number(ai_limit):NaN;
