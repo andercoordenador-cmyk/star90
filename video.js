@@ -35,10 +35,11 @@ export const newRoom=()=> 'star90'+randomUUID().replace(/-/g,'');
 const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
 function credentials(config,{room,user,admin}){
  const now=Math.floor(Date.now()/1000);
+ const participantId=createHash('sha256').update(config.app+'|'+user.email).digest('hex');
  const body={
   aud:'jitsi',iss:'chat',sub:config.app,room,nbf:now-10,exp:now+900,
   context:{
-   user:{id:createHash('sha256').update(user.email+'|'+room).digest('hex'),name:admin?'Consultoria STAR 90':'Cliente STAR 90',moderator:admin?'true':'false'},
+   user:{id:participantId,email:'star90-'+participantId.slice(0,24)+'@example.com',name:admin?'Consultoria STAR 90':'Cliente STAR 90',moderator:admin?'true':'false'},
    features:{recording:false,livestreaming:false,transcription:false,'outbound-call':false},
    room:{regex:false}
   }
@@ -70,7 +71,9 @@ export function videoRoutes(router,admin){
   res.set('Content-Security-Policy',`default-src 'self'; script-src 'self' https://${host}/${config.app}/external_api.js; frame-src https://${host}; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`);
   res.locals.page('Sala de vídeo',`<section><div class="wrap"><h1>Sala de vídeo STAR 90</h1><p>${esc(req.project.name)}</p>
    <div class="video-room" id="video-room" data-room="${esc(config.app+'/'+meeting.room)}" data-token="${esc(jwt)}"></div>
-   <p role="status" id="video-room-status">Carregando sala de vídeo.</p><noscript>Ative o JavaScript para participar da chamada.</noscript>
+   <p role="status" id="video-room-status">Carregando sala de vídeo.</p>
+   <p id="video-room-retry" hidden><a class="button" href="${req.root}/videochamada">Tentar entrar novamente</a></p>
+   <noscript>Ative o JavaScript para participar da chamada.</noscript>
    ${admin?`<label>Link do cliente <input readonly value="${esc(new URL('/cliente/videochamada',process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000').href)}"></label>`:''}
    <p><a href="${req.root}">Voltar à empresa</a></p>
    <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js"></script></div></section>`);
