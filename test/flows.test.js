@@ -214,10 +214,14 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await admin(project+'/agenda/criar',{date:'2099-04-05',time:'11:30',duration:'30'});
  assert.match((await admin(project+'/reunioes')).html,/Concluir geração do link/);
  await admin(project+'/agenda/criar',{});
- assert.match((await admin('/admin/agenda?semana=2099-04-05')).html,/Empresa Teste.*11:30.*Abrir sala/s);
+ assert.match((await admin('/admin/agenda?semana=2099-04-05')).html,/Empresa Teste.*11:30.*Abrir agenda/s);
  const daily=await admin('/admin/agenda?visao=dia&data=2099-04-05');
  assert.match(daily.html,/aria-label="Calendário · Dia"/);
- assert.match(daily.html,/Empresa Teste.*11:30.*Abrir sala/s);
+ assert.match(daily.html,/<aside class="admin-agenda-cards".*Empresa Teste.*11:30.*Abrir agenda/s);
+ assert.ok(daily.html.includes('href="'+project+'/reunioes">Abrir agenda'));
+ const emptyDay=await admin('/admin/agenda?visao=dia&data=2099-04-06');
+ assert.doesNotMatch(emptyDay.html,/admin-agenda-card"/);
+ assert.match(daily.html,/Empresa Teste.*11:30.*Abrir agenda/s);
  assert.match(daily.html,/data=2099-04-06" aria-label="Próximo período"/);
  const monthly=await admin('/admin/agenda?visao=mes&data=2099-04-30');
  assert.match(monthly.html,/abril de 2099/);
