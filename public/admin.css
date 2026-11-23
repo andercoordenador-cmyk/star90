@@ -609,3 +609,70 @@
   .admin-nav-group { display: flex; flex-wrap: wrap; align-items: center; }
   .admin-nav-group + .admin-nav-group { margin-top: 0; }
 }
+
+/* Estrutura visual compartilhada pelo painel administrativo */
+[data-theme-area="admin"]:not([data-portal-theme="light"]) {
+  background: #0a1221;
+}
+[data-theme-area="admin"]:not([data-portal-theme="light"]) .admin-shell {
+  --navy: #101a2b;
+  --night: #0d1728;
+  --surface: #152137;
+  --cream: #eef4fc;
+  --muted: #adbed4;
+  --line: #2c3e58;
+  --gold: #f2cf84;
+  color: var(--cream);
+}
+[data-theme-area="admin"] .admin-top {
+  border-bottom: 1px solid var(--line);
+  background: var(--night);
+}
+[data-theme-area="admin"] .admin-content .wrap {
+  width: calc(100% - clamp(2rem, 5vw, 5rem));
+  max-width: 100rem;
+}
+[data-theme-area="admin"] .admin-content :is(h1, h2, h3) {
+  font-family: system-ui, sans-serif;
+  letter-spacing: -.02em;
+}
+.admin-overview .admin-heading p { margin: .35rem 0 0; }
+.admin-overview-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .9rem;
+  margin-bottom: 1.25rem;
+}
+.admin-overview-metrics .admin-stat {
+  display: grid;
+  align-content: start;
+  gap: .65rem;
+  margin-bottom: 0;
+  border-radius: 12px;
+}
+.admin-overview-metrics .admin-stat strong {
+  color: var(--cream);
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.admin-overview-metrics .admin-action { justify-self: start; }
+.admin-overview-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .75rem;
+  margin-bottom: 0;
+}
+.admin-overview-totals div {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: .8rem 1rem;
+}
+.admin-overview-totals dt { color: var(--muted); }
+.admin-overview-totals dd {
+  margin: .3rem 0 0;
+  color: var(--gold);
+  font-size: 1.45rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

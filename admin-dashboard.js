@@ -73,23 +73,46 @@ function overview(_req,res){
  const documentsButton=`<a class="button admin-documents-link" href="/admin/documentos">Documentos${count?` <span aria-label="${count} ${count===1?'pendente':'pendentes'}">${count}</span>`:''}</a>`;
  const actions=`<div class="client-actions">${documentsButton}${createCompany()}</div>`;
  const openBills=bills().filter(b=>open(b)&&!negotiating(b));
- const current=meetings().filter(m=>m.start.slice(0,10)===day);
+ const scheduled=meetings();
+ const current=scheduled.filter(m=>m.start.slice(0,10)===day);
+ const month=day.slice(0,7);
+ const monthCount=scheduled.filter(m=>m.start.slice(0,7)===month).length;
+ const overdue=openBills.filter(b=>b.status==='overdue'||b.data.due<day);
+ const inbox=requestsInbox().filter(l=>l.status==='pending');
  const embedded=current.length>0&&embeddedEnabled();
  const diagnostics=all(`SELECT p.id,p.name FROM records r JOIN projects p ON p.id=r.project
   WHERE r.kind='diagnostic' AND r.key='main' AND json_extract(r.data,'$.status')='submitted' ORDER BY p.name LIMIT 5`);
  const pending=[
-  ...openBills.filter(b=>b.status==='overdue'||b.data.due<day).slice(0,5).map(b=>['Cobrança vencida',b.name,billUrl(b),'Ver cobrança']),
+  ...overdue.slice(0,5).map(b=>['Cobrança vencida',b.name,billUrl(b),'Ver cobrança']),
   ...diagnostics.map(p=>['Diagnóstico para revisar',p.name,projectUrl(p.id)+'/diagnostico','Revisar']),
-  ...requestsInbox().filter(l=>l.status==='pending').slice(0,5).map(l=>[l.support?'Nova solicitação de suporte':'Nova solicitação',l.data.company,query('/admin/solicitacoes',{id:l.id}),'Ver solicitação'])
+  ...inbox.slice(0,5).map(l=>[l.support?'Nova solicitação de suporte':'Nova solicitação',l.data.company,query('/admin/solicitacoes',{id:l.id}),'Ver solicitação'])
  ];
  const attention=all("SELECT kind,status,tries FROM jobs WHERE status IN ('failed','pending') AND kind!='lead' ORDER BY tries DESC LIMIT 20");
  const automations=rows(attention,j=>detail(j.kind,`${j.status==='failed'?'Falhou':'Aguardando'} · ${j.tries} tentativa(s)`),'Nenhuma pendência de entrega.');
- page(res,'Visão geral',
-  `<div class="admin-stats">${stat('Empresas ativas',companies.filter(p=>!p.paused).length)}${stat('Cobranças em aberto',total(openBills))}${stat('Reuniões hoje',current.length)}</div>
+ const date=new Date(day+'T12:00:00Z');
+ const fullDate=new Intl.DateTimeFormat('pt-BR',{dateStyle:'full',timeZone:'UTC'}).format(date);
+ const monthLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(date);
+ const metrics=[
+  ['Reuniões hoje',current.length,'Ver agenda','/admin/agenda'],
+  ['Empresas ativas',companies.filter(p=>!p.paused).length,'Ver empresas','/admin/empresas?status=ativas'],
+  ['Cobranças em aberto',total(openBills),'Ver financeiro','/admin/financeiro'],
+  ['Novas solicitações',inbox.length,'Ver solicitações','/admin/solicitacoes']
+ ];
+ res.locals.page('Visão geral',`<section class="admin-content admin-overview"><div class="wrap">
+  <div class="admin-heading"><div><h1>Visão geral</h1><p class="admin-meta">${esc(fullDate)}</p></div>${actions}</div>
+  <div class="admin-overview-metrics">${metrics.map(([label,value,action,url])=>
+   `<div class="panel admin-stat"><span>${label}</span><strong>${value}</strong>${link(url,action,'admin-action')}</div>`
+  ).join('')}</div>
+  ${panel('Acompanhamento operacional',`<p class="admin-meta">Agenda de ${esc(monthLabel)}</p>
+   <dl class="admin-overview-totals">
+    <div><dt>Reuniões agendadas no mês</dt><dd>${monthCount}</dd></div>
+    <div><dt>Cobranças vencidas</dt><dd>${overdue.length}</dd></div>
+    <div><dt>Documentos pendentes</dt><dd>${count}</dd></div>
+   </dl>`)}
   ${documentQueue(documents)}
   <div class="admin-split">${panel('Pendências',rows(pending,([title,company,url,action])=>detail(title,company)+link(url,action,'admin-action'),'Nenhuma pendência para revisar.'))}
   ${panel('Agenda de hoje',rows(current,m=>meetingRow(m,embedded),'Nenhuma reunião agendada para hoje.'),link('/admin/agenda','Ver agenda','admin-action'))}</div>
-  ${panel('Automações que exigem atenção',automations)}`,actions);
+  ${panel('Automações que exigem atenção',automations)}</div></section>`);
 }
 function companies(req,res){
  const q=text(req.query.q).trim().slice(0,300);
