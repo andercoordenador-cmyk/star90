@@ -636,43 +636,78 @@
   font-family: system-ui, sans-serif;
   letter-spacing: -.02em;
 }
-.admin-overview .admin-heading p { margin: .35rem 0 0; }
+[data-theme-area="admin"] .admin-shell main > .admin-overview {
+  padding-block: clamp(1rem, 2.5vw, 1.85rem);
+}
+.admin-overview .admin-heading { margin-bottom: 1rem; }
+.admin-overview .admin-heading h1 { font-size: clamp(1.65rem, 2.6vw, 2rem); font-weight: 700; }
+.admin-overview .admin-heading p { margin: .25rem 0 0; }
+.admin-overview .admin-heading .button {
+  min-height: 40px;
+  padding: .4rem .8rem;
+  border-radius: 11px;
+  font-size: .875rem;
+}
+.admin-overview .admin-heading .admin-documents-link { background: transparent; color: var(--gold); }
 .admin-overview-metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: .9rem;
-  margin-bottom: 1.25rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+  gap: .75rem;
+  margin-bottom: .9rem;
+}
+.admin-shell .admin-overview :is(.admin-stat, .admin-panel) {
+  padding: .8rem 1rem;
+  border-radius: 16px;
+}
+[data-theme-area="admin"]:not([data-portal-theme="light"]) .admin-overview {
+  --surface: #111c30;
+  --line: #24344d;
+  --gold: #ffca3a;
+  background: #0a1324;
 }
 .admin-overview-metrics .admin-stat {
   display: grid;
   align-content: start;
-  gap: .65rem;
+  gap: .2rem;
   margin-bottom: 0;
-  border-radius: 12px;
+}
+.admin-overview-metrics .admin-stat > span {
+  font-size: .8rem;
+  font-weight: 650;
 }
 .admin-overview-metrics .admin-stat strong {
   color: var(--cream);
-  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-size: clamp(1.35rem, 2.3vw, 1.85rem);
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
-.admin-overview-metrics .admin-action { justify-self: start; }
+.admin-overview-metrics .admin-action {
+  justify-self: start;
+  min-height: 36px;
+  font-size: .85rem;
+  text-decoration: none;
+}
+.admin-overview-metrics .admin-action:hover { text-decoration: underline; }
+.admin-overview .admin-panel-head { min-height: auto; margin-bottom: .35rem; }
+.admin-overview .admin-panel-head h2 { font-size: 1rem; }
+.admin-overview .admin-panel-head + .admin-meta { margin: .25rem 0 .75rem; }
 .admin-overview-totals {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-  gap: .75rem;
-  margin-bottom: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .6rem;
+  margin: 0;
 }
 .admin-overview-totals div {
+  background: color-mix(in srgb, var(--surface), var(--night) 50%);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: .8rem 1rem;
+  border-radius: 11px;
+  padding: .55rem .75rem;
 }
-.admin-overview-totals dt { color: var(--muted); }
+.admin-overview-totals dt { color: var(--muted); font-size: .85rem; }
 .admin-overview-totals dd {
-  margin: .3rem 0 0;
+  margin: .1rem 0 0;
   color: var(--gold);
-  font-size: 1.45rem;
+  font-size: 1.2rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }

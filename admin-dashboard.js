@@ -99,8 +99,8 @@ function overview(_req,res){
   ['Cobranças em aberto',total(openBills),'Ver financeiro','/admin/financeiro'],
   ['Novas solicitações',inbox.length,'Ver solicitações','/admin/solicitacoes']
  ];
- res.locals.page('Visão geral',`<section class="admin-content admin-overview"><div class="wrap">
-  <div class="admin-heading"><div><h1>Visão geral</h1><p class="admin-meta">${esc(fullDate)}</p></div>${actions}</div>
+ res.locals.page('Início',`<section class="admin-content admin-overview"><div class="wrap">
+  <div class="admin-heading"><div><h1>Início</h1><p class="admin-meta">${esc(fullDate)}</p></div>${actions}</div>
   <div class="admin-overview-metrics">${metrics.map(([label,value,action,url])=>
    `<div class="panel admin-stat"><span>${label}</span><strong>${value}</strong>${link(url,action,'admin-action')}</div>`
   ).join('')}</div>
