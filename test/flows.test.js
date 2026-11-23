@@ -371,6 +371,11 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match((await admin(project+'/reunioes')).html,/Concluir geração do link/);
  await admin(project+'/agenda/criar',{});
  assert.match((await admin('/admin/agenda?semana=2099-04-05')).html,/Empresa Teste.*11:30.*Abrir agenda/s);
+ assert.match((await admin('/admin/agenda?data=2099-04-05')).html,/aria-label="Calendário · Dia"/);
+ const annual=await admin('/admin/agenda?visao=ano&data=2099-04-05&q=EMPRESA');
+ assert.match(annual.html,/data=2099-04-01&amp;q=EMPRESA"><strong>abril<\/strong>\s*<span>1 reunião/);
+ const unrelated=await admin('/admin/agenda?data=2099-04-05&q=inexistente');
+ assert.doesNotMatch(unrelated.html,/>Abrir agenda<\/a>/);
  const daily=await admin('/admin/agenda?visao=dia&data=2099-04-05');
  assert.match(daily.html,/aria-label="Calendário · Dia"/);
  assert.match(daily.html,/<aside class="admin-agenda-cards".*Empresa Teste.*11:30.*Abrir agenda/s);

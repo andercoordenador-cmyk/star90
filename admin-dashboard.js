@@ -187,9 +187,9 @@ function addDays(day,days){
  return dateString(date);
 }
 const agendaPath='/admin/agenda';
-const calendarViews=[['dia','Dia'],['semana','Semana'],['mes','Mês']];
+const calendarViews=[['mes','Mês'],['semana','Semana'],['dia','Dia'],['ano','Ano']];
 const dayNames=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
-const calendarUrl=(view,date)=>query(agendaPath,{visao:view,data:date});
+const calendarUrl=(view,date,search='')=>query(agendaPath,{visao:view,data:date,...(search?{q:search}:{})});
 const weekStart=day=>addDays(day,-((new Date(day+'T12:00:00Z').getUTCDay()+6)%7));
 const consecutiveDays=(start,count)=>Array.from({length:count},(_,i)=>addDays(start,i));
 const formatDate=(date,options)=>new Intl.DateTimeFormat('pt-BR',{...options,timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
@@ -201,21 +201,31 @@ function monthStart(day,offset=0){
 function calendarEvent(meeting){
  return `<div class="admin-calendar-event">${detail(meeting.name,meetingTime(meeting))}</div>`;
 }
-function agendaCards(meetings,view,selected){
- if(!meetings.length){
-  const period={dia:'do dia',semana:'da semana',mes:'do mês'}[view];
-  const date=view==='dia'?'para '+localDate(selected):'para este período';
-  return `<aside class="admin-agenda-cards" aria-label="Reuniões do período"><div class="admin-agenda-card"><h3>Reuniões ${period}</h3><p class="admin-meta">Nenhuma reunião agendada ${date}.</p></div></aside>`;
- }
- return `<aside class="admin-agenda-cards" aria-label="Reuniões do período">${meetings.map(meeting=>{
-  const day=formatDate(meeting.start.slice(0,10),{day:'numeric',month:'short'});
-  return `<article class="admin-agenda-card"><h3>${esc(meeting.name)}</h3>
-   <p class="admin-meta">${esc(day+' · '+meetingTime(meeting))}</p>
-   ${meeting.kind==='calendarPending'?'<p class="admin-meta">Link em preparação</p>':''}
-   ${link(projectUrl(meeting.project)+'/reunioes','Abrir agenda','button')}</article>`;
- }).join('')}</aside>`;
+function agendaCards(meetings,view,selected,now){
+ const period={dia:'do dia',semana:'da semana',mes:'do mês',ano:'do ano'}[view];
+ const title=view==='dia'?formatDate(selected,{day:'numeric',month:'long'}):'Reuniões '+period;
+ const date=view==='dia'?'para '+localDate(selected):'para este período';
+ return `<aside class="admin-agenda-cards" aria-label="Reuniões do período">
+  <div class="agenda-day-heading"><span>${view==='dia'&&selected===now?'Hoje':'Agenda'}</span><h2>${esc(title)}</h2>
+  <p class="admin-meta">${meetings.length} ${meetings.length===1?'reunião':'reuniões'} ${period}</p></div>
+  ${meetings.length?meetings.map(meeting=>{
+   const day=formatDate(meeting.start.slice(0,10),{day:'numeric',month:'short'});
+   return `<article class="admin-agenda-card"><h3>${esc(meeting.name)}</h3>
+    <p class="admin-meta">${esc(day+' · '+meetingTime(meeting))}</p>
+    ${meeting.kind==='calendarPending'?'<p class="admin-meta">Link em preparação</p>':''}
+    ${link(projectUrl(meeting.project)+'/reunioes','Abrir agenda','admin-action')}</article>`;
+  }).join(''):`<div class="admin-agenda-card"><h3>Reuniões ${period}</h3><p class="admin-meta">Nenhuma reunião agendada ${date}.</p></div>`}
+ </aside>`;
 }
-function calendarGrid(view,selected,now,list){
+function calendarGrid(view,selected,now,list,search){
+ if(view==='ano'){
+  return `<div class="admin-calendar-year">${Array.from({length:12},(_,index)=>{
+   const month=selected.slice(0,4)+'-'+String(index+1).padStart(2,'0');
+   const count=list.filter(m=>m.start.startsWith(month)).length;
+   return `<a href="${esc(calendarUrl('mes',month+'-01',search))}"><strong>${formatDate(month+'-01',{month:'long'})}</strong>
+    <span>${count} ${count===1?'reunião':'reuniões'}</span></a>`;
+  }).join('')}</div>`;
+ }
  const byDay=new Map();
  for(const meeting of list){
   const day=meeting.start.slice(0,10);
@@ -232,7 +242,7 @@ function calendarGrid(view,selected,now,list){
   const html=[];
   for(let day=start;day<=end;day=addDays(day,7)){
    html.push('<tr>'+consecutiveDays(day,7).map(date=>`<td${current(date)}${date.slice(0,7)!==first.slice(0,7)?' data-other-month':''}>
-    <a class="admin-calendar-date" href="${esc(calendarUrl('dia',date))}" aria-label="${localDate(date)}">${Number(date.slice(8))}</a>
+    <a class="admin-calendar-date" href="${esc(calendarUrl('dia',date,search))}" aria-label="${localDate(date)}">${Number(date.slice(8))}</a>
     ${events(date).map(calendarEvent).join('')}</td>`).join('')+'</tr>');
   }
   return `<table class="admin-calendar-month"><thead><tr>${dayNames.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${html.join('')}</tbody></table>`;
@@ -242,7 +252,7 @@ function calendarGrid(view,selected,now,list){
  const hours=days.flatMap(events).map(hourOf).filter(hour=>Number.isInteger(hour)&&hour>=0&&hour<24);
  const first=Math.min(8,...hours);
  const last=Math.max(18,...hours);
- const headers=days.map(day=>`<th scope="col"${current(day)}>${link(calendarUrl('dia',day),formatDate(day,{weekday:'short',day:'numeric',month:'short'}))}</th>`).join('');
+ const headers=days.map(day=>`<th scope="col"${current(day)}>${link(calendarUrl('dia',day,search),formatDate(day,{weekday:'short',day:'numeric',month:'short'}))}</th>`).join('');
  const html=Array.from({length:last-first+1},(_,index)=>{
   const hour=first+index;
   return `<tr><th scope="row">${String(hour).padStart(2,'0')}:00</th>${days.map(day=>`<td${current(day)}>${events(day).filter(m=>hourOf(m)===hour).map(calendarEvent).join('')}</td>`).join('')}</tr>`;
@@ -253,30 +263,39 @@ function agenda(req,res){
  const requested=text(req.query.data)||text(req.query.semana);
  const now=today();
  const selected=dateOK(requested)&&requested>='1900-01-01'&&requested<='9999-11-30'?requested:now;
- const view=calendarViews.some(([key])=>key===req.query.visao)?req.query.visao:'semana';
+ const view=calendarViews.some(([key])=>key===req.query.visao)?req.query.visao:req.query.semana?'semana':'dia';
  const label=calendarViews.find(([key])=>key===view)[1];
- const period=view==='mes'?formatDate(selected,{month:'long',year:'numeric'}):
-  view==='dia'?formatDate(selected,{weekday:'long',day:'numeric',month:'long',year:'numeric'}):
-  localDate(weekStart(selected))+' a '+localDate(addDays(weekStart(selected),6));
- const step=direction=>view==='mes'?monthStart(selected,direction):addDays(selected,direction*(view==='dia'?1:7));
- const periodLink=(day,icon,description)=>`<a class="admin-calendar-control" href="${esc(calendarUrl(view,day))}" aria-label="${description}">${icon}</a>`;
- const toolbar=`<div class="admin-calendar-toolbar"><nav aria-label="Navegar pelas datas">
-  ${periodLink(now,'Hoje','Ir para hoje')}${periodLink(step(-1),'‹','Período anterior')}${periodLink(step(1),'›','Próximo período')}</nav>
-  <strong>${period}</strong><span class="admin-meta">Horário de Brasília</span></div>`;
- const menu=`<details class="admin-calendar-views"><summary aria-label="Visualização da agenda: ${label}">${label} <span aria-hidden="true">▾</span></summary>
-  <nav aria-label="Visualizações da agenda">${calendarViews.map(([key,title])=>`<a href="${esc(calendarUrl(key,selected))}"${key===view?' aria-current="page"':''}>${title}</a>`).join('')}</nav></details>`;
- const list=meetings(true);
- const first=view==='mes'?monthStart(selected):view==='semana'?weekStart(selected):selected;
- const end=view==='mes'?monthStart(selected,1):addDays(first,view==='semana'?7:1);
+ const search=text(req.query.q).trim().slice(0,120);
+ const normalize=value=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('pt-BR');
+ const needle=normalize(search);
+ const list=meetings(true).filter(meeting=>normalize(meeting.name).includes(needle));
+ const month=selected.slice(0,7);
+ const monthCount=list.filter(meeting=>meeting.start.startsWith(month)).length;
+ const yearStart=selected.slice(0,4)+'-01-01';
+ const step=direction=>view==='ano'?monthStart(yearStart,direction*12):view==='mes'?monthStart(selected,direction):addDays(selected,direction*(view==='dia'?1:7));
+ const periodLink=(day,icon,description)=>`<a class="admin-calendar-control" href="${esc(calendarUrl(view,day,search))}" aria-label="${description}">${icon}</a>`;
+ const state=`<input type="hidden" name="visao" value="${view}"><input type="hidden" name="data" value="${selected}">`;
+ const toolbar=`<div class="admin-calendar-toolbar">
+  <div class="agenda-period"><h2>${formatDate(selected,{month:'long',year:'numeric'})}</h2>
+  <p class="admin-meta">${monthCount} ${monthCount===1?'reunião':'reuniões'} no mês · Horário de Brasília</p></div>
+  <div class="agenda-controls"><form class="agenda-search" action="${agendaPath}">${state}
+   <input type="search" name="q" value="${esc(search)}" aria-label="Buscar na agenda" placeholder="Buscar por empresa" maxlength="120">
+   <button class="admin-secondary">Buscar</button></form>
+  <nav class="agenda-view-list" aria-label="Visualizações da agenda">${calendarViews.map(([key,title])=>
+   `<a href="${esc(calendarUrl(key,selected,search))}"${key===view?' aria-current="page"':''}>${title}</a>`).join('')}</nav>
+  <nav aria-label="Navegar pelas datas">${periodLink(step(-1),'‹','Período anterior')}${periodLink(now,'Hoje','Ir para hoje')}${periodLink(step(1),'›','Próximo período')}</nav>
+  </div></div>`;
+ const first=view==='ano'?yearStart:view==='mes'?monthStart(selected):view==='semana'?weekStart(selected):selected;
+ const end=view==='ano'?monthStart(yearStart,12):view==='mes'?monthStart(selected,1):addDays(first,view==='semana'?7:1);
  const cards=agendaCards(list.filter(meeting=>{
   const day=meeting.start.slice(0,10);
   return day>=first&&day<end;
- }),view,selected);
- const state=`<input type="hidden" name="visao" value="${view}"><input type="hidden" name="data" value="${selected}">`;
- const picker=projectPicker(agendaPath,'Agendar reunião','/reunioes',req.query.empresa,state);
- page(res,'Agenda',`<div class="admin-agenda">${toolbar}<div class="admin-agenda-layout"><div class="admin-calendar-grid" role="region" aria-label="Calendário · ${label}" tabindex="0">${calendarGrid(view,selected,now,list)}</div>${cards}</div>
-  <div id="agendar">${panel('Agendar reunião',picker)}</div></div>`,
-  `<div class="admin-agenda-actions">${menu}${link('#agendar','+ Agendar reunião','button')}</div>`);
+ }),view,selected,now);
+ const picker=projectPicker(agendaPath,'Agendar reunião','/reunioes',req.query.empresa,
+  state+`<input type="hidden" name="q" value="${esc(search)}">`);
+ page(res,'Agenda',`<div class="panel admin-agenda agenda-workspace">${toolbar}
+  <div class="admin-agenda-layout"><div class="admin-calendar-grid" role="region" aria-label="Calendário · ${label}" tabindex="0">${calendarGrid(view,selected,now,list,search)}</div>${cards}</div></div>
+  <div id="agendar">${panel('Agendar reunião',picker)}</div>`,link('#agendar','Novo compromisso','button'));
 }
 function projectPicker(url,label,suffix,selected,fields=''){
  const list=projects();
