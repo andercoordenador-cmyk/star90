@@ -190,6 +190,11 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(adminSales,/185A89/);
  assert.match(adminSales,/Ver histórico de envios/);
  const testDashboard=project+'/dashboard/teste';
+ for(const section of ['/visualizar-cliente','/area-cliente']){
+  const dashboardPreview=(await admin(project+section+'/dashboard?periodo='+salesPeriod)).html;
+  assert.ok(dashboardPreview.includes(testDashboard+'?periodo='+salesPeriod+'&amp;editar=1#enviar">Testar dashboard'));
+ }
+ assert.doesNotMatch(salesPage,/Testar dashboard/);
  assert.match(adminSales,/Testar dashboard/);
  const dashboardPreview=(await admin(testDashboard+'?periodo='+salesPeriod+'&editar=1')).html;
  assert.match(dashboardPreview,/Modo de teste.*Salvar dados/s);

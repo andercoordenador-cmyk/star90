@@ -521,3 +521,5 @@
 .sales-dashboard summary { cursor: pointer; }
 .sales-download button { display: block; margin-top: .5rem; }
 .sales-brand-preview { width: auto; max-width: 14rem; max-height: 6rem; background: #fff; }
+
+.sales-heading [data-dashboard-test] { white-space: nowrap; }

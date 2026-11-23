@@ -97,12 +97,13 @@ export function salesDashboardRoutes(client,admin){
    const brand=read(req.project.id,'salesBrand')?.data||{};
    const canEdit=isTest||(!isAdmin&&!req.clientPreview);
    const editing=canEdit&&req.query.editar==='1';
+   const testRoot=req.clientPreview?req.clientPreview.back+route:root;
    const history=record?all('SELECT at,data FROM history WHERE project=? AND kind=? AND key=? ORDER BY id DESC',req.project.id,recordKind,period):[];
    const actions=`<form method="get" action="${esc(root)}" class="sales-period"><label>Período<input name="periodo" type="month" min="2000-01" max="2099-12" value="${period}" required></label>${button('Ver período')}</form>
    ${record?`<details class="sales-download"><summary class="admin-secondary">Baixar imagem</summary><button type="button" data-sales-download="team">Resumo da equipe</button>
     ${record.data.sellers.length?'<button type="button" data-sales-download="sellers">Incluir metas por vendedor</button>':''}<p role="status" data-sales-download-status></p></details>`:''}
    ${canEdit?`<a class="button" href="${esc(periodUrl(root,period))}&amp;editar=1#enviar">Enviar dados</a>`:''}
-   ${isAdmin&&!isTest?`<a class="button" href="${esc(periodUrl(root+'/teste',period))}&amp;editar=1#enviar">Testar dashboard</a>`:''}`;
+   ${(isAdmin&&!isTest||req.clientPreview)?`<a class="button" data-dashboard-test href="${esc(periodUrl(testRoot+'/teste',period))}&amp;editar=1#enviar">Testar dashboard</a>`:''}`;
    const branding=isAdmin&&!isTest?`<details class="panel"><summary>Identidade visual da empresa</summary>${res.locals.form(root+'/marca',`
     ${brand.logo?`<p><img class="sales-brand-preview" src="${esc(brand.logo)}" alt="Logo cadastrado"></p>`:''}
     <label>Logo da empresa (PNG ou JPEG)<input type="file" data-sales-logo accept="image/png,image/jpeg"></label>
