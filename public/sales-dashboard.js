@@ -68,7 +68,7 @@ if(reportElement){
     const url=URL.createObjectURL(image);
     const link=document.createElement('a');
     link.href=url;
-    link.download='dashboard-comercial.png';
+    link.download=report.isTest?'dashboard-comercial-teste.png':'dashboard-comercial.png';
     link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
     status.textContent='Imagem gerada.';
@@ -112,7 +112,7 @@ async function renderReport(report,withSellers){
  }
  text('Dashboard comercial',56,76,44,850,'#fff',700);
  text(report.company,56,119,30,850);
- text(report.period,56,155,23);
+ text(report.period+(report.isTest?' · Modo de teste':''),56,155,23);
  ctx.fillStyle='#282828';
  ctx.fillRect(56,185,1088,252);
  text('Meta da equipe',80,233,28,650,'#fff',700);

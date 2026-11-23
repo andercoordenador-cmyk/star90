@@ -189,6 +189,18 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const adminSales=(await admin(project+'/dashboard?periodo='+salesPeriod)).html;
  assert.match(adminSales,/185A89/);
  assert.match(adminSales,/Ver histórico de envios/);
+ const testDashboard=project+'/dashboard/teste';
+ assert.match(adminSales,/Testar dashboard/);
+ const dashboardPreview=(await admin(testDashboard+'?periodo='+salesPeriod+'&editar=1')).html;
+ assert.match(dashboardPreview,/Modo de teste.*Salvar dados/s);
+ assert.doesNotMatch(dashboardPreview,/Identidade visual da empresa|42\.000/);
+ assert.equal((await admin(testDashboard,{...salesEntry,opportunities:'99'})).location,testDashboard+'?periodo='+salesPeriod);
+ const testReport=(await admin(testDashboard+'?periodo='+salesPeriod)).html;
+ assert.match(testReport,/isTest&quot;:true/);
+ assert.match(testReport,/>99<\/strong>Oportunidades/);
+ assert.doesNotMatch((await manager(dashboardUrl)).html,/>99<\/strong>Oportunidades/);
+ assert.doesNotMatch((await admin(project+'/dashboard?periodo='+salesPeriod)).html,/>99<\/strong>Oportunidades/);
+ assert.equal((await manager(salesDashboard+'/teste',salesEntry)).status,404);
  assert.doesNotMatch(adminSales,/>Enviar dados</);
  assert.equal((await manager(salesDashboard+'/marca',{color:'#ffffff'})).status,404);
  const disc='/cliente/materiais/disc';

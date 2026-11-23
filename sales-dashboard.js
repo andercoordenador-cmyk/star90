@@ -52,7 +52,7 @@ function entryForm(res,root,period,record){
  ${button('Salvar dados')}`,'panel sales-entry');
 }
 
-function dashboard(data,period,company,brand){
+function dashboard(data,period,company,brand,isTest){
  const days=workdaysLeft(period,today());
  const pending=gap(data.goal,data.sold);
  const percent=data.goal?Math.round(data.sold/data.goal*100):0;
@@ -61,7 +61,7 @@ function dashboard(data,period,company,brand){
  const remainingLabel=pending&&!days?'Faltaram':'Faltam';
  const sellerData=data.sellers.map(seller=>[seller.name,money(seller.goal),money(seller.sold),money(gap(seller.goal,seller.sold)),pace(gap(seller.goal,seller.sold),days)]);
  const report={
-  company,period:periodLabel(period),color:effectiveColor(brand.color),logo:brand.logo||'',
+  company,isTest,period:periodLabel(period),color:effectiveColor(brand.color),logo:brand.logo||'',
   percent,status,sold:money(data.sold),goal:money(data.goal),pending:money(pending),remainingLabel,days,daily:pace(pending,days),
   metrics:[...metrics.map(([key,label])=>[label,String(data[key])]),['Conversão',conversion]],sellers:sellerData
  };
@@ -87,21 +87,23 @@ function cents(value){
 const collection=value=>Array.isArray(value)?value:value===undefined?[]:[value];
 
 export function salesDashboardRoutes(client,admin){
- for(const [router,isAdmin] of [[client,false],[admin,true]]){
-  router.get(route,(req,res)=>{
-   const root=req.root+route;
+ for(const [router,path,isAdmin,isTest] of [[client,route,false,false],[admin,route,true,false],[admin,route+'/teste',true,true]]){
+  const recordKind=isTest?'salesDashboardTest':kind;
+  router.get(path,(req,res)=>{
+   const root=req.root+path;
    const current=today().slice(0,7);
    const period=periodValid(req.query.periodo)?req.query.periodo:current;
-   const record=read(req.project.id,kind,period);
+   const record=read(req.project.id,recordKind,period);
    const brand=read(req.project.id,'salesBrand')?.data||{};
-   const canEdit=!isAdmin&&!req.clientPreview;
+   const canEdit=isTest||(!isAdmin&&!req.clientPreview);
    const editing=canEdit&&req.query.editar==='1';
-   const history=record?all('SELECT at,data FROM history WHERE project=? AND kind=? AND key=? ORDER BY id DESC',req.project.id,kind,period):[];
+   const history=record?all('SELECT at,data FROM history WHERE project=? AND kind=? AND key=? ORDER BY id DESC',req.project.id,recordKind,period):[];
    const actions=`<form method="get" action="${esc(root)}" class="sales-period"><label>Período<input name="periodo" type="month" min="2000-01" max="2099-12" value="${period}" required></label>${button('Ver período')}</form>
    ${record?`<details class="sales-download"><summary class="admin-secondary">Baixar imagem</summary><button type="button" data-sales-download="team">Resumo da equipe</button>
     ${record.data.sellers.length?'<button type="button" data-sales-download="sellers">Incluir metas por vendedor</button>':''}<p role="status" data-sales-download-status></p></details>`:''}
-   ${canEdit?`<a class="button" href="${esc(periodUrl(root,period))}&amp;editar=1#enviar">Enviar dados</a>`:''}`;
-   const branding=isAdmin?`<details class="panel"><summary>Identidade visual da empresa</summary>${res.locals.form(root+'/marca',`
+   ${canEdit?`<a class="button" href="${esc(periodUrl(root,period))}&amp;editar=1#enviar">Enviar dados</a>`:''}
+   ${isAdmin&&!isTest?`<a class="button" href="${esc(periodUrl(root+'/teste',period))}&amp;editar=1#enviar">Testar dashboard</a>`:''}`;
+   const branding=isAdmin&&!isTest?`<details class="panel"><summary>Identidade visual da empresa</summary>${res.locals.form(root+'/marca',`
     ${brand.logo?`<p><img class="sales-brand-preview" src="${esc(brand.logo)}" alt="Logo cadastrado"></p>`:''}
     <label>Logo da empresa (PNG ou JPEG)<input type="file" data-sales-logo accept="image/png,image/jpeg"></label>
     <input type="hidden" name="logo"><p role="status" data-sales-logo-status></p>
@@ -109,38 +111,39 @@ export function salesDashboardRoutes(client,admin){
     ${brand.logo?'<label class="check"><input type="checkbox" name="remove" value="1"> Remover logo cadastrado</label>':''}
     ${button('Salvar identidade visual')}`,'sales-brand-form')}</details>`:'';
    res.locals.page('Dashboard comercial',`<section class="admin-content"><div class="wrap sales-dashboard">
-    <a class="admin-back" href="${esc(req.root)}">← ${isAdmin?'Voltar à ficha da empresa':'Voltar à Visão geral'}</a>
+    <a class="admin-back" href="${esc(isTest?periodUrl(req.root+route,period):req.root)}">← ${isTest?'Voltar ao Dashboard':isAdmin?'Voltar à ficha da empresa':'Voltar à Visão geral'}</a>
     <header class="admin-heading sales-heading"><div><h1>Dashboard comercial</h1><p>${esc(req.project.name)} · ${periodLabel(period)}</p></div><div class="client-actions">${actions}</div></header>
+    ${isTest?'<p class="panel" role="status"><strong>Modo de teste</strong> · Os dados preenchidos aqui ficam separados dos envios do cliente.</p>':''}
     ${editing?`<section id="enviar"><h2>Enviar dados</h2>${entryForm(res,root,period,record)}</section>`:''}
-    ${record?dashboard(record.data,period,req.project.name,brand):'<p class="panel">Nenhum dado comercial enviado neste período.</p>'}
+    ${record?dashboard(record.data,period,req.project.name,brand,isTest):'<p class="panel">Nenhum dado comercial enviado neste período.</p>'}
     ${history.length?`<details class="panel"><summary>Ver histórico de envios</summary><ul>${history.map(({at,data})=>`<li>${new Date(at.replace(' ','T')+'Z').toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})} · ${money(JSON.parse(data).sold)} vendidos</li>`).join('')}</ul></details>`:''}
     ${branding}</div></section><script src="/sales-dashboard.js" defer></script>`);
   });
- }
- client.post(route,(req,res)=>{
-  const root=req.root+route;
-  const {period,version,note}=req.body;
-  if(!periodValid(period))return res.locals.go(root,'Escolha um período válido.');
-  const url=periodUrl(root,period);
-  const data=Object.fromEntries(metrics.map(([key])=>[key,cappedInteger(req.body[key])]));
-  data.sold=cents(req.body.sold);
-  data.goal=cents(req.body.goal);
-  data.note=typeof note==='string'?note.trim().slice(0,1000):'';
-  const names=collection(req.body.seller);
-  const goals=collection(req.body.sellerGoal);
-  const sales=collection(req.body.sellerSold);
-  if(names.length!==goals.length||names.length!==sales.length||names.length>40)return res.locals.go(url+'&editar=1','Confira os dados dos vendedores.');
-  data.sellers=names.map((name,index)=>({name:typeof name==='string'?name.trim():'',goal:cents(goals[index]),sold:cents(sales[index])}));
-  if(data.sellers.some(item=>!item.name||item.name.length>100||item.goal===null||item.sold===null))return res.locals.go(url+'&editar=1','Preencha nome, meta e valor vendido de cada vendedor.');
-  if(req.body.sumGoals==='1'&&data.sellers.length)data.goal=data.sellers.reduce((total,seller)=>total+seller.goal,0);
-  if(Object.values(data).some(value=>value===null))return res.locals.go(url+'&editar=1','Preencha os indicadores com números válidos.');
-  const stored=tx(()=>{
-   if(String(read(req.project.id,kind,period)?.version||0)!==version)return false;
-   save(req.project.id,kind,period,data,req.user.email);
-   return true;
+  if(!isAdmin||isTest)router.post(path,(req,res)=>{
+   const root=req.root+path;
+   const {period,version,note}=req.body;
+   if(!periodValid(period))return res.locals.go(root,'Escolha um período válido.');
+   const url=periodUrl(root,period);
+   const data=Object.fromEntries(metrics.map(([key])=>[key,cappedInteger(req.body[key])]));
+   data.sold=cents(req.body.sold);
+   data.goal=cents(req.body.goal);
+   data.note=typeof note==='string'?note.trim().slice(0,1000):'';
+   const names=collection(req.body.seller);
+   const goals=collection(req.body.sellerGoal);
+   const sales=collection(req.body.sellerSold);
+   if(names.length!==goals.length||names.length!==sales.length||names.length>40)return res.locals.go(url+'&editar=1','Confira os dados dos vendedores.');
+   data.sellers=names.map((name,index)=>({name:typeof name==='string'?name.trim():'',goal:cents(goals[index]),sold:cents(sales[index])}));
+   if(data.sellers.some(item=>!item.name||item.name.length>100||item.goal===null||item.sold===null))return res.locals.go(url+'&editar=1','Preencha nome, meta e valor vendido de cada vendedor.');
+   if(req.body.sumGoals==='1'&&data.sellers.length)data.goal=data.sellers.reduce((total,seller)=>total+seller.goal,0);
+   if(Object.values(data).some(value=>value===null))return res.locals.go(url+'&editar=1','Preencha os indicadores com números válidos.');
+   const stored=tx(()=>{
+    if(String(read(req.project.id,recordKind,period)?.version||0)!==version)return false;
+    save(req.project.id,recordKind,period,data,req.user.email);
+    return true;
+   });
+   res.locals.go(stored?url:url+'&editar=1',stored?'Dados comerciais salvos.':'Outro envio atualizou este período. Confira os números antes de salvar.');
   });
-  res.locals.go(stored?url:url+'&editar=1',stored?'Dados comerciais salvos.':'Outro envio atualizou este período. Confira os números antes de salvar.');
- });
+ }
  admin.post(route+'/marca',(req,res)=>{
   const url=req.root+route;
   const {logo,color,remove}=req.body;
