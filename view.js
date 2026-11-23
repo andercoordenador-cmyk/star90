@@ -51,7 +51,7 @@ export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath,p
    clientSections.map(([path,label,icon])=>[adminClientRoot+path,label,icon]),
    preview?.admin?clientRoot+(section?'/'+section:''):adminPath.replace(/\/$/,'')
   )}</nav></div>`:'';
-  return `<!doctype html><html lang="pt-BR" data-theme-area="${isAdmin?'admin':'cliente'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(title)} | Anderson Magalhães</title><script src="/portal-theme.js"></script><link rel="stylesheet" href="/style.css?v=2"><link rel="stylesheet" href="/admin.css?v=38"><script src="/app.js?v=2" defer></script></head><body class="admin-shell${isClient?' client-shell':''}"><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside class="admin-sidebar"><a class="brand" href="${isAdmin?'/admin':esc(clientRoot)}"><img src="/marca-01.png" alt="Anderson Magalhães | Método Star Comercial"></a><nav aria-label="${isAdmin?'Administração':'Área do cliente'}">${nav}</nav>${clientMenu}</aside><div class="admin-workspace"><header class="admin-top"><label class="portal-theme" hidden>Tema<select id="portal-theme"><option value="light">☀ Claro</option><option value="dark" selected>☾ Escuro</option></select></label>${isAdmin?`<span>${esc(user.email)}</span>`: ''}${form('/sair','<button class="link">Sair</button>',csrf)}</header><main id="conteudo">${preview?`<div class="wrap notice client-preview"><div><strong>${preview.admin?'Empresa: '+esc(preview.name):'Área do cliente'}</strong> · Modo de consulta</div><div class="client-actions">${preview.admin?`<a href="${esc(preview.switchUrl)}">Trocar empresa</a>`:''}<a href="${esc(preview.back)}">← Voltar à ficha da empresa</a></div></div>`:''}${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main></div></body></html>`;
+  return `<!doctype html><html lang="pt-BR" data-theme-area="${isAdmin?'admin':'cliente'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(title)} | Anderson Magalhães</title><script src="/portal-theme.js"></script><link rel="stylesheet" href="/style.css?v=2"><link rel="stylesheet" href="/admin.css?v=39"><script src="/app.js?v=2" defer></script></head><body class="admin-shell${isClient?' client-shell':''}"><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside class="admin-sidebar"><a class="brand" href="${isAdmin?'/admin':esc(clientRoot)}"><img src="/marca-01.png" alt="Anderson Magalhães | Método Star Comercial"></a><nav aria-label="${isAdmin?'Administração':'Área do cliente'}">${nav}</nav>${clientMenu}</aside><div class="admin-workspace"><header class="admin-top"><label class="portal-theme" hidden>Tema<select id="portal-theme"><option value="light">☀ Claro</option><option value="dark" selected>☾ Escuro</option></select></label>${isAdmin?`<span>${esc(user.email)}</span>`: ''}${form('/sair','<button class="link">Sair</button>',csrf)}</header><main id="conteudo">${preview?`<div class="wrap notice client-preview"><div><strong>${preview.admin?'Empresa: '+esc(preview.name):'Área do cliente'}</strong> · Modo de consulta</div><div class="client-actions">${preview.admin?`<a href="${esc(preview.switchUrl)}">Trocar empresa</a>`:''}<a href="${esc(preview.back)}">← Voltar à ficha da empresa</a></div></div>`:''}${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main></div></body></html>`;
  }
  const desc='Implante uma rotina de acompanhamento de propostas B2B e compare a evolução do Dia 1 ao Dia 90.';
  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} | STAR 90</title><meta name="description" content="${desc}"><meta property="og:title" content="${esc(title)} | STAR 90"><meta property="og:description" content="${desc}">${publicPage?'':'<meta name="robots" content="noindex,nofollow">'}<link rel="stylesheet" href="/style.css?v=2"><script src="/app.js?v=2" defer></script></head><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><header><div class="wrap nav">${brand}<nav aria-label="Principal">${user?`<a href="${user.project?'/cliente':'/admin'}">Visão geral</a>${user.project?'<a href="/cliente/financeiro">Financeiro</a>':''}${form('/sair','<button class="link">Sair</button>',csrf)}`:'<a href="/entrar">Área do cliente</a><a class="button top-cta" href="/metodo#diagnostico">Solicitar diagnóstico comercial</a>'}</nav></div></header><main id="conteudo">${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main><footer><div class="wrap footer">${brand}<a href="/assistente">Assistente STAR 90</a><a href="/entrar">Área do cliente</a></div></footer></body></html>`;
@@ -118,14 +118,30 @@ export function companyActivity(value){
   .format(new Date(value.slice(0,10)+'T12:00:00Z')).replaceAll(' de ',' '));
 }
 
-export function companyPage(req,active,body,action='',subtitle='',facts=''){
+export function companyPage(req,active,body,action='',subtitle='',profile){
  const {name,paused}=req.project;
- const tabs=[['','Visão geral'],['/diagnostico','Diagnóstico'],['/reunioes','Reuniões'],['/financeiro','Financeiro'],['/pendencias','Pendências'],['/documentos','Documentos'],['/dashboard','Dashboard']];
+ const initials=name.trim().split(/\s+/u).filter(Boolean).slice(0,2).map(word=>Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR');
+ const tabs=[['','Resumo'],['/diagnostico','Diagnóstico'],['#contatos','Contatos'],['/reunioes','Reuniões'],['/pendencias','Tarefas'],['/financeiro','Financeiro'],['/documentos','Arquivos'],['/dashboard','Dashboard']];
  return `<section class="admin-content company-workspace"><div class="wrap">
-  <nav class="company-breadcrumb" aria-label="Caminho da página"><a href="/admin/empresas">Empresas</a><span aria-hidden="true">›</span><span aria-current="page">${esc(name)}</span></nav>
-  <div class="panel company-hero">
-   <div class="admin-heading"><div><div class="company-title"><h1>${esc(name)}</h1>${companyStatus(paused)}</div>${subtitle}</div>${action}</div>
-   ${facts}
+  <div class="admin-heading company-page-heading"><h1>Empresas</h1>
+   <a class="admin-secondary" href="${esc(req.root)}#editar-perfil">Editar perfil</a></div>
+  <div class="panel company-hero company-profile">
+   <nav class="company-breadcrumb" aria-label="Caminho da página"><a href="/admin/empresas">Voltar para empresas</a></nav>
+   <div class="company-profile-row">
+    <span class="company-monogram" aria-hidden="true">${esc(initials)}</span>
+    <div class="company-profile-identity">
+     <h2>${esc(name)}</h2>
+     ${profile?`<p class="company-niche">${esc(profile.niche||'Nicho não informado')}</p>`:''}
+     <div class="company-profile-badges">${profile?.plan?`<span class="admin-badge">${esc(profile.plan)}</span>`:''}${companyStatus(paused)}</div>
+     ${profile?.location||profile?.since?`<p class="company-profile-meta">
+      ${profile.location?`<span>${esc(profile.location)}</span>`:''}
+      ${profile.since?`<span>Cliente desde ${localDate(profile.since)}</span>`:''}</p>`:''}
+     ${subtitle}
+    </div>
+   </div>
+   ${action?`<div class="company-profile-actions">${action}</div>`:''}
+   ${profile?`<dl class="company-profile-metrics">${profile.metrics.map(([label,value,hint])=>
+    `<div><dt>${esc(label)}</dt><dd>${esc(value||'—')}<small>${esc(hint)}</small></dd></div>`).join('')}</dl>`:''}
   </div>
   <nav class="company-tabs" aria-label="Seções da empresa">${tabs.map(([path,label])=>`<a href="${esc(req.root+path)}"${path===active?' aria-current="page"':''}>${label}</a>`).join('')}</nav>
   ${body}</div></section>`;

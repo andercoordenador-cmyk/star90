@@ -51,7 +51,27 @@ function report(project){
 function companyData(id){
  const contacts=all('SELECT email FROM users WHERE project=? ORDER BY email',id).map(user=>user.email);
  const activity=get('SELECT max(at) AS latest FROM history WHERE project=?',id)?.latest;
- return `<dl class="company-data"><div><dt>Contatos</dt><dd>${esc(contacts.join(', ')||'Sem contato cadastrado')}</dd></div><div><dt>Última atividade</dt><dd>${companyActivity(activity)}</dd></div></dl>`;
+ const portfolio=all('SELECT name,role FROM portfolio_contacts WHERE project=? ORDER BY name COLLATE NOCASE',id);
+ return `<dl class="panel company-data" id="contatos"><div><dt>Contatos</dt><dd>${esc(contacts.join(', ')||'Sem usuário cadastrado')}</dd>
+  ${portfolio.length?`<dd>${portfolio.map(c=>`${esc(c.name)} · ${esc(c.role)}`).join('<br>')}</dd>`:''}
+  <dd><a href="/admin/decisores">Gerenciar sócios e decisores</a></dd></div><div><dt>Última atividade</dt><dd>${companyActivity(activity)}</dd></div></dl>`;
+}
+const profileFields=[
+ ['niche','Nicho'],['location','Cidade e estado'],['plan','Plano'],['revenue','Faturamento inicial'],
+ ['people','Pessoas na operação','number'],['since','Cliente desde','date'],['renewal','Próxima renovação','date']
+];
+function companyProfile(req,res,outstanding){
+ const id=req.project.id;
+ const profile=read(id,'companyProfile')?.data||{};
+ const metrics=[
+  ['Faturamento',profile.revenue,'Valor inicial informado'],
+  ['Pessoas',profile.people,'Porte da operação'],
+  ['Tarefas pendentes',String(outstanding.length),'Ações em aberto'],
+  ['Vencimento',profile.renewal?localDate(profile.renewal):'','Próxima renovação']
+ ];
+ const form=res.locals.form(req.root+'/perfil',profileFields.map(([key,label,type])=>
+  input(key,label,profile[key],type,false)).join('')+button('Salvar perfil'),'company-profile-form');
+ return {profile:{...profile,metrics},editor:`<section class="panel" id="editar-perfil"><h2>Editar perfil da empresa</h2>${form}</section>`};
 }
 function clientAccess(req,res){
  const project=req.project.id;
@@ -124,10 +144,11 @@ export function operations(router,isAdmin){
     <section class="panel"><h2>Tarefas pendentes</h2><p>${outstanding.length===1?'1 tarefa em aberto':outstanding.length+' tarefas em aberto'}</p>
     ${href(root,'/pendencias','Ver pendências')}</section>
    </div>`;
+   const {profile,editor}=companyProfile(req,res,outstanding);
    const actions=`<div class="client-actions">${instantMeetingPanel(req,res)}
     <a class="admin-secondary" href="${esc(root)}/visualizar-cliente">Visualizar área do cliente</a>
     <a class="admin-secondary" href="#configuracao">Configuração</a></div>`;
-   return res.locals.page(name,companyPage(req,'',summary+activity+body+clientAccess(req,res)+recognitionCompanyPanel(id),actions,discCompanyHeader(req),companyData(id)));
+   return res.locals.page(name,companyPage(req,'',companyData(id)+summary+activity+body+clientAccess(req,res)+recognitionCompanyPanel(id)+editor,actions,discCompanyHeader(req),profile));
   }
   const meeting=read(id,'videoCall')?.data;
   const {join}=embeddedActions(req,res,meeting,false);
@@ -155,6 +176,15 @@ export function operations(router,isAdmin){
    </div><details><summary>Detalhes do projeto</summary>${summary}${body}</details></div></section>`);
  });
  if(isAdmin){
+  router.post('/perfil',(req,res)=>{
+   const profile=Object.fromEntries(profileFields.map(([key])=>[key,text(req.body,key).slice(0,300)]));
+   if([profile.since,profile.renewal].some(value=>value&&!dateOK(value))||
+    (profile.people&&!/^\d{1,7}$/.test(profile.people))){
+    return res.locals.go(req.root+'#editar-perfil','Confira as datas e o número de pessoas.');
+   }
+   save(req.project.id,'companyProfile','main',profile,by(req));
+   return res.locals.go(req.root,'Perfil da empresa atualizado.');
+  });
   router.get('/reunioes',(req,res)=>{
    const meeting=read(req.project.id,'videoCall')?.data;
    const upcoming=isUpcomingMeeting(meeting);

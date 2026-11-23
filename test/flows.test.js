@@ -94,6 +94,15 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match((await admin('/admin/empresas?q=EMPRESA+TESTE')).html,/Empresa Teste/);
  assert.ok((await admin('/admin/empresas?q=EMPRESA+TESTE')).html.includes('href="'+project+'">Empresa Teste →'));
  assert.match((await admin(project)).html,/Reunião avulsa.*Contatos.*Última atividade/s);
+ const profile={niche:'Contabilidade',location:'Curitiba / PR',plan:'STAR 90',revenue:'R$ 20.000',people:'5',since:'2026-07-30',renewal:'2027-07-30'};
+ assert.notEqual((await publicSite(project+'/perfil',profile)).location,project);
+ assert.equal((await admin(project+'/perfil',{...profile,renewal:'2027-02-31'})).location,project+'#editar-perfil');
+ assert.doesNotMatch((await admin(project)).html,/Curitiba/);
+ assert.equal((await admin(project+'/perfil',profile)).location,project);
+ const profilePage=(await admin(project)).html;
+ assert.match(profilePage,/Contabilidade.*Curitiba \/ PR.*Cliente desde 30\/07\/2026.*Faturamento.*R\$ 20\.000.*30\/07\/2027/s);
+ assert.match(profilePage,/aria-current="page">Resumo/);
+
  const clientMenu='/admin/area-cliente';
  const picker=await admin(clientMenu+'/documentos');
  assert.match(picker.html,/Escolher empresa · Documentos/);
