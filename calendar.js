@@ -76,7 +76,13 @@ function instantMeetingPage(req,res){
  const ready=active&&meeting.url;
  const pending=active&&!meeting.failed&&!ready;
  const status=ready?'Link pronto':pending?'Preparando link':active&&meeting.failed?'Link indisponível':'Aguardando preparação';
- const time=active?`${localDate(meeting.start.slice(0,10))} · ${meeting.start.slice(11,16)}–${meeting.end.slice(11,16)}`:'A definir';
+ const time=active?`${meeting.start.slice(11,16)}–${meeting.end.slice(11,16)}`:'A definir';
+ const date=active?localDate(meeting.start.slice(0,10)):'Sem horário confirmado';
+ const stages=[
+  ['Preparação',active||pending?'done':'current'],
+  ['Geração do link',ready?'done':active?'current':''],
+  ['Pronta para entrar',ready?'current':'']
+ ];
  let content;
  if(!config())content='<p>O Google Agenda ainda precisa ser configurado.</p>';
  else if(!integration)content=res.locals.form(root+'/agenda/conectar','<input type="hidden" name="origem" value="avulsa">'+button('Conectar Google Agenda'),'');
@@ -92,8 +98,11 @@ function instantMeetingPage(req,res){
  res.locals.page('Reunião avulsa',`<section class="admin-content instant-meeting"><div class="wrap">
   <a class="admin-back" href="${url}/reunioes">Voltar para reuniões</a>
   <div class="panel instant-meeting-hero">
-   <span class="admin-badge${ready?' company-active':''}">${status}</span>
+   <ol class="instant-meeting-stages" aria-label="Etapas da reunião">${stages.map(([label,state])=>
+    `<li${state?` class="is-${state}"`:''}${state==='current'?' aria-current="step"':''}>${label}</li>`
+   ).join('')}</ol>
    <h1>Reunião avulsa · ${esc(req.project.name)}</h1>
+   <p class="instant-meeting-date">${esc(date)}${active?' · '+esc(time):''}</p>
    <div class="instant-meeting-actions">${content}</div>
    <dl class="instant-meeting-facts">
     <div><dt>Horário de Brasília</dt><dd>${esc(time)}</dd></div>
@@ -106,6 +115,11 @@ function instantMeetingPage(req,res){
    <a href="${url}/fichas/4">Pauta e registro</a>
    <a href="${url}/pendencias">Tarefas</a>
   </nav>
+  <div class="instant-meeting-overview" aria-label="Resumo da reunião">
+   <div class="panel"><span>Status</span><strong>${status}</strong></div>
+   <div class="panel"><span>Duração prevista</span><strong>${active?`${Math.round((Date.parse(meeting.end+'Z')-Date.parse(meeting.start+'Z'))/60000)} min`:'—'}</strong></div>
+   <div class="panel"><span>Plataforma</span><strong>Google Meet</strong></div>
+  </div>
  </div></section>`);
 }
 function guestDate(meeting){

@@ -1142,19 +1142,61 @@
 .company-workspace .company-tabs { margin-bottom: .85rem; }
 .company-workspace .company-tabs a { min-height: 40px; font-size: .875rem; }
 
-.admin-shell .instant-meeting-hero { border-radius: 16px; margin-top: 1rem; }
-.instant-meeting-hero h1 { margin: .65rem 0; font-size: clamp(1.55rem, 3vw, 2.1rem); font-weight: 710; }
+[data-theme-area="admin"]:not([data-portal-theme="light"]) .instant-meeting {
+  --meeting-bg: #080f1e;
+  --surface: #111a2c;
+  --line: #25334a;
+  --gold: #ffc72c;
+  --meeting-step: #5bdfb7;
+  background: var(--meeting-bg);
+}
+.instant-meeting { --meeting-step: #18674e; }
+.admin-shell main > .instant-meeting { padding-block: clamp(1rem, 3vw, 2rem); }
+.admin-shell .instant-meeting-hero { border-radius: 15px; margin-top: 1rem; }
+.instant-meeting-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.instant-meeting-stages li {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  border-radius: 999px;
+  padding: .3rem .65rem;
+  background: color-mix(in srgb, var(--surface), var(--muted) 8%);
+  color: var(--muted);
+  font-size: .8rem;
+  font-weight: 650;
+}
+.instant-meeting-stages li:is(.is-current, .is-done) {
+  background: color-mix(in srgb, var(--surface), var(--meeting-step) 13%);
+  color: var(--meeting-step);
+}
+.instant-meeting-stages li::before { content: ""; width: .45rem; height: .45rem; border: 1px solid currentColor; border-radius: 50%; }
+.instant-meeting-stages li.is-done::before { background: currentColor; }
+.instant-meeting-hero h1 { margin: .65rem 0 .15rem; font-size: clamp(1.55rem, 3vw, 2.1rem); font-weight: 720; }
+.instant-meeting-date { margin: 0 0 .6rem; color: var(--muted); font-size: .9rem; }
 .instant-meeting-actions { max-width: 34rem; }
-.instant-meeting-facts {
+.instant-meeting-actions .button { border-radius: 10px; font-size: .875rem; }
+.instant-meeting-actions .admin-secondary { border-radius: 10px; }
+.instant-meeting-facts, .instant-meeting-overview {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: 1rem;
+  gap: .85rem;
+}
+.instant-meeting-facts {
   border-top: 1px solid var(--line);
   margin: 1rem 0 0;
   padding-top: 1rem;
 }
-.instant-meeting-facts dt { color: var(--muted); font-size: .8rem; }
+.instant-meeting-facts > div { padding-inline-start: .65rem; border-inline-start: 2px solid var(--gold); }
+.instant-meeting-facts dt, .instant-meeting-overview span { color: var(--muted); font-size: .8rem; }
 .instant-meeting-facts dd { margin: .15rem 0 0; font-weight: 650; overflow-wrap: anywhere; }
-.instant-meeting-tabs { padding: .35rem; background: var(--night); border: 1px solid var(--line); border-radius: 12px; }
-.instant-meeting-tabs a { border: 0; border-radius: 8px; }
-.instant-meeting-tabs a[aria-current] { background: color-mix(in srgb, var(--surface), var(--gold) 10%); }
+.instant-meeting-tabs { padding: 0; margin-bottom: .75rem; border-color: var(--line); }
+.instant-meeting-tabs a { border: 0; border-radius: 9px 9px 0 0; }
+.instant-meeting-tabs a[aria-current] { color: var(--cream); background: var(--surface); }
+.admin-shell .instant-meeting-overview > .panel { display: grid; gap: .2rem; padding: .75rem 1rem; border-radius: 12px; margin: 0; }
