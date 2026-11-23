@@ -1,4 +1,4 @@
-import {discCompanyHeader} from './disc.js';
+import {discCompanyHeader,discClientCard} from './disc.js';
 import {recognitionCompanyPanel} from './recognition.js';
 import {embeddedActions,embeddedEnabled,videoRoutes} from './video.js';
 import {calendarMeetingDate,calendarPanel,instantMeetingPanel} from './calendar.js';
@@ -112,7 +112,7 @@ export function operations(router,isAdmin){
   res.locals.page('Visão geral',`<section class="admin-content"><div class="wrap">
    <div class="client-title"><h1>Visão geral</h1><p>${esc(name)}</p></div>
    <div class="client-dashboard">
-    <div class="panel"><h2>Perfil DISC</h2><p>Descubra seus dois estilos predominantes no trabalho.</p>${href(root,'/materiais/disc','Abrir avaliação DISC')}</div>
+    ${discClientCard(req)}
     <div class="panel"><h2>Próximo passo</h2><p>${nextText}</p>${nextAction}</div>
     <div class="panel"><h2>Próxima reunião</h2>${calendarMeetingDate(meeting)||`<p>${meetingAction?'Sala disponível':'Nenhuma reunião agendada.'}</p>`}
      <div class="client-actions">${href(root,'/reunioes','Ver reuniões')}${req.clientPreview?'':meetingAction}</div></div>
@@ -143,7 +143,7 @@ export function operations(router,isAdmin){
    const body=`<h2>Reconhecimento no trabalho</h2><p>Identifique quais gestos de reconhecimento fazem mais diferença para você.</p>
     <a class="button" href="${esc(req.root)}/materiais/reconhecimento">${req.clientPreview?'Ver avaliação':'Iniciar avaliação'}</a>`;
    const workbook=released?`<div class="panel"><h2>Apostila STAR 90</h2><a class="admin-action" href="${req.root}/materiais/apostila">Baixar apostila STAR 90</a></div>`:'';
-   res.locals.page('Materiais',section('Materiais',`<div class="panel">${body}</div><div class="panel"><h2>Perfil DISC</h2><p>Descubra seus dois estilos predominantes no trabalho.</p>${href(req.root,'/materiais/disc','Abrir avaliação DISC')}</div>${workbook}`));
+   res.locals.page('Materiais',section('Materiais',`<div class="panel">${body}</div>${discClientCard(req)}${workbook}`));
   });
  }
  router.post('/videochamada',(req,res)=>{

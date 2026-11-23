@@ -62,6 +62,21 @@ const questions=[
 const badge=code=>`<span class="disc-badge disc-${code.toLowerCase()}">${code} — ${styles[code][0]}</span>`;
 const profile=project=>get('SELECT * FROM disc_profiles WHERE project=?',project);
 const badges=row=>badge(row.first_style)+' '+badge(row.second_style);
+export function discClientCard(req){
+ const row=profile(req.project.id);
+ const url=esc(req.root+path);
+ let content;
+ if(req.clientPreview){
+  content=`<p>Descubra seus dois estilos predominantes no trabalho.</p><a href="${url}">Visualizar avaliação DISC</a>`;
+ }else if(!row){
+  content=`<p>Descubra seus dois estilos predominantes no trabalho.</p><a class="button disc-start" href="${url}">Fazer avaliação DISC</a>`;
+ }else if(row.email===req.user.email){
+  content=`<p>${badges(row)}</p><p><strong>Atividades comerciais em destaque</strong><br>${guidanceFor(row)[0]}.</p><a href="${url}">Ver meu resultado</a>`;
+ }else{
+  content='<p>O responsável desta empresa já concluiu a avaliação.</p>';
+ }
+ return `<div class="panel"><h2>Perfil DISC</h2>${content}</div>`;
+}
 export function discCompanyHeader(req){
  const row=profile(req.project.id);
  return row?`<p class="disc-company">Responsável · ${esc(row.name)}<br>Perfil DISC · ${badges(row)} <a href="${esc(req.root)}/disc">Ver resultado completo</a><br>Atividades comerciais em destaque · <strong>${guidanceFor(row)[0]}</strong></p>`:

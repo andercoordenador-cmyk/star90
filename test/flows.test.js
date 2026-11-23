@@ -166,6 +166,9 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal(await login(manager,'gestor@example.test','Estrela-nova-90!'),'/cliente');
  await login(other,'vereda@example.test','Estrela-demo-90!');
  const disc='/cliente/materiais/disc';
+ for(const destination of ['/cliente','/cliente/materiais']){
+  assert.match((await manager(destination)).html,/class="button disc-start"[^>]*>Fazer avaliação DISC/);
+ }
  assert.match((await manager(disc)).html,/Seu nome completo/);
  const tied={name:'Mariana Souza',q0:'D',q1:'D',q2:'D',q3:'D',q4:'I',q5:'I',q6:'S',q7:'S'};
  assert.equal((await manager(disc,tied)).location,disc+'/desempate');
@@ -176,6 +179,11 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match((await admin(project+'/disc')).html,/Como seu perfil pode contribuir na área comercial.*Prospecção, negociação e fechamento/s);
  assert.match((await manager(disc)).html,/O que desenvolver.*Qual problema você precisa resolver primeiro/s);
  assert.match((await admin(project)).html,/Atividades comerciais em destaque.*Prospecção, negociação e fechamento/);
+ for(const destination of ['/cliente','/cliente/materiais']){
+  const card=(await manager(destination)).html;
+  assert.match(card,/Atividades comerciais em destaque.*Ver meu resultado/s);
+  assert.doesNotMatch(card,/Fazer avaliação DISC/);
+ }
  const recognition='/cliente/materiais/reconhecimento';
  assert.match((await manager('/cliente/materiais')).html,/Iniciar avaliação/);
  assert.match((await manager(recognition)).html,/name="shareResult".*name="allowContact"/s);
