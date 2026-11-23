@@ -123,8 +123,12 @@ function monthStart(day,offset=0){
 function calendarEvent(meeting){
  return `<div class="admin-calendar-event">${detail(meeting.name,meetingTime(meeting))}</div>`;
 }
-function agendaCards(meetings){
- if(!meetings.length)return '';
+function agendaCards(meetings,view,selected){
+ if(!meetings.length){
+  const period={dia:'do dia',semana:'da semana',mes:'do mês'}[view];
+  const date=view==='dia'?'para '+localDate(selected):'para este período';
+  return `<aside class="admin-agenda-cards" aria-label="Reuniões do período"><div class="admin-agenda-card"><h3>Reuniões ${period}</h3><p class="admin-meta">Nenhuma reunião agendada ${date}.</p></div></aside>`;
+ }
  return `<aside class="admin-agenda-cards" aria-label="Reuniões do período">${meetings.map(meeting=>{
   const day=formatDate(meeting.start.slice(0,10),{day:'numeric',month:'short'});
   return `<article class="admin-agenda-card"><h3>${esc(meeting.name)}</h3>
@@ -189,10 +193,10 @@ function agenda(req,res){
  const cards=agendaCards(list.filter(meeting=>{
   const day=meeting.start.slice(0,10);
   return day>=first&&day<end;
- }));
+ }),view,selected);
  const state=`<input type="hidden" name="visao" value="${view}"><input type="hidden" name="data" value="${selected}">`;
  const picker=projectPicker(agendaPath,'Agendar reunião','/reunioes',req.query.empresa,state);
- page(res,'Agenda',`<div class="admin-agenda">${toolbar}<div class="admin-agenda-layout${cards?' has-meetings':''}"><div class="admin-calendar-grid" role="region" aria-label="Calendário · ${label}" tabindex="0">${calendarGrid(view,selected,now,list)}</div>${cards}</div>
+ page(res,'Agenda',`<div class="admin-agenda">${toolbar}<div class="admin-agenda-layout"><div class="admin-calendar-grid" role="region" aria-label="Calendário · ${label}" tabindex="0">${calendarGrid(view,selected,now,list)}</div>${cards}</div>
   <div id="agendar">${panel('Agendar reunião',picker)}</div></div>`,
   `<div class="admin-agenda-actions">${menu}${link('#agendar','+ Agendar reunião','button')}</div>`);
 }

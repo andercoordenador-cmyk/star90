@@ -220,7 +220,8 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(daily.html,/<aside class="admin-agenda-cards".*Empresa Teste.*11:30.*Abrir agenda/s);
  assert.ok(daily.html.includes('href="'+project+'/reunioes">Abrir agenda'));
  const emptyDay=await admin('/admin/agenda?visao=dia&data=2099-04-06');
- assert.doesNotMatch(emptyDay.html,/admin-agenda-card"/);
+ assert.match(emptyDay.html,/<aside class="admin-agenda-cards".*Reuniões do dia.*Nenhuma reunião agendada para 06\/04\/2099/s);
+ assert.doesNotMatch(emptyDay.html,/>Abrir agenda<\/a>/);
  assert.match(daily.html,/Empresa Teste.*11:30.*Abrir agenda/s);
  assert.match(daily.html,/data=2099-04-06" aria-label="Próximo período"/);
  const monthly=await admin('/admin/agenda?visao=mes&data=2099-04-30');

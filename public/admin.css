@@ -442,8 +442,7 @@
 
 .support-form { max-width: 46rem; margin-top: 1rem; }
 
-.admin-agenda-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-.admin-agenda-layout.has-meetings { grid-template-columns: minmax(0, 1fr) minmax(13rem, 25%); }
+.admin-agenda-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(13rem, 25%); gap: 1rem; }
 .admin-agenda-cards { display: grid; gap: .75rem; align-content: start; margin-bottom: 1rem; }
 .admin-agenda-card {
   padding: 1rem;
@@ -456,5 +455,5 @@
 .admin-agenda-card .admin-meta { margin: 0 0 .75rem; }
 .admin-agenda-card .button { width: 100%; }
 @media (max-width: 840px) {
-  .admin-agenda-layout.has-meetings { grid-template-columns: minmax(0, 1fr); }
+  .admin-agenda-layout { grid-template-columns: minmax(0, 1fr); }
 }
