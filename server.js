@@ -1,4 +1,4 @@
-import {documents,adminDocumentIndex,pendingDocumentCount} from './documents.js';
+import {documents,adminDocumentIndex} from './documents.js';
 import {adminDashboard} from './admin-dashboard.js';
 import {guestVideoRoutes} from './video.js';
 import {calendarCallback,calendarRoutes} from './calendar.js';
@@ -44,7 +44,7 @@ app.use((req,res,next)=>{
  res.locals.page=(title,body,opts={})=>{
   const notice=req.session.notice;
   delete req.session.notice;
-  res.send(layout(title,body,{user:req.user,csrf:req.session.csrf,notice,adminPath:pagePath,preview:req.clientPreview,documentCount:req.user&&!req.user.project&&!req.clientPreview&&/^\/admin(?:\/|$)/.test(pagePath)?pendingDocumentCount():0,...opts}));
+  res.send(layout(title,body,{user:req.user,csrf:req.session.csrf,notice,adminPath:pagePath,preview:req.clientPreview,...opts}));
  };
  res.locals.go=(url,notice)=>{if(notice)req.session.notice=notice;res.redirect(303,url);};
  next();

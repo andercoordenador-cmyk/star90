@@ -373,20 +373,11 @@
 .document-heading h2 { margin: 0; }
 
 .admin-top { flex-wrap: wrap; }
-.admin-documents-link {
-  display: inline-flex;
-  align-items: center;
-  gap: .45rem;
-  min-height: 44px;
-  color: var(--gold);
-  font-weight: 650;
-}
-.admin-documents-link[aria-current] { text-decoration-thickness: 2px; }
+.admin-documents-link { gap: .45rem; }
 .admin-documents-link span {
-  display: inline-block;
-  border-radius: 5px;
-  padding: .05rem .42rem;
-  background: var(--gold);
-  color: var(--night);
+  border-radius: 4px;
+  padding: .02rem .36rem;
+  background: var(--night);
+  color: var(--gold);
   font-size: .8rem;
 }

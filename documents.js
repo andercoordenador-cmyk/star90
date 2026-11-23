@@ -44,7 +44,6 @@ function uploadForm(req,res){
   ${button('Enviar')} <a class="admin-action" href="${esc(index(req))}">Cancelar</a></form>`;
 }
 
-export const pendingDocumentCount=()=>get("SELECT count(*) AS total FROM documents WHERE status='pending'").total;
 export function adminDocumentIndex(req,res){
  const showAll=req.query.filtro==='todos';
  const rows=all(`SELECT d.id,d.project,d.title,d.status,d.created,p.name FROM documents d

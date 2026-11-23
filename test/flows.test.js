@@ -155,7 +155,9 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const adminDocument=project+documentPath.slice('/cliente'.length);
  assert.match((await admin(adminDocument)).html,/Arquivo para análise/);
  const queue=await admin('/admin');
- assert.match(queue.html,/class="admin-documents-link" href="\/admin\/documentos">Documentos <span aria-label="1 pendente/);
+ assert.match(queue.html,/<div class="admin-heading">.*>Documentos .*\+ Nova empresa/s);
+ assert.doesNotMatch(queue.html.match(/<header class="admin-top">.*?<\/header>/s)[0],/Documentos/);
+ assert.match(queue.html,/class="button admin-documents-link" href="\/admin\/documentos">Documentos <span aria-label="1 pendente/);
  const inbox=await admin('/admin/documentos');
  assert.match(inbox.html,/Para analisar.*propostas.pdf.*Empresa Teste.*Analisar envio/s);
  assert.ok(inbox.html.includes('href="'+adminDocument+'">Analisar envio'));
