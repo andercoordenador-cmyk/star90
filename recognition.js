@@ -1,11 +1,11 @@
 import {button,esc} from './view.js';
 
 const profiles=[
- ['Feedback específico','Peça que a pessoa diga qual atitude observou e por que ela ajudou.'],
- ['Atenção individual','Combine uma conversa breve, com tempo para ouvir e trocar impressões.'],
- ['Apoio na prática','Diga qual tarefa ou obstáculo faria mais diferença se alguém ajudasse a resolver.'],
- ['Reconhecimento em equipe','Combine em que contexto e com quem você gostaria que sua contribuição fosse mencionada.'],
- ['Gesto personalizado','Conte que tipo de agradecimento combina com seus interesses e com o contexto da equipe.']
+ ['Feedback específico','elogios que dizem o que fez a diferença','alguém explica o que você fez bem e como isso ajudou','Quando você me dá um retorno, me ajuda ouvir um exemplo do que fiz bem e do impacto que isso teve.'],
+ ['Atenção individual','conversas com atenção só para você','alguém reserva um tempo para conversar com você e ouvir como foi seu trabalho','Eu gosto quando temos um tempo para conversar a sós sobre como foi a entrega.'],
+ ['Apoio na prática','ajuda no dia a dia','alguém percebe onde você precisa de apoio e ajuda a resolver uma tarefa ou dificuldade','Eu me sinto valorizado quando alguém me ajuda a resolver uma dificuldade do trabalho.'],
+ ['Reconhecimento em equipe','que sua contribuição seja lembrada diante da equipe','alguém menciona sua contribuição em uma conversa com a equipe','Eu gosto quando minha contribuição é lembrada nas conversas com o time.'],
+ ['Gesto personalizado','agradecimentos pensados para você','alguém agradece de um jeito que leva em conta o que você gosta ou precisa','Para mim faz diferença receber um agradecimento que tenha a ver comigo.']
 ];
 
 const situations=[
@@ -141,21 +141,27 @@ function question(req,res,root,step){
 }
 
 function report(req,res,root){
- const scores=profiles.map(([name,tip],index)=>{
+ const scores=profiles.map(([name,preference,explanation,example],index)=>{
   const most=answers(req).filter(answer=>answer.most===index).length;
   const least=answers(req).filter(answer=>answer.least===index).length;
-  return {name,tip,most,least,score:most-least};
+  return {name,preference,explanation,example,most,least,score:most-least};
  }).sort((a,b)=>b.score-a.score);
  const leaders=scores.filter(item=>item.score===scores[0].score);
- const recommendation=leaders.map(item=>`<p><strong>${item.name}.</strong> ${item.tip}</p>`).join('');
+ const recommendation=leaders.map(item=>`<section class="panel recognition-summary">
+  <h2>Você valoriza ${item.preference}</h2>
+  <p>Pelas suas respostas, você se sente reconhecido quando ${item.explanation}.</p>
+  <h3>Como falar disso com sua liderança</h3>
+  <blockquote>“${item.example}”</blockquote></section>`).join('');
  page(res,`<article class="recognition-report">
   ${testNotice(req)}<p class="admin-meta">Consultoria Anderson Magalhães · STAR 90</p><h1>Seu resultado</h1>
   <p>${esc(req.project.name)} · ${title}</p>
-  <div class="panel"><h2>${leaders.length===1?'Preferência em destaque':'Preferências empatadas em destaque'}</h2>${recommendation}</div>
-  <div class="panel admin-table"><table><thead><tr><th scope="col">Gesto</th><th scope="col">Mais</th><th scope="col">Menos</th><th scope="col">Saldo</th></tr></thead>
-  <tbody>${scores.map(item=>`<tr><td>${item.name}</td><td>${item.most}</td><td>${item.least}</td><td>${item.score}</td></tr>`).join('')}</tbody></table></div>
-  <p>O saldo é a diferença entre as escolhas de mais e menos relevância. Use o resultado para conversar sobre suas preferências no trabalho.</p></article>
-  <div class="client-actions recognition-report-actions"><button class="button" type="button" data-print-report>Salvar relatório em PDF</button>
+  ${leaders.length>1?'<p>Estas formas de reconhecimento ficaram empatadas nas suas respostas.</p>':''}
+  ${recommendation}
+  <details class="panel recognition-details"><summary>Ver detalhes das minhas respostas</summary>
+  <p>O saldo é a diferença entre quantas vezes você marcou cada gesto como “Mais” e “Menos”.</p>
+  <div class="admin-table"><table><thead><tr><th scope="col">Gesto</th><th scope="col">Mais</th><th scope="col">Menos</th><th scope="col">Saldo</th></tr></thead>
+  <tbody>${scores.map(item=>`<tr><td>${item.name}</td><td>${item.most}</td><td>${item.least}</td><td>${item.score}</td></tr>`).join('')}</tbody></table></div></details></article>
+  <div class="client-actions recognition-report-actions"><button class="button" type="button" data-print-report>Salvar meu resultado em PDF</button>
   ${res.locals.form(root+'/reiniciar','<button class="admin-secondary">Refazer avaliação</button>','')}
   <a class="admin-back" href="${esc(back(req))}">← ${isTest(req)?'Voltar à avaliação':'Voltar a Materiais'}</a></div>`);
 }

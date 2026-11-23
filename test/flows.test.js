@@ -177,7 +177,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
   assert.equal(response.location,recognition+(step===15?'?resultado=1':'?situacao='+(step+1)));
  }
  const result=await manager(recognition+'?resultado=1');
- assert.match(result.html,/Seu resultado.*Feedback específico.*Salvar relatório em PDF/s);
+ assert.match(result.html,/Seu resultado.*Você valoriza elogios.*Ver detalhes das minhas respostas.*Feedback específico.*Salvar meu resultado em PDF/s);
  assert.doesNotMatch((await other(recognition+'?resultado=1')).html,/Seu resultado/);
  const testRecognition=project+'/materiais/testar-reconhecimento';
  const recognitionPreview=(await admin(project+'/visualizar-cliente/materiais/reconhecimento')).html;
