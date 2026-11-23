@@ -43,7 +43,7 @@ function meetingRow(m,embedded){
  const time=m.start.slice(11,16)+(m.end?' – '+m.end.slice(11,16):'');
  const path=projectUrl(m.project);
  const action=m.room&&embedded?link(path+'/videochamada','Abrir sala','admin-action'):
-  m.url?link(path+'#videochamada','Acessar reunião','admin-action'):'';
+  m.url?link(path+'/reunioes','Acessar reunião','admin-action'):'';
  return detail(m.name,time)+action;
 }
 const financeFilters=[['em-aberto','Em aberto'],['pagas','Pagas'],['em-negociacao','Em negociação'],['outros','Outros status']];
@@ -156,7 +156,7 @@ function agenda(req,res){
  const upcoming=list.find(m=>Date.parse(m.end||m.start)>Date.now());
  const next=upcoming?`<p>${localDate(upcoming.start.slice(0,10))} · Horário de Brasília</p><div class="admin-meeting">${meetingRow(upcoming,embedded)}</div>`:empty('Nenhuma reunião futura.');
  const state=`<input type="hidden" name="visao" value="${view}"><input type="hidden" name="data" value="${selected}">`;
- const picker=projectPicker(agendaPath,'Agendar reunião','#videochamada',req.query.empresa,state);
+ const picker=projectPicker(agendaPath,'Agendar reunião','/reunioes',req.query.empresa,state);
  page(res,'Agenda',`<div class="admin-agenda">${toolbar}<div class="admin-calendar-grid" role="region" aria-label="Calendário · ${label}" tabindex="0">${calendarGrid(view,selected,now,list,embedded)}</div>
   <div class="admin-split">${panel('Próxima reunião',next)}<div id="agendar">${panel('Agendar reunião',picker)}</div></div></div>`,
   `<div class="admin-agenda-actions">${menu}${link('#agendar','+ Agendar reunião','button')}</div>`);

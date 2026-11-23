@@ -83,16 +83,17 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match((await admin('/admin/empresas?q=EMPRESA+TESTE')).html,/Empresa Teste/);
  assert.ok((await admin('/admin/empresas?q=EMPRESA+TESTE')).html.includes('href="'+project+'">Empresa Teste →'));
  assert.match((await admin(project)).html,/Reunião avulsa.*Contatos.*Última atividade/s);
- for(const [suffix,active] of [['','empresas'],['/diagnostico','empresas'],['/financeiro','financeiro']]){
+ for(const [suffix,active] of [['','empresas'],['/diagnostico','empresas'],['/reunioes','empresas'],['/financeiro','financeiro'],['/pendencias','empresas']]){
   const screen=await admin(project+suffix);
   assert.equal(screen.status,200);
   assert.match(screen.html,/<aside class="admin-sidebar">/);
+  assert.ok(screen.html.includes('href="'+project+suffix+'" aria-current="page"'));
   assert.match(screen.html,/href="\/admin\.css\?v=/);
   assert.ok(screen.html.includes('href="/admin/'+active+'" aria-current="page"'));
   if(suffix==='/diagnostico'){
    const backLink='href="'+project+'">← Voltar à ficha da empresa</a>';
    const position=screen.html.indexOf(backLink);
-   assert.ok(position>=0&&position<screen.html.indexOf('<h1>Diagnóstico comercial</h1>'));
+   assert.ok(position>=0&&position<screen.html.indexOf('<h2>Diagnóstico comercial</h2>'));
   }
  }
  assert.doesNotMatch((await admin('/admin/empresas?q=inexistente')).html,/Ver empresa/);
@@ -120,7 +121,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await login(other,'vereda@example.test','Estrela-demo-90!');
  assert.equal((await other(project)).status,403);
  await admin(project+'/videochamada',{url:'https://meet.google.com.attacker.invalid/abc-defg-hij'});
- assert.match((await admin(project)).html,/Cole o link da reunião do Google Meet/);
+ assert.match((await admin(project+'/reunioes')).html,/Cole o link da reunião do Google Meet/);
  await admin(project+'/videochamada',{url:'https://meet.google.com/abc-defg-hij?authuser=1'});
  assert.match((await manager('/cliente')).html,/href="https:\/\/meet.google.com\/abc-defg-hij"[^>]+>Entrar no Google Meet/);
  assert.doesNotMatch((await other('/cliente')).html,/abc-defg-hij/);
@@ -133,16 +134,16 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const oauthState=googleAuthorization.searchParams.get('state');
  const callback='/admin/google-agenda/retorno?code=fake&state='+oauthState;
  const connected=await admin(callback);
- assert.equal(connected.location,project);
- assert.match((await admin(project)).html,/agenda@example.test/);
- const secondCompany=await admin('/admin/projetos/vereda');
+ assert.equal(connected.location,project+'/reunioes');
+ assert.match((await admin(project+'/reunioes')).html,/agenda@example.test/);
+ const secondCompany=await admin('/admin/projetos/vereda/reunioes');
  assert.equal(secondCompany.status,200);
  assert.match(secondCompany.html,/Conectado · agenda@example.test/);
  assert.match(secondCompany.html,/<summary>Agendar reunião<\/summary>/);
  assert.equal((await admin(callback)).status,400);
  assert.equal((await manager('/cliente/agenda/criar',{date:'2099-04-05',time:'11:30',duration:'30'})).status,404);
  await admin(project+'/agenda/criar',{date:'2099-04-05',time:'11:30',duration:'30'});
- assert.match((await admin(project)).html,/Concluir geração do link/);
+ assert.match((await admin(project+'/reunioes')).html,/Concluir geração do link/);
  await admin(project+'/agenda/criar',{});
  assert.match((await admin('/admin/agenda?semana=2099-04-05')).html,/Empresa Teste.*11:30.*Abrir sala/s);
  const daily=await admin('/admin/agenda?visao=dia&data=2099-04-05');
@@ -161,7 +162,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match((await admin(resolved.location)).html,/https:\/\/meet.google.com\/xyz-abcd-efg.*Copiar link/s);
  assert.match((await admin(project+'/videochamada')).html,/8x8.vc/);
  assert.notEqual((await manager('/cliente/agenda/avulsa',{})).status,303);
- const videoCard=(await admin(project)).html;
+ const videoCard=(await admin(project+'/reunioes')).html;
  assert.match(videoCard,/Sala disponível.*Entrar na sala de vídeo.*Gerenciar sala.*Retirar sala do portal/s);
  const meetingDashboard=(await manager('/cliente')).html;
  assert.match(meetingDashboard,/05\/04\/2099, às 11:30/);

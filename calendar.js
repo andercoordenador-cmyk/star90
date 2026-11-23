@@ -109,7 +109,7 @@ export function calendarCallback(app){
   const pending=req.session.calendarOAuth;
   delete req.session.calendarOAuth;
   if(!pending||pending.email!==req.user.email||pending.expires<Date.now()||req.query.state!==pending.state)return res.status(400).send('Autorização expirada. Volte ao projeto e tente novamente.');
-  const root='/admin/projetos/'+pending.project;
+  const root='/admin/projetos/'+pending.project+'/reunioes';
   if(!config()||typeof req.query.code!=='string')return res.locals.go(root,'O Google Agenda não foi conectado.');
   try{
    const access=await google(tokenUrl,{form:{...config(),code:req.query.code,code_verifier:pending.verifier,grant_type:'authorization_code'}});
@@ -125,7 +125,7 @@ export function calendarCallback(app){
 export function calendarRoutes(router){
  router.post('/agenda/conectar',(req,res)=>{
   const credentials=config();
-  if(!credentials)return res.locals.go(req.root,'Configure as credenciais do Google Agenda no Render.');
+  if(!credentials)return res.locals.go(req.root+'/reunioes','Configure as credenciais do Google Agenda no Render.');
   const verifier=randomBytes(32).toString('base64url');
   const state=randomBytes(32).toString('base64url');
   req.session.calendarOAuth={email:req.user.email,project:req.project.id,verifier,state,expires:Date.now()+600000};
@@ -165,19 +165,19 @@ export function calendarRoutes(router){
  router.post('/agenda/criar',async(req,res)=>{
   const credentials=config(),email=req.user.email,project=req.project.id;
   const integration=account(email);
-  if(!credentials||!integration)return res.locals.go(req.root,'Conecte o Google Agenda para gerar o link.');
+  if(!credentials||!integration)return res.locals.go(req.root+'/reunioes','Conecte o Google Agenda para gerar o link.');
   let meeting=read(project,'calendarPending')?.data;
   if(!meeting?.id||meeting.completed){
    const {date,time,duration}=req.body;
-   if(typeof date!=='string'||!dateOK(date)||typeof time!=='string'||!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)||!['30','60','90'].includes(duration))return res.locals.go(req.root,'Informe uma data, horário e duração válidos.');
+   if(typeof date!=='string'||!dateOK(date)||typeof time!=='string'||!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)||!['30','60','90'].includes(duration))return res.locals.go(req.root+'/reunioes','Informe uma data, horário e duração válidos.');
    const start=date+'T'+time+':00';
    const now=new Intl.DateTimeFormat('sv-SE',{dateStyle:'short',timeStyle:'medium',timeZone:zone}).format(new Date()).replace(' ','T');
-   if(start<=now)return res.locals.go(req.root,'Escolha um horário futuro.');
+   if(start<=now)return res.locals.go(req.root+'/reunioes','Escolha um horário futuro.');
    const end=new Date(Date.parse(start+'Z')+Number(duration)*60000).toISOString().slice(0,19);
    meeting={id:randomUUID().replace(/-/g,''),owner:email,google:integration.google_email,start,end,...(embeddedEnabled()?{room:newRoom()}:{})};
    tx(()=>save(project,'calendarPending','main',meeting,email));
   }
-  if(meeting.owner!==email||meeting.google!==integration.google_email)return res.locals.go(req.root,'Use a conta Google que iniciou a reunião.');
+  if(meeting.owner!==email||meeting.google!==integration.google_email)return res.locals.go(req.root+'/reunioes','Use a conta Google que iniciou a reunião.');
   try{
    const event=await calendarEvent(credentials,integration,email,meeting,'STAR 90 · '+req.project.name,req.root);
    if(meeting.room){
@@ -187,15 +187,15 @@ export function calendarRoutes(router){
      save(project,'videoCall','main',{room:meeting.room,start:meeting.start,end:meeting.end},email);
      save(project,'calendarPending','main',{...meeting,completed:true},email);
     });
-    return res.locals.go(req.root,'Reunião agendada. O cliente pode entrar na sala dentro do STAR 90.');
+    return res.locals.go(req.root+'/reunioes','Reunião agendada. O cliente pode entrar na sala dentro do STAR 90.');
    }
    const meet=meetLink(event);
    if(!meet){
     if(meetRejected(event)){
      tx(()=>{if(read(project,'calendarPending')?.data.id===meeting.id)save(project,'calendarPending','main',{...meeting,completed:true},email);});
-     return res.locals.go(req.root,'O evento foi criado, mas o Google recusou o link do Meet. Confira o evento no Google Agenda.');
+     return res.locals.go(req.root+'/reunioes','O evento foi criado, mas o Google recusou o link do Meet. Confira o evento no Google Agenda.');
     }
-    return res.locals.go(req.root,'O Google está gerando a videochamada. Use Concluir geração do link nesta seção.');
+    return res.locals.go(req.root+'/reunioes','O Google está gerando a videochamada. Use Concluir geração do link nesta seção.');
    }
    tx(()=>{
     const pending=read(project,'calendarPending')?.data;
@@ -203,9 +203,9 @@ export function calendarRoutes(router){
     save(project,'videoCall','main',{url:meet,start:meeting.start,end:meeting.end},email);
     save(project,'calendarPending','main',{...meeting,completed:true},email);
    });
-   res.locals.go(req.root,'Reunião no Google Agenda criada. O link do Meet está disponível para a empresa.');
+   res.locals.go(req.root+'/reunioes','Reunião no Google Agenda criada. O link do Meet está disponível para a empresa.');
   }catch{
-   res.locals.go(req.root,'O Google Agenda não respondeu ou a autorização expirou. Reconecte a conta, se necessário, e clique em Concluir geração do link.');
+   res.locals.go(req.root+'/reunioes','O Google Agenda não respondeu ou a autorização expirou. Reconecte a conta, se necessário, e clique em Concluir geração do link.');
   }
  });
 }

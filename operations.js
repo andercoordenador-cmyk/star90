@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {get,all,tx,save,read,list,enqueue} from './db.js';
 import {diagnostic,sheets,checks,today,dayDiff,dateOK,milestone,localDate,metrics} from './method.js';
-import {esc,input,area,button,billInfo,companyStatus,companyActivity} from './view.js';
+import {esc,input,area,button,billInfo,companyPage,companyActivity} from './view.js';
 import {bills} from './finance.js';
 const text=(body,name)=>typeof body[name]==='string'?body[name].trim().slice(0,2000):'';
 const fields=(body,count,prefix='f')=>Array.from({length:count},(_,i)=>text(body,prefix+i));
@@ -46,37 +46,13 @@ function report(project){
  const closed=[30,60,90].map(day=>`Dia ${day}\n`+sheets[4].slice(1).map((label,i)=>label+': '+(getData('sheet5',String(day))?.values[i]||'—')).join('\n'));
  return ['STAR 90 | Relatório final',project.name,...rows.map(row=>row.join(' | ')),...detail,'Comparabilidade: '+(getData('sheet6')?.values[1]||'—'),'Decisão: '+(getData('sheet6')?.values[0]||'—'),'Proposta inicial: '+(getData('sheet2')?.values.at(-1)||'—'),...closed,'Continuidade',...sheets[6].slice(1).map((label,i)=>label+': '+getData('sheet7')?.values[i])].join('\n\n');
 }
-function companyHeader(req,res){
- const {id,name,paused}=req.project;
+function companyData(id){
  const contacts=all('SELECT email FROM users WHERE project=? ORDER BY email',id).map(user=>user.email);
  const activity=get('SELECT max(at) AS latest FROM history WHERE project=?',id)?.latest;
- const shortcuts=[
-  ['Diagnóstico','/diagnostico','Ver diagnóstico'],
-  ['Reuniões','#videochamada','Ver reuniões'],
-  ['Financeiro','/financeiro','Ver cobranças'],
-  ['Pendências','#pendencias','Ver pendências']
- ];
- return `<nav class="company-breadcrumb" aria-label="Caminho da página"><a href="/admin/empresas">Empresas</a><span aria-hidden="true">›</span><span aria-current="page">${esc(name)}</span></nav>
- <div class="admin-heading"><div class="company-title"><h1>${esc(name)}</h1>${companyStatus(paused)}</div>${instantMeetingPanel(req,res)}</div>
- <dl class="panel company-data"><div><dt>Contatos</dt><dd>${esc(contacts.join(', ')||'Sem contato cadastrado')}</dd></div><div><dt>Última atividade</dt><dd>${companyActivity(activity)}</dd></div></dl>
- <nav class="company-shortcuts" aria-label="Atalhos da empresa">${shortcuts.map(([title,path,label])=>`<a class="panel" href="${esc(req.root+path)}"><span><strong>${title}</strong><span class="admin-meta">${label}</span></span><span aria-hidden="true">›</span></a>`).join('')}</nav>`;
+ return `<dl class="panel company-data"><div><dt>Contatos</dt><dd>${esc(contacts.join(', ')||'Sem contato cadastrado')}</dd></div><div><dt>Última atividade</dt><dd>${companyActivity(activity)}</dd></div></dl>`;
 }
-export function operations(router,isAdmin){
- videoRoutes(router,isAdmin);
- router.get('/',(req,res)=>{
-  const {id,name,start,paused,customer,ai_limit}=req.project, root=req.root;
-  const diag=read(id,'diagnostic')?.data;
-  const day=start?1+dayDiff(start,today()):null;
-  const open=[30,60,90].find(n=>!read(id,'milestone',String(n))?.data.approved);
-  const outstanding=list(id,'sheet4').flatMap(meeting=>meeting.data.actions||[]).filter(a=>!a.done).sort((a,b)=>a.due.localeCompare(b.due));
-  const priority=read(id,'priority')?.data.values;
-  const next=outstanding[0]|| (priority&&{action:priority[0],owner:priority[3],due:priority[4]});
-  const adjustments=isAdmin?'<h2>Configuração</h2><div class="grid two">'+res.locals.form(root+'/config',input('start','Início oficial',start,'date',false)+input('customer','Identificador do cliente Asaas',customer,'text',false)+input('ai_limit','Limite diário de IA (opcional)',ai_limit,'number',false)+`<label class="check"><input type="checkbox" name="paused" ${paused?'checked':''}> Pausar automações do projeto</label>`+button('Salvar configuração')+`<p><a href="${root}/asaas/cliente">Buscar cliente no Asaas Sandbox</a></p>`)+res.locals.form(root+'/convite',input('email','E-mail do gestor','','email')+button('Publicar convite'))+'</div>':'';
-  const notifications=all("SELECT data FROM jobs WHERE project=? AND status IN ('done','failed') AND kind IN ('notice','paymentNotice','actionNotice','billNotice','weekNotice','milestoneNotice') ORDER BY rowid DESC LIMIT 8",id);
-  const published=read(id,'report');
-  const continuity=published?.data.continuity;
-  const material=read(id,'material')?.data.released;
-  const materialPanel=(material?'<p>'+href(root,'/materiais/apostila','Baixar apostila STAR 90')+'</p>':'')+(isAdmin?res.locals.form(root+'/materiais',button(material?'Recolher apostila':'Liberar apostila'),''):'');
+function videoPanel(req,res,isAdmin){
+ const {id}=req.project, root=req.root;
   const meeting=read(id,'videoCall')?.data;
   const meetUrl=meeting?.url;
   const joinMeet=meetUrl?`<a class="button" href="${esc(meetUrl)}" target="_blank" rel="noopener noreferrer">Entrar no Google Meet</a>`:'';
@@ -85,21 +61,56 @@ export function operations(router,isAdmin){
    (meetUrl?res.locals.form(root+'/videochamada',`<input type="hidden" name="remove" value="1"><button class="link">Remover link da reunião</button>`,''):''):'';
   const {join,management}=embeddedActions(req,res,meeting,isAdmin);
   const date=calendarMeetingDate(meeting);
-  const videoPanel=isAdmin?
+  return isAdmin?
    `<div class="panel video-call admin-video" id="videochamada">
     <div class="admin-video-header"><div><h3>Videochamada</h3><span class="video-availability${join||joinMeet?' is-ready':''}">${join?'Sala disponível':joinMeet?'Google Meet disponível':'Nenhuma sala disponível'}</span>${date}</div>${join||joinMeet}</div>
     <div class="admin-video-footer"><div class="admin-video-calendar">${calendarPanel(req,res)}</div>${management}</div>${manageMeet}
    </div>`:
    `<div class="panel video-call" id="videochamada"><h3>Videochamada</h3>${date}${joinMeet}${join}${!meeting?.room&&!meetUrl?'<p>Nenhuma reunião disponível.</p>':''}</div>`;
+}
+function openActions(id){
+ return list(id,'sheet4').flatMap(meeting=>meeting.data.actions||[]).filter(a=>!a.done).sort((a,b)=>a.due.localeCompare(b.due));
+}
+export function operations(router,isAdmin){
+ videoRoutes(router,isAdmin);
+ router.get('/',(req,res)=>{
+  const {id,name,start,paused,customer,ai_limit}=req.project, root=req.root;
+  const diag=read(id,'diagnostic')?.data;
+  const day=start?1+dayDiff(start,today()):null;
+  const open=[30,60,90].find(n=>!read(id,'milestone',String(n))?.data.approved);
+  const outstanding=openActions(id);
+  const priority=read(id,'priority')?.data.values;
+  const next=outstanding[0]|| (priority&&{action:priority[0],owner:priority[3],due:priority[4]});
+  const adjustments=isAdmin?'<h2>Configuração</h2><div class="grid two">'+res.locals.form(root+'/config',input('start','Início oficial',start,'date',false)+input('customer','Identificador do cliente Asaas',customer,'text',false)+input('ai_limit','Limite diário de IA (opcional)',ai_limit,'number',false)+`<label class="check"><input type="checkbox" name="paused" ${paused?'checked':''}> Pausar automações do projeto</label>`+button('Salvar configuração')+`<p><a href="${root}/asaas/cliente">Buscar cliente no Asaas Sandbox</a></p>`)+res.locals.form(root+'/convite',input('email','E-mail do gestor','','email')+button('Publicar convite'))+'</div>':'';
+  const notifications=all("SELECT data FROM jobs WHERE project=? AND status IN ('done','failed') AND kind IN ('notice','paymentNotice','actionNotice','billNotice','weekNotice','milestoneNotice') ORDER BY rowid DESC LIMIT 8",id);
+  const published=read(id,'report');
+  const continuity=published?.data.continuity;
+  const material=read(id,'material')?.data.released;
+  const materialPanel=(material?'<p>'+href(root,'/materiais/apostila','Baixar apostila STAR 90')+'</p>':'')+(isAdmin?res.locals.form(root+'/materiais',button(material?'Recolher apostila':'Liberar apostila'),''):'');
   const pending=bills(id).find(b=>['pending','overdue'].includes(b.status));
   const body=`
    <div class="grid three"><div class="panel"><h3>Ciclo atual</h3><p>${day==null?'Aguardando início oficial':day<1?'Início programado para '+localDate(start):day<=30?'Implantar o piloto':day<=60?'Ajustar a rotina':day<=90?'Consolidar e transferir':'Calendário de 90 dias concluído'}</p><p>Dias decorridos ${day==null?'—':Math.max(0,day-1)}</p></div><div class="panel"><h3>Próximo passo</h3><p>${next?esc(next.action)+' · '+esc(next.owner)+' · '+localDate(next.due):diag?.status==='submitted'?'Aguardar revisão da consultoria':diag?.status==='validated'?'Registrar a prioridade acordada':'Preencher o diagnóstico'}</p></div><div class="panel"><h3>Próximo marco</h3><p>${open?'Dia '+open+' · '+(start?localDate(milestone(start,open)):'A definir'):'Marcos validados'}</p><p>Entregas aprovadas ${[30,60,90].filter(n=>read(id,'milestone',String(n))?.data.approved).length}/3</p></div></div>
-   ${videoPanel}
+   ${isAdmin?'':videoPanel(req,res,false)}
    ${!isAdmin&&pending?`<div class="panel"><h3>Cobrança pendente</h3><p>${billInfo(pending)}</p><a class="button" href="${root}/financeiro/${pending.id}">Pagar agora</a></div>`:''}
    <div class="grid two"><div class="panel"><h3>Diagnóstico e fichas</h3><p>${diagLabels[diag?.status||'draft']}</p>${href(root,'/diagnostico','Abrir diagnóstico')}<ul class="list">${sheets.map((s,i)=>`<li>${href(root,'/fichas/'+(i+1),s[0])}</li>`).join('')}</ul>${href(root,'/financeiro','Financeiro')}${!isAdmin?' · '+href(root,'/assistente','Assistente STAR 90'):''}</div>
    <div class="panel" id="pendencias"><h3>Marcos e pendências</h3><ul class="list">${[30,60,90].map(n=>`<li>${href(root,'/marcos/'+n,'Dia '+n)} · ${read(id,'milestone',String(n))?.data.approved?'Validado':'Pendente'}</li>`).join('')}</ul>${outstanding.slice(0,6).map(a=>`<p class="${a.due<today()?'overdue':''}">${a.due<today()?'Vencida · ':''}${esc(a.code)} · ${esc(a.action)} · ${localDate(a.due)}</p>`).join('')}${read(id,'report')?href(root,'/relatorio','Consultar relatório final'):''}${continuity?.[1]?`<h3>Compromisso de continuidade</h3><p>${esc(continuity[0])} · ${localDate(continuity[1])} · ${esc(continuity[3])}</p>`:''}<h3>Notificações</h3>${notifications.map(n=>`<p>${esc(JSON.parse(n.data).message)}</p>`).join('')||'<p>Sem notificações.</p>'}</div></div>${materialPanel}${adjustments}`;
-  res.locals.page(name,isAdmin?`<section class="admin-content"><div class="wrap">${companyHeader(req,res)}${body}</div></section>`:section(name,body));
+  res.locals.page(name,isAdmin?companyPage(req,'',companyData(id)+body,instantMeetingPanel(req,res)):section(name,body));
  });
+ if(isAdmin){
+  router.get('/reunioes',(req,res)=>{
+   const meeting=read(req.project.id,'videoCall')?.data;
+   const upcoming=meeting?.start&&meeting.end&&meeting.end>new Intl.DateTimeFormat('sv-SE',{dateStyle:'short',timeStyle:'medium',timeZone:'America/Sao_Paulo'}).format(new Date()).replace(' ','T');
+   const content=`<h2>Reuniões</h2><div class="panel"><h3>Próxima reunião</h3>${upcoming?calendarMeetingDate(meeting):'<p>Nenhuma reunião agendada.</p>'}</div>`;
+   res.locals.page('Reuniões',companyPage(req,'/reunioes',content+videoPanel(req,res,true),instantMeetingPanel(req,res)));
+  });
+  router.get('/pendencias',(req,res)=>{
+   const day=today();
+   const actions=openActions(req.project.id);
+   const content=actions.length?`<ul class="admin-list">${actions.map(a=>`<li><div><strong>${esc(a.action)}</strong><span class="admin-meta">${esc(a.owner)} · ${localDate(a.due)}</span></div>${a.due<day?'<span class="admin-badge is-overdue">Vencida</span>':''}</li>`).join('')}</ul>`:'<p>Nenhuma tarefa pendente.</p>';
+   const milestones=[30,60,90].map(n=>`<li>${href(req.root,'/marcos/'+n,'Dia '+n)} · ${read(req.project.id,'milestone',String(n))?.data.approved?'Validado':'Pendente'}</li>`).join('');
+   res.locals.page('Pendências',companyPage(req,'/pendencias',`<h2>Pendências</h2><div class="panel"><h3>Tarefas e prazos</h3>${content}</div><div class="panel"><h3>Marcos</h3><ul class="list">${milestones}</ul></div>`));
+  });
+ }
  router.post('/videochamada',(req,res)=>{
   if(!isAdmin)return res.sendStatus(403);
   const remove=req.body.remove==='1';
@@ -112,17 +123,17 @@ export function operations(router,isAdmin){
      url=parsed.origin+parsed.pathname.replace(/\/$/,'');
     }
    }catch{}
-   if(!url)return res.locals.go(req.root,'Cole o link da reunião do Google Meet no formato https://meet.google.com/abc-defg-hij.');
+   if(!url)return res.locals.go(req.root+'/reunioes','Cole o link da reunião do Google Meet no formato https://meet.google.com/abc-defg-hij.');
   }
   tx(()=>{
    if((read(r(req),'videoCall')?.data.url||null)!==url)save(r(req),'videoCall','main',{url},by(req));
   });
-  res.locals.go(req.root,remove?'Link da reunião removido.':'Link da reunião salvo.');
+  res.locals.go(req.root+'/reunioes',remove?'Link da reunião removido.':'Link da reunião salvo.');
  });
  router.post('/materiais',(req,res)=>{
   if(!isAdmin)return res.sendStatus(403);
   tx(()=>save(r(req),'material','main',{released:!read(r(req),'material')?.data.released},by(req)));
-  res.locals.go(req.root,'Acesso à apostila atualizado.');
+  res.locals.go(req.root+'/reunioes','Acesso à apostila atualizado.');
  });
  router.get('/materiais/apostila',(req,res)=>{
   if(!read(r(req),'material')?.data.released)return res.sendStatus(404);
@@ -154,7 +165,8 @@ export function operations(router,isAdmin){
   }
   body+=href(root,'/historico/diagnostic/main','Histórico de submissões e rascunhos');
   const back=isAdmin?`<a class="admin-back" href="${esc(root)}">← Voltar à ficha da empresa</a>`:'';
-  res.locals.page('Diagnóstico',section('Diagnóstico comercial',`<p>Situação · <strong>${diagLabels[status]}</strong></p>${note?`<p class="notice">${esc(note)}</p>`:''}${editable?nav:''}${body}`,back));
+  const content=`<p>Situação · <strong>${diagLabels[status]}</strong></p>${note?`<p class="notice">${esc(note)}</p>`:''}${editable?nav:''}${body}`;
+  res.locals.page('Diagnóstico',isAdmin?companyPage(req,'/diagnostico',`${back}<h2>Diagnóstico comercial</h2>${content}`):section('Diagnóstico comercial',content));
  });
  router.post('/diagnostico/:action',(req,res)=>{
   const action=req.params.action;

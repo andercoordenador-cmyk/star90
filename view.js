@@ -16,7 +16,7 @@ export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath}=
   const active=adminPath.startsWith('/admin/projetos/')?
    (adminPath.includes('/financeiro')?'/admin/financeiro':'/admin/empresas'):adminPath.replace(/\/$/,'');
   const nav=items.map(([path,label])=>`<a href="${path}"${active===path?' aria-current="page"':''}>${label}</a>`).join('');
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(title)} | Anderson Magalhães</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/admin.css?v=6"><script src="/app.js" defer></script></head><body class="admin-shell"><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside class="admin-sidebar"><a class="brand" href="/admin"><img src="/marca-01.png" alt="Anderson Magalhães | Método Star Comercial"></a><nav aria-label="Administração">${nav}</nav></aside><div class="admin-workspace"><header class="admin-top"><span>${esc(user.email)}</span>${form('/sair','<button class="link">Sair</button>',csrf)}</header><main id="conteudo">${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main></div></body></html>`;
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(title)} | Anderson Magalhães</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/admin.css?v=7"><script src="/app.js" defer></script></head><body class="admin-shell"><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside class="admin-sidebar"><a class="brand" href="/admin"><img src="/marca-01.png" alt="Anderson Magalhães | Método Star Comercial"></a><nav aria-label="Administração">${nav}</nav></aside><div class="admin-workspace"><header class="admin-top"><span>${esc(user.email)}</span>${form('/sair','<button class="link">Sair</button>',csrf)}</header><main id="conteudo">${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main></div></body></html>`;
  }
  const desc='Implante uma rotina de acompanhamento de propostas B2B e compare a evolução do Dia 1 ao Dia 90.';
  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} | STAR 90</title><meta name="description" content="${desc}"><meta property="og:title" content="${esc(title)} | STAR 90"><meta property="og:description" content="${desc}">${publicPage?'':'<meta name="robots" content="noindex,nofollow">'}<link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><header><div class="wrap nav">${brand}<nav aria-label="Principal">${user?`<a href="${user.project?'/cliente':'/admin'}">Visão geral</a>${user.project?'<a href="/cliente/financeiro">Financeiro</a>':''}${form('/sair','<button class="link">Sair</button>',csrf)}`:'<a href="/entrar">Área do cliente</a><a class="button top-cta" href="/#diagnostico">Solicitar diagnóstico comercial</a>'}</nav></div></header><main id="conteudo">${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main><footer><div class="wrap footer">${brand}<a href="/assistente">Assistente STAR 90</a><a href="/entrar">Área do cliente</a></div></footer></body></html>`;
@@ -62,4 +62,14 @@ export function companyActivity(value){
  if(!value)return 'Sem atividade registrada';
  return esc(new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'})
   .format(new Date(value.slice(0,10)+'T12:00:00Z')).replaceAll(' de ',' '));
+}
+
+export function companyPage(req,active,body,action=''){
+ const {name,paused}=req.project;
+ const tabs=[['','Visão geral'],['/diagnostico','Diagnóstico'],['/reunioes','Reuniões'],['/financeiro','Financeiro'],['/pendencias','Pendências']];
+ return `<section class="admin-content"><div class="wrap">
+  <nav class="company-breadcrumb" aria-label="Caminho da página"><a href="/admin/empresas">Empresas</a><span aria-hidden="true">›</span><span aria-current="page">${esc(name)}</span></nav>
+  <div class="admin-heading"><div class="company-title"><h1>${esc(name)}</h1>${companyStatus(paused)}</div>${action}</div>
+  <nav class="company-tabs" aria-label="Seções da empresa">${tabs.map(([path,label])=>`<a href="${esc(req.root+path)}"${path===active?' aria-current="page"':''}>${label}</a>`).join('')}</nav>
+  ${body}</div></section>`;
 }

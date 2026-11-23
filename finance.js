@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {all,get,run,tx,enqueue,save,list} from './db.js';
 import {same} from './auth.js';
 import {dateOK,today} from './method.js';
-import {esc,input,button,billInfo,statusNames,currency} from './view.js';
+import {esc,input,button,billInfo,statusNames,currency,companyPage} from './view.js';
 const parse=b=>b&&({...b,data:JSON.parse(b.data)});
 export const bills=p=>all("SELECT * FROM bills WHERE project=? ORDER BY json_extract(data,'$.due'),rowid",p).map(parse);
 const lookup=(project,id)=>parse(get('SELECT * FROM bills WHERE project=? AND id=?',project,id));
@@ -164,7 +164,7 @@ export function finance(router,admin){
   let html=`${admin?'<p><a href="/admin/financeiro">Todas as cobranças</a></p>':''}<p class="muted">Asaas Sandbox · Ambiente de teste</p><div class="grid three">${summary}</div>${groups.map(renderGroup).join('')}`;
   if(remaining.length)html+=renderGroup({id:'outros-status',title:'Outros status',rows:remaining});
   if(admin) html+=res.locals.form(root,`<h2 id="nova-cobranca">Cadastro de obrigação</h2><label>Serviço<select name="service">${serviceNames.map(s=>'<option>'+s+'</option>').join('')}</select></label>${input('reference','Referência única da obrigação no contrato')}${input('amount','Valor em reais')}${input('due','Vencimento','','date')}${input('installment','Sequência da parcela (opcional)','','text',false)}<label>Pagamento<select name="method"><option value="PIX">Pix</option><option value="UNDEFINED">Escolha na fatura</option></select></label>${button('Salvar para revisão')}`);
-  res.locals.page('Financeiro',section('Financeiro',html));
+  res.locals.page('Financeiro',admin?companyPage(req,'/financeiro','<h2>Financeiro</h2>'+html):section('Financeiro',html));
  });
  router.post('/financeiro',(req,res)=>{
   if(!admin)return res.sendStatus(403);
@@ -220,7 +220,8 @@ export function finance(router,admin){
    if(b.provider) html+=res.locals.form(url+'/atualizar',button('Consultar Asaas'),'');
    html+='<h3>Histórico</h3>'+listBill(b).map(e=>`<p>${esc(({negotiation_started:'Negociação iniciada',negotiation_closed:'Negociação encerrada'})[e.reason]||statusNames[e.status]||e.status)} · ${esc(e.actor)} · ${esc(e.at)} UTC</p>`).join('');
   }
-  res.locals.page('Cobrança',section('Cobrança',html+'</div><a href="'+req.root+'/financeiro">Voltar ao financeiro</a>'));
+  const content=html+'</div><a href="'+req.root+'/financeiro">Voltar ao financeiro</a>';
+  res.locals.page('Cobrança',admin?companyPage(req,'/financeiro','<h2>Cobrança</h2>'+content):section('Cobrança',content));
  });
  router.post('/financeiro/:id/negociacao',(req,res)=>{
   if(!admin)return res.sendStatus(403);

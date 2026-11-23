@@ -155,6 +155,6 @@ export function videoRoutes(router,admin){
    if(action==='open'&&!room)save(req.project.id,'videoCall','main',{room:newRoom()},req.user.email);
    if(action==='close'&&room)save(req.project.id,'videoCall','main',{room:null},req.user.email);
   });
-  res.locals.go(action==='open'?req.root+'/videochamada':req.root,action==='close'?'Sala retirada da área da empresa.':'');
+  res.locals.go(action==='open'?req.root+'/videochamada':req.root+'/reunioes',action==='close'?'Sala retirada da área da empresa.':'');
  });
 }
