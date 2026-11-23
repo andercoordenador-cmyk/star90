@@ -179,7 +179,16 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const result=await manager(recognition+'?resultado=1');
  assert.match(result.html,/Seu resultado.*Feedback específico.*Salvar relatório em PDF/s);
  assert.doesNotMatch((await other(recognition+'?resultado=1')).html,/Seu resultado/);
- assert.doesNotMatch((await admin(project+'/visualizar-cliente/materiais/reconhecimento')).html,/Começar avaliação/);
+ const testRecognition=project+'/materiais/testar-reconhecimento';
+ const recognitionPreview=(await admin(project+'/visualizar-cliente/materiais/reconhecimento')).html;
+ assert.doesNotMatch(recognitionPreview,/Começar avaliação/);
+ assert.ok(recognitionPreview.includes(testRecognition+'?situacao=1'));
+ assert.match((await admin(testRecognition+'?situacao=1')).html,/Modo de teste.*Situação 1 de 15/s);
+ assert.equal((await admin(testRecognition,{step:'1',most:'1',least:'3'})).location,testRecognition+'?situacao=2');
+ assert.match((await admin(testRecognition+'?situacao=1')).html,/name="most" value="1"[^>]* checked/);
+ assert.match((await manager(recognition+'?situacao=1')).html,/name="most" value="0"[^>]* checked/);
+ assert.doesNotMatch((await admin(testRecognition+'?resultado=1')).html,/Seu resultado/);
+ assert.equal((await admin(testRecognition+'/reiniciar',{})).location,testRecognition+'?situacao=1');
  assert.equal((await manager(recognition+'/reiniciar',{})).location,recognition+'?situacao=1');
 
  assert.equal((await other('/entrar')).location,'/cliente');

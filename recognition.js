@@ -118,21 +118,26 @@ const situations=[
 
 const title='Reconhecimento no trabalho';
 const rootPath='/materiais/reconhecimento';
+const testPath='/materiais/testar-reconhecimento';
+const isTest=req=>req.path.startsWith(testPath);
+const back=req=>isTest(req)?req.root+'/area-cliente'+rootPath:req.root+'/materiais';
 const page=(res,body)=>res.locals.page(title,`<section class="admin-content recognition-page"><div class="wrap">${body}</div></section>`);
-const answers=req=>req.session.recognitionAnswers||[];
+const answers=req=>isTest(req)?req.session.recognitionTests?.[req.project.id]||[]:req.session.recognitionAnswers||[];
+const testNotice=req=>isTest(req)?'<p class="admin-meta">Modo de teste · Respostas separadas da avaliação do cliente</p>':'';
 const stepPath=(root,step)=>root+'?situacao='+step;
 
 function question(req,res,root,step){
  const [scenario,choices]=situations[step-1];
  const saved=answers(req)[step-1];
  const options=choices.map((_,index)=>(index+step-1)%choices.length);
- const fields=[['most','Mais relevante'],['least','Menos relevante']].map(([name,label])=>
-  `<fieldset><legend>${label}</legend>${options.map(index=>`<label class="check"><input type="radio" name="${name}" value="${index}" required${saved?.[name]===index?' checked':''}> <span>${esc(choices[index])}</span></label>`).join('')}</fieldset>`).join('');
+ const rows=options.map(index=>`<tr><th scope="row">${esc(choices[index])}</th>${['most','least'].map(name=>
+  `<td><label><input type="radio" name="${name}" value="${index}" aria-label="${name==='most'?'Mais':'Menos'} relevante: ${esc(choices[index])}" required${saved?.[name]===index?' checked':''}></label></td>`).join('')}</tr>`).join('');
+ const fields=`<table class="recognition-options"><thead><tr><th scope="col">Gesto</th><th scope="col">Mais</th><th scope="col">Menos</th></tr></thead><tbody>${rows}</tbody></table>`;
  const controls=`<div class="client-actions">${step>1?`<a class="admin-back" href="${esc(stepPath(root,step-1))}">← Anterior</a>`:''}
   ${button(step===situations.length?'Ver resultado':'Próxima situação')}</div>`;
- page(res,`<a class="admin-back" href="${esc(req.root)}/materiais">← Voltar a Materiais</a>
-  <h1>${title}</h1><p class="admin-meta">Situação ${step} de ${situations.length}</p><h2>${esc(scenario)}</h2>
-  <p>Escolha dois gestos diferentes.</p>${res.locals.form(root,`<input type="hidden" name="step" value="${step}"><div class="recognition-options">${fields}</div>${controls}`)}`);
+ page(res,`<a class="admin-back" href="${esc(back(req))}">← ${isTest(req)?'Voltar à avaliação':'Voltar a Materiais'}</a>
+  ${testNotice(req)}<h1>${title}</h1><p class="admin-meta" id="recognition-progress">Situação ${step} de ${situations.length}</p><progress aria-labelledby="recognition-progress" value="${step}" max="${situations.length}"></progress><h2>${esc(scenario)}</h2>
+  <p>Marque um gesto que faria mais diferença e outro que faria menos.</p>${res.locals.form(root,`<input type="hidden" name="step" value="${step}">${fields}${controls}`)}`);
 }
 
 function report(req,res,root){
@@ -144,7 +149,7 @@ function report(req,res,root){
  const leaders=scores.filter(item=>item.score===scores[0].score);
  const recommendation=leaders.map(item=>`<p><strong>${item.name}.</strong> ${item.tip}</p>`).join('');
  page(res,`<article class="recognition-report">
-  <p class="admin-meta">Consultoria Anderson Magalhães · STAR 90</p><h1>Seu resultado</h1>
+  ${testNotice(req)}<p class="admin-meta">Consultoria Anderson Magalhães · STAR 90</p><h1>Seu resultado</h1>
   <p>${esc(req.project.name)} · ${title}</p>
   <div class="panel"><h2>${leaders.length===1?'Preferência em destaque':'Preferências empatadas em destaque'}</h2>${recommendation}</div>
   <div class="panel admin-table"><table><thead><tr><th scope="col">Gesto</th><th scope="col">Mais</th><th scope="col">Menos</th><th scope="col">Saldo</th></tr></thead>
@@ -152,24 +157,25 @@ function report(req,res,root){
   <p>O saldo é a diferença entre as escolhas de mais e menos relevância. Use o resultado para conversar sobre suas preferências no trabalho.</p></article>
   <div class="client-actions recognition-report-actions"><button class="button" type="button" data-print-report>Salvar relatório em PDF</button>
   ${res.locals.form(root+'/reiniciar','<button class="admin-secondary">Refazer avaliação</button>','')}
-  <a class="admin-back" href="${esc(req.root)}/materiais">← Voltar a Materiais</a></div>`);
+  <a class="admin-back" href="${esc(back(req))}">← ${isTest(req)?'Voltar à avaliação':'Voltar a Materiais'}</a></div>`);
 }
 
-export function recognitionRoutes(router){
- router.get(rootPath,(req,res)=>{
-  const root=req.root+rootPath;
+export function recognitionRoutes(router,admin=false){
+ const route=admin?testPath:rootPath;
+ router.get(route,(req,res)=>{
+  const root=req.root+route;
   const saved=answers(req);
   const next=Math.min(saved.length+1,situations.length);
   if(!req.clientPreview&&req.query.resultado==='1'&&saved.length===situations.length)return report(req,res,root);
   const step=Number(req.query.situacao);
   if(!req.clientPreview&&Number.isInteger(step)&&step>=1&&step<=next)return question(req,res,root,step);
-  const action=req.clientPreview?'':`<a class="button" href="${esc(saved.length===situations.length?root+'?resultado=1':stepPath(root,next))}">${saved.length===situations.length?'Ver resultado':saved.length?'Continuar avaliação':'Começar avaliação'}</a>`;
-  page(res,`<a class="admin-back" href="${esc(req.root)}/materiais">← Voltar a Materiais</a><h1>Como você prefere ser reconhecido no trabalho?</h1>
-   <div class="panel"><p>Em 15 situações, escolha o gesto que faria mais diferença para você e o que faria menos.</p>
-   <p>Ao final, veja suas preferências e salve um relatório para conversar com sua liderança.</p>${action}</div>`);
+  const action=req.clientPreview?`<a class="button" href="${esc(req.clientPreview.back+testPath+'?situacao=1')}">Testar avaliação</a>`:`<a class="button" href="${esc(saved.length===situations.length?root+'?resultado=1':stepPath(root,next))}">${saved.length===situations.length?'Ver resultado':saved.length?'Continuar avaliação':'Começar avaliação'}</a>`;
+  page(res,`<a class="admin-back" href="${esc(back(req))}">← ${isTest(req)?'Voltar à avaliação':'Voltar a Materiais'}</a>${testNotice(req)}<h1>Como você prefere ser reconhecido no trabalho?</h1>
+   <div class="panel recognition-intro"><p>Em 15 situações, escolha o gesto que faria mais diferença para você e o que faria menos.</p>
+   <p>Ao final, veja suas preferências e salve um relatório para conversar com sua liderança.</p><div class="recognition-features"><span>Uma situação por tela</span><span>Resultado imediato</span><span>Relatório em PDF</span></div>${action}</div>`);
  });
- router.post(rootPath,(req,res)=>{
-  const root=req.root+rootPath;
+ router.post(route,(req,res)=>{
+  const root=req.root+route;
   const saved=answers(req);
   const step=Number(req.body.step);
   if(!Number.isInteger(step)||step<1||step>Math.min(saved.length+1,situations.length))return res.sendStatus(400);
@@ -177,11 +183,15 @@ export function recognitionRoutes(router){
   const valid=value=>typeof value==='string'&&/^[0-4]$/.test(value);
   if(!valid(most)||!valid(least)||most===least)return res.locals.go(stepPath(root,step),'Escolha dois gestos diferentes para avançar.');
   saved[step-1]={most:Number(most),least:Number(least)};
-  req.session.recognitionAnswers=saved;
+  if(admin){
+   req.session.recognitionTests??={};
+   req.session.recognitionTests[req.project.id]=saved;
+  }else req.session.recognitionAnswers=saved;
   res.locals.go(step===situations.length?root+'?resultado=1':stepPath(root,step+1));
  });
- router.post(rootPath+'/reiniciar',(req,res)=>{
-  delete req.session.recognitionAnswers;
-  res.locals.go(stepPath(req.root+rootPath,1));
+ router.post(route+'/reiniciar',(req,res)=>{
+  if(admin)delete req.session.recognitionTests?.[req.project.id];
+  else delete req.session.recognitionAnswers;
+  res.locals.go(stepPath(req.root+route,1));
  });
 }

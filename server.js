@@ -208,6 +208,7 @@ finance(adminProjects,true);finance(client,false);
 documents(adminProjects,true);documents(client,false);
 supportRoutes(client);
 recognitionRoutes(client);
+recognitionRoutes(adminProjects,true);
 assistant(app,client);
 app.use((req,res)=>res.status(404).send('Página não encontrada.'));
 app.use((error,req,res,next)=>{
