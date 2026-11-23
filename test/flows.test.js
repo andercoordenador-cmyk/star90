@@ -78,6 +78,13 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal((await admin('/entrar')).location,'/admin');
  const commercial=await admin('/admin/agente-comercial');
  assert.equal(commercial.status,200);
+ assert.match(commercial.html,/Plano de hoje/);
+ for(let attempt=0;attempt<40;attempt++){
+  const daily=await admin('/admin/agente-comercial');
+  if((daily.html.match(/Plano gerado por IA/g)||[]).length===3)break;
+  assert.ok(attempt<39,'Os três planos diários devem aparecer sem envio de formulário');
+  await new Promise(resolve=>setTimeout(resolve,50));
+ }
  assert.match(commercial.html,/Solicitações novas<\/span><strong>1<\/strong>/);
  assert.doesNotMatch(commercial.html,/Pessoa Teste|pessoa@example.test/);
  const plan=await admin('/admin/agente-comercial',{mode:'sdr',goal:'Qualificar a fila'});

@@ -20,7 +20,7 @@ import {operations} from './operations.js';
 import {startWorker} from './worker.js';
 import {finance,handleWebhook} from './finance.js';
 import {assistant} from './assistant.js';
-import {commercialAgent} from './commercial-agent.js';
+import {commercialAgent,startCommercialPlans} from './commercial-agent.js';
 
 const app=express();
 const base=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000';
@@ -292,3 +292,4 @@ const {values:args}=parseArgs({options:{port:{type:'string'},host:{type:'string'
 const port=Number(args.port||process.env.PORT||3000);
 app.listen(port,args.host||process.env.HOST||'127.0.0.1',()=>console.log('STAR 90 disponível na porta '+port));
 startWorker();
+startCommercialPlans();

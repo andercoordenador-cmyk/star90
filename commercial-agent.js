@@ -1,6 +1,6 @@
 import {rateLimit} from 'express-rate-limit';
 import {z} from 'zod';
-import {get,run} from './db.js';
+import {all,get,run} from './db.js';
 import {today} from './method.js';
 import {area,button,esc} from './view.js';
 
@@ -27,6 +27,25 @@ function snapshot(){
    FROM leads l LEFT JOIN jobs j ON j.id='lead:'||l.id AND j.kind='lead'`);
 }
 
+function automaticPlans(data){
+ const plans=new Map(all('SELECT mode,answer FROM commercial_plans WHERE day=? AND answer IS NOT NULL',today())
+  .map(({mode,answer})=>[mode,answer]));
+ const suggested={
+  vendas:data.emAtendimento
+   ? `Revise os ${data.emAtendimento} atendimentos em andamento e defina o próximo passo de cada um.`
+   : 'Confira as novas solicitações e escolha quais devem entrar em atendimento.',
+  marketing:modes.marketing.tip,
+  sdr:data.novas
+   ? `Há ${data.novas} solicitações novas. Confirme o desafio e a urgência de cada contato antes de propor uma reunião.`
+   : 'A fila de novas solicitações está vazia. Revise os contatos em atendimento e confira se há retornos pendentes.'
+ };
+ return Object.entries(modes).map(([mode,{label}])=>`<div class="panel admin-stat"><h3>${label}</h3>
+  <p class="muted">${plans.has(mode)?'Plano gerado por IA':'Orientação automática do sistema'}</p>
+  ${paragraphs(plans.get(mode)||suggested[mode])}</div>`).join('');
+}
+
+const paragraphs=text=>text.split(/\n+/).filter(Boolean).map(line=>`<p>${esc(line)}</p>`).join('');
+
 function page(res,data,{mode='vendas',goal='',answer='',notice=''}={}){
  const options=Object.entries(modes).map(([key,{label}])=>`<option value="${key}"${key===mode?' selected':''}>${label}</option>`).join('');
  const stats=[
@@ -37,12 +56,14 @@ function page(res,data,{mode='vendas',goal='',answer='',notice=''}={}){
  const form=configured()?res.locals.form(path,`<label>Área<select name="mode">${options}</select></label>
   ${area('goal','Objetivo ou contexto (opcional)',goal,false)}
   <p class="muted">A OpenAI recebe os totais acima e o texto que você digitar. Use apenas informações que podem ser compartilhadas, sem dados pessoais.</p>
-  ${button('Gerar plano de ação')}`):'<p class="notice">A IA aguarda a configuração da chave da OpenAI no Render.</p>';
- const result=answer?`<div class="panel admin-panel"><h2>Plano sugerido · ${modes[mode].label}</h2><p class="muted">Revise as sugestões antes de executar.</p>${answer.split(/\n+/).filter(Boolean).map(line=>`<p>${esc(line)}</p>`).join('')}</div>`:'';
+  ${button('Gerar plano de ação')}`):'<p class="notice">As orientações do sistema já funcionam. Os planos por IA aguardam a conexão com a OpenAI.</p>';
+ const result=answer?`<div class="panel admin-panel"><h2>Plano sugerido · ${modes[mode].label}</h2><p class="muted">Revise as sugestões antes de executar.</p>${paragraphs(answer)}</div>`:'';
  res.locals.page(title,`<section class="admin-content"><div class="wrap"><div class="admin-heading"><h1>${title}</h1>
   <a class="button" href="/admin/solicitacoes">Abrir solicitações</a></div>
   <div class="grid four">${summary}</div>
   <p class="muted">Os totais consideram as solicitações do site. Atendimentos concluídos podem incluir contatos que não viraram vendas.</p>
+  <h2>Plano de hoje</h2>
+  <div class="admin-stats">${automaticPlans(data)}</div>
   ${notice?`<p class="notice" role="status">${esc(notice)}</p>`:''}${form}${result}
   <div class="panel admin-panel"><h2>Rotina comercial</h2>${Object.values(modes).map(({label,tip})=>`<p><strong>${label}</strong> · ${tip}</p>`).join('')}</div>
   </div></section>`);
@@ -66,6 +87,39 @@ async function generate(mode,goal,data){
   .filter(item=>item.type==='output_text').map(item=>item.text).join('\n').trim();
  if(!answer)throw Error('Resposta vazia');
  return answer.slice(0,6000);
+}
+
+export function startCommercialPlans(){
+ if(!configured())return;
+ let running=false;
+ async function refresh(){
+  if(running)return;
+  running=true;
+  try{
+   const day=today();
+   const data=snapshot();
+   run("DELETE FROM commercial_plans WHERE day<date(?,'-30 days')",day);
+   for(const mode of Object.keys(modes)){
+    const now=Date.now();
+    const claim=run(`INSERT INTO commercial_plans(day,mode,attempts,next_attempt) VALUES(?,?,1,?)
+     ON CONFLICT(day,mode) DO UPDATE SET attempts=attempts+1,next_attempt=excluded.next_attempt
+     WHERE answer IS NULL AND attempts<3 AND next_attempt<=?`,day,mode,now+30*60_000,now);
+    if(!claim.changes)continue;
+    try{
+     const answer=await generate(mode,'Prepare as prioridades comerciais de hoje a partir da fila atual.',data);
+     run('UPDATE commercial_plans SET answer=? WHERE day=? AND mode=?',answer,day,mode);
+    }catch{
+     console.warn('Plano comercial automático indisponível · '+mode);
+    }
+   }
+  }catch(error){
+   console.warn('Falha ao atualizar planos comerciais',error.code||error.name);
+  }finally{
+   running=false;
+  }
+ }
+ void refresh();
+ setInterval(refresh,5*60_000).unref();
 }
 
 export function commercialAgent(app){
