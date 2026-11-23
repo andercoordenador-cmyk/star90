@@ -83,6 +83,18 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match((await admin('/admin/empresas?q=EMPRESA+TESTE')).html,/Empresa Teste/);
  assert.ok((await admin('/admin/empresas?q=EMPRESA+TESTE')).html.includes('href="'+project+'">Empresa Teste →'));
  assert.match((await admin(project)).html,/Reunião avulsa.*Contatos.*Última atividade/s);
+ const preview=project+'/visualizar-cliente';
+ assert.match((await admin(project)).html,/Visualizar área do cliente/);
+ const clientPreview=await admin(preview);
+ assert.equal(clientPreview.status,200);
+ assert.match(clientPreview.html,/Modo de consulta.*Voltar à ficha da empresa/s);
+ assert.match(clientPreview.html,/Seu ciclo de 90 dias/);
+ assert.ok(clientPreview.html.includes('href="'+preview+'/reunioes"'));
+ assert.equal((await admin(preview+'/diagnostico')).status,200);
+ assert.equal((await admin(preview+'/financeiro')).status,200);
+ assert.equal((await admin(preview+'/videochamada')).status,404);
+ assert.equal((await admin(preview+'/diagnostico/enviar',{})).status,405);
+ assert.notEqual((await publicSite(preview)).status,200);
  for(const [suffix,active] of [['','empresas'],['/diagnostico','empresas'],['/reunioes','empresas'],['/financeiro','financeiro'],['/pendencias','empresas']]){
   const screen=await admin(project+suffix);
   assert.equal(screen.status,200);

@@ -354,3 +354,12 @@
 @media (max-width: 640px) {
   .client-dashboard { grid-template-columns: minmax(0, 1fr); }
 }
+
+.client-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem 1rem;
+}
+.client-shell fieldset:disabled { min-width: 0; }

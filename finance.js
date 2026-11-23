@@ -187,7 +187,7 @@ export function finance(router,admin){
   if(!b||(!admin&&['draft','sending'].includes(b.status)))return res.sendStatus(404);
   let html=`<div class="panel"><p><strong>Ambiente de teste · Asaas Sandbox</strong></p><p>${billInfo(b)} ${negotiating(b)?negotiationBadge:''}</p>${b.data.paidDate&&b.status==='paid'?`<p>Pagamento confirmado em ${esc(b.data.paidDate.split('-').reverse().join('/'))}.</p>`:''}${admin&&b.provider?`<p>ID Asaas: <code>${esc(b.provider)}</code></p>`:''}${b.data.receipt&&b.status==='paid'?`<a href="${esc(b.data.receipt)}" rel="noreferrer">Abrir comprovante de pagamento</a><p>A nota fiscal é emitida separadamente.</p>`:''}`;
   if(req.query.retorno&&open(b))html+='<p role="status">Aguardando confirmação</p>';
-  if(!admin&&open(b)){
+  if(!admin&&!req.clientPreview&&open(b)){
    html+=res.locals.form(url+'/atualizar',button('Consultar confirmação'),'');
    if(b.data.method==='PIX'){
     try{

@@ -41,7 +41,7 @@ app.use((req,res,next)=>{
  res.locals.page=(title,body,opts={})=>{
   const notice=req.session.notice;
   delete req.session.notice;
-  res.send(layout(title,body,{user:req.user,csrf:req.session.csrf,notice,adminPath:pagePath,...opts}));
+  res.send(layout(title,body,{user:req.user,csrf:req.session.csrf,notice,adminPath:pagePath,preview:req.clientPreview,...opts}));
  };
  res.locals.go=(url,notice)=>{if(notice)req.session.notice=notice;res.redirect(303,url);};
  next();
@@ -162,6 +162,15 @@ adminProjects.post('/convite',throttle(12),(req,res)=>{
  res.locals.go(req.root,'Convite registrado para envio.');
 });
 const client=express.Router();
+adminProjects.use('/visualizar-cliente',(req,res,next)=>{
+ if(!['GET','HEAD'].includes(req.method))return res.sendStatus(405);
+ const readable=/^\/(?:diagnostico|reunioes|financeiro(?:\/[a-f0-9-]{36})?|materiais(?:\/apostila)?|fichas\/[1-7]|marcos\/(?:30|60|90)|relatorio(?:\/baixar)?)?\/?$/;
+ if(!readable.test(req.path))return res.sendStatus(404);
+ req.clientPreview={root:req.root+'/visualizar-cliente',back:req.root};
+ req.root=req.clientPreview.root;
+ res.locals.form=(_action,body,cls='panel')=>`<div class="${esc(cls)}"><fieldset disabled>${body}</fieldset></div>`;
+ next();
+},client);
 app.use('/cliente',client);
 operations(adminProjects,true);operations(client,false);
 finance(adminProjects,true);finance(client,false);
