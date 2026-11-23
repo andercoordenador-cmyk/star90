@@ -502,6 +502,12 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await manager('/cliente/diagnostico/enviar',{version:version(page.html)});
  page=await admin(project+'/diagnostico');
  assert.match(page.html,/Em revisão/);
+ assert.match(page.html,/100%.*22 de 22 campos obrigatórios/s);
+ const diagnosticScores={score0:'70',score1:'77',score2:'73',score3:'63',score4:'73'};
+ assert.equal((await manager('/cliente/diagnostico/avaliacao',diagnosticScores)).status,403);
+ assert.equal((await admin(project+'/diagnostico/avaliacao',diagnosticScores)).location,project+'/diagnostico');
+ assert.match((await admin(project+'/diagnostico')).html,/Índice geral<\/span><strong>71%.*Menor nota.*Cultura.*63%.*Processos &amp; Tecnologia/s);
+
  await admin(project+'/diagnostico/revisar',{version:version(page.html),decision:'more',note:'Confirme a proposta.'});
  page=await manager('/cliente/diagnostico?etapa=5');
  assert.match(page.html,/Confirme a proposta/);

@@ -146,6 +146,53 @@ function clientName(req){
   get('SELECT name FROM disc_profiles WHERE project=? AND email=?',id,email)?.name||
   get('SELECT name FROM portfolio_contacts WHERE project=? AND lower(email)=lower(?) ORDER BY id LIMIT 1',id,email)?.name||'';
 }
+const diagnosisAreas=[
+ ['Financeiro','Financeiro'],['Estratégia & Governança','Estratégia'],
+ ['Comercial, Marketing & Sucesso do Cliente','Comercial'],
+ ['Cultura, Pessoas & Liderança','Cultura'],['Processos & Tecnologia','Processos']
+];
+function diagnosticOverview(req,res,groups,status){
+ const scores=read(req.project.id,'diagnosticScores')?.data.scores||[];
+ const rated=scores.filter(Number.isFinite);
+ const average=rated.length?Math.round(rated.reduce((sum,value)=>sum+value,0)/rated.length):null;
+ const ranked=diagnosisAreas.map(([,label],i)=>({label,score:scores[i]}))
+  .filter(item=>Number.isFinite(item.score)).sort((a,b)=>a.score-b.score);
+ const requiredFields=diagnostic.flatMap((group,i)=>group.slice(1).map((_,j)=>({i,j}))).filter(({i,j})=>i!==3||j!==6);
+ const answered=requiredFields.filter(({i,j})=>groups[i]?.[j]?.trim()).length;
+ const progress=Math.round(100*answered/requiredFields.length);
+ const point=(index,radius)=>{
+  const angle=2*Math.PI*index/diagnosisAreas.length-Math.PI/2;
+  return [100+radius*Math.cos(angle),100+radius*Math.sin(angle)].map(n=>n.toFixed(2)).join(',');
+ };
+ const polygon=radius=>diagnosisAreas.map((_,i)=>point(i,radius)).join(' ');
+ const chart=`<svg viewBox="0 0 200 200" aria-hidden="true">${[20,40,60,80].map(radius=>
+  `<polygon points="${polygon(radius)}" class="diagnostic-radar-grid"/>`).join('')}
+  ${diagnosisAreas.map((_,i)=>`<polyline points="100,100 ${point(i,80)}" class="diagnostic-radar-grid"/>`).join('')}
+  ${rated.length===diagnosisAreas.length?`<polygon points="${scores.map((score,i)=>point(i,score*.8)).join(' ')}" class="diagnostic-radar-value"/>`:''}
+  ${diagnosisAreas.map((_,i)=>Number.isFinite(scores[i])?`<circle cx="${point(i,scores[i]*.8).split(',')[0]}" cy="${point(i,scores[i]*.8).split(',')[1]}" r="3"/>`:'').join('')}</svg>`;
+ const cards=diagnosisAreas.map(([label],i)=>{
+  const value=scores[i];
+  return `<article class="panel diagnostic-area"><h3>${esc(label)}</h3>
+   <strong>${Number.isFinite(value)?value+'%':'—'}</strong>
+   ${Number.isFinite(value)?`<meter min="0" max="100" value="${value}" aria-label="${esc(label)}"></meter>`:'<small>Sem nota registrada</small>'}</article>`;
+ }).join('');
+ const fields=diagnosisAreas.map(([label],i)=>`<label>${esc(label)}<input type="number" name="score${i}" min="0" max="100" step="1" value="${esc(scores[i]??'')}"></label>`).join('');
+ const editor=res.locals.form(req.root+'/diagnostico/avaliacao',fields+button('Salvar notas'),'company-profile-form');
+ return `<div class="diagnostic-dashboard">
+  <section class="panel diagnostic-hero"><div class="diagnostic-radar"><h3>Radar empresarial</h3>${chart}
+   <ul>${diagnosisAreas.map(([,label],i)=>`<li>${label} <strong>${Number.isFinite(scores[i])?scores[i]+'%':'—'}</strong></li>`).join('')}</ul></div>
+   <div class="diagnostic-hero-body"><header class="admin-panel-head"><h2>Diagnóstico comercial</h2>
+    <div class="client-actions"><span class="admin-badge">${diagLabels[status]}</span><button type="button" class="admin-secondary" data-print-report>Exportar PDF</button></div></header>
+    <div class="diagnostic-overview-metrics"><div class="diagnostic-index"><span>Índice geral</span><strong>${average===null?'—':average+'%'}</strong><small>${rated.length} de 5 áreas avaliadas</small></div>
+     <div class="diagnostic-completion"><div class="diagnostic-ring">
+      <svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="21"/><circle cx="26" cy="26" r="21" pathLength="100" stroke-dasharray="${progress} 100" transform="rotate(-90 26 26)"/></svg>
+      <strong>${progress}%</strong></div><span>${answered} de ${requiredFields.length} campos obrigatórios</span></div></div>
+    <div class="diagnostic-highlights">${ranked.length>1?`<p class="diagnostic-low">Menor nota · <strong>${ranked[0].label} (${ranked[0].score}%)</strong></p><p class="diagnostic-high">Maior nota · <strong>${ranked.at(-1).label} (${ranked.at(-1).score}%)</strong></p>`:'<p>As notas são registradas pelo consultor.</p>'}</div></div>
+  </section>
+  <div class="diagnostic-area-grid">${cards}</div>
+  <details class="panel diagnostic-score-editor"><summary>Editar notas das cinco áreas</summary>${editor}</details>
+ </div>`;
+}
 export function operations(router,isAdmin){
  videoRoutes(router,isAdmin);
  router.get('/',(req,res)=>{
@@ -310,10 +357,20 @@ export function operations(router,isAdmin){
   body+=href(root,'/historico/diagnostic/main','Histórico de submissões e rascunhos');
   const back=isAdmin?`<a class="admin-back" href="${esc(root)}">← Voltar à ficha da empresa</a>`:'';
   const content=`<p>Situação · <strong>${diagLabels[status]}</strong></p>${note?`<p class="notice">${esc(note)}</p>`:''}${editable?nav:''}${body}`;
-  res.locals.page('Diagnóstico',isAdmin?companyPage(req,'/diagnostico',`${back}<h2>Diagnóstico comercial</h2>${content}`):section('Diagnóstico comercial',content));
+  res.locals.page('Diagnóstico',isAdmin?companyPage(req,'/diagnostico',`${back}${diagnosticOverview(req,res,groups,status)}<div class="diagnostic-responses">${content}</div>`):section('Diagnóstico comercial',content));
+ });
+ if(isAdmin)router.post('/diagnostico/avaliacao',(req,res)=>{
+  const scores=diagnosisAreas.map((_,i)=>text(req.body,'score'+i));
+  const url=req.root+'/diagnostico';
+  if(scores.some(value=>value&&(!/^\d{1,3}$/.test(value)||Number(value)>100))){
+   return res.locals.go(url,'Use notas inteiras de 0 a 100.');
+  }
+  save(req.project.id,'diagnosticScores','main', {scores:scores.map(value=>value?Number(value):null)},by(req));
+  return res.locals.go(url,'Avaliação por área atualizada.');
  });
  router.post('/diagnostico/:action',(req,res)=>{
   const action=req.params.action;
+   if(!isAdmin&&action==='avaliacao')return res.sendStatus(403);
   const url=req.root+'/diagnostico';
   const result=tx(()=>{
    const row=read(r(req),'diagnostic');

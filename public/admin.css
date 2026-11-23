@@ -1034,3 +1034,55 @@
 .admin-account-panel form { margin: 0; }
 [data-theme-area="admin"] .admin-shell.admin-sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
 .admin-sidebar-collapsed .admin-sidebar { display: none; }
+
+.diagnostic-dashboard {
+  --diagnostic-green: #15845f;
+  --diagnostic-gold: var(--company-accent);
+  margin: .8rem 0 1rem;
+}
+[data-theme-area="admin"]:not([data-portal-theme="light"]) .diagnostic-dashboard { --diagnostic-green: #58deb0; }
+.admin-shell .diagnostic-hero {
+  display: grid;
+  grid-template-columns: minmax(13rem, .8fr) minmax(0, 2.2fr);
+  padding: 0;
+  border-radius: 17px;
+  background: var(--company-card);
+}
+.diagnostic-radar, .diagnostic-hero-body { padding: clamp(.9rem, 2vw, 1.4rem); }
+.diagnostic-radar { border-inline-end: 1px solid var(--line); }
+.diagnostic-radar h3 { color: var(--diagnostic-gold); margin: 0; }
+.diagnostic-radar svg { display: block; width: min(100%, 11rem); margin: auto; }
+.diagnostic-radar-grid { stroke: var(--line); fill: none; }
+.diagnostic-radar-value { fill: color-mix(in srgb, var(--diagnostic-gold), transparent 78%); stroke: var(--diagnostic-gold); stroke-width: 2; }
+.diagnostic-radar circle { fill: var(--diagnostic-gold); }
+.diagnostic-radar ul { display: grid; grid-template-columns: repeat(2, 1fr); gap: .3rem; list-style: none; padding: 0; margin: 0; font-size: .8rem; color: var(--muted); }
+.diagnostic-radar li strong { color: var(--cream); }
+.diagnostic-overview-metrics { display: flex; gap: .8rem; flex-wrap: wrap; margin-block: 1rem; }
+.diagnostic-overview-metrics > div { display: grid; flex: 1 1 10rem; gap: .35rem; border: 1px solid var(--line); border-radius: 12px; padding: .8rem; }
+.diagnostic-index { background: color-mix(in srgb, var(--company-inset), var(--diagnostic-green) 10%); }
+.diagnostic-overview-metrics strong, .diagnostic-area strong { color: var(--diagnostic-green); font-size: 1.75rem; font-variant-numeric: tabular-nums; }
+.diagnostic-overview-metrics span, .diagnostic-overview-metrics small, .diagnostic-area small { color: var(--muted); font-size: .85rem; }
+.diagnostic-highlights { display: flex; flex-wrap: wrap; gap: .55rem; }
+.diagnostic-highlights p { margin: 0; padding: .55rem .75rem; border: 1px solid var(--line); background: var(--company-inset); border-radius: 10px; }
+.diagnostic-area-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .65rem; margin-block: .8rem; }
+.admin-shell .diagnostic-area { display: grid; grid-template-rows: 1fr auto auto; gap: .5rem; margin: 0; padding: .85rem; border-radius: 14px; background: var(--company-card); }
+.diagnostic-area h3 { margin: 0; font-size: .95rem; }
+.diagnostic-dashboard :is(meter, progress) { width: 100%; accent-color: var(--diagnostic-green); }
+@media (max-width: 850px) {
+  .admin-shell .diagnostic-hero { grid-template-columns: 1fr; }
+  .diagnostic-radar { border-inline-end: 0; border-bottom: 1px solid var(--line); }
+}
+@media print {
+  .admin-shell:has(.diagnostic-dashboard) { display: block; background: #fff; color: #111; }
+  .admin-shell:has(.diagnostic-dashboard) :is(.admin-sidebar, .admin-top, .company-tabs, .company-page-heading, .company-profile-actions, .admin-back, .diagnostic-score-editor, .diagnostic-responses form, [data-print-report]) { display: none; }
+  .admin-shell:has(.diagnostic-dashboard) .company-workspace { --cream: #111; --muted: #444; --line: #aaa; --company-card: #fff; --company-inset: #fff; --company-accent: #735100; }
+  .admin-shell:has(.diagnostic-dashboard) .panel { background: #fff; break-inside: avoid; }
+}
+.diagnostic-ring { display: grid; place-items: center; width: 4.5rem; }
+.diagnostic-ring > * { grid-area: 1 / 1; }
+.diagnostic-ring svg { width: 100%; }
+.diagnostic-ring circle { fill: none; stroke: var(--line); stroke-width: 5; }
+.diagnostic-ring circle + circle { stroke: var(--diagnostic-green); stroke-linecap: round; }
+.diagnostic-ring strong { font-size: 1.1rem; }
+.diagnostic-highlights .diagnostic-low { border-color: color-mix(in srgb, var(--line), #e66b78 35%); }
+.diagnostic-highlights .diagnostic-high { border-color: color-mix(in srgb, var(--line), var(--diagnostic-green) 35%); }
