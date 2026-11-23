@@ -41,7 +41,9 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  function browser(){
   let cookie='',csrf='';
   return async function request(path,data){
-   const res=await fetch(base+path,{redirect:'manual',headers:{cookie,...(data?{'Content-Type':'application/x-www-form-urlencoded'}:{})},method:data?'POST':'GET',body:data?new URLSearchParams({_csrf:csrf,...data}):undefined});
+   const multipart=data instanceof FormData;
+   if(multipart&&!data.has('_csrf'))data.set('_csrf',csrf);
+   const res=await fetch(base+path,{redirect:'manual',headers:{cookie,...(data&&!multipart?{'Content-Type':'application/x-www-form-urlencoded'}:{})},method:data?'POST':'GET',body:multipart?data:data?new URLSearchParams({_csrf:csrf,...data}):undefined});
    if(res.headers.get('set-cookie'))cookie=res.headers.get('set-cookie').split(';')[0];
    const html=await res.text();
    csrf=html.match(/name="_csrf" value="([^"]+)/)?.[1]||csrf;
@@ -132,6 +134,31 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await manager(resetLink,{password:'Estrela-nova-90!',confirm:'Estrela-nova-90!'});
  assert.equal(await login(manager,'gestor@example.test','Estrela-nova-90!'),'/cliente');
  await login(other,'vereda@example.test','Estrela-demo-90!');
+ const docs=await manager('/cliente/documentos');
+ assert.match(docs.html,/Enviar documento/);
+ const sample='%PDF-1.7\n'+' '.repeat(300000)+'%%EOF';
+ const upload=new FormData();
+ upload.set('category','Diagnóstico comercial');
+ upload.set('note','Arquivo para análise');
+ upload.set('document',new File([sample],'propostas.pdf',{type:'application/pdf'}));
+ const rejectedUpload=new FormData();
+ rejectedUpload.set('_csrf','invalid');
+ assert.equal((await manager('/cliente/documentos',rejectedUpload)).status,403);
+ const submittedDocument=await manager('/cliente/documentos',upload);
+ assert.equal(submittedDocument.status,303);
+ const documentPath=submittedDocument.location;
+ assert.match((await manager(documentPath)).html,/Em análise/);
+ const downloaded=await manager(documentPath+'/baixar');
+ assert.equal(downloaded.html,sample);
+ assert.match(downloaded.headers.get('content-disposition'),/^attachment/);
+ assert.equal((await other(documentPath+'/baixar')).status,404);
+ const adminDocument=project+documentPath.slice('/cliente'.length);
+ assert.match((await admin(adminDocument)).html,/Arquivo para análise/);
+ await admin(adminDocument+'/revisao',{status:'adjustment',note:'Inclua o período.'});
+ assert.match((await manager(documentPath)).html,/Ajuste solicitado.*Inclua o período/s);
+ const previewDocuments=await admin(project+'/visualizar-cliente/documentos');
+ assert.match(previewDocuments.html,/propostas.pdf/);
+ assert.doesNotMatch(previewDocuments.html,/Enviar documento/);
  assert.equal((await other(project)).status,403);
  await admin(project+'/videochamada',{url:'https://meet.google.com.attacker.invalid/abc-defg-hij'});
  assert.match((await admin(project+'/reunioes')).html,/Cole o link da reunião do Google Meet/);

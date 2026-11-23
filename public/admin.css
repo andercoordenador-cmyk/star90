@@ -363,3 +363,8 @@
   gap: .6rem 1rem;
 }
 .client-shell fieldset:disabled { min-width: 0; }
+
+.document-form, .document-detail { margin: 1rem 0; overflow-wrap: anywhere; }
+.document-form { max-width: 42rem; }
+.document-form .admin-meta { margin: -.5rem 0 1rem; }
+.document-note { white-space: pre-wrap; }

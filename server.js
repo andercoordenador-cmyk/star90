@@ -1,3 +1,4 @@
+import {documents} from './documents.js';
 import {adminDashboard} from './admin-dashboard.js';
 import {guestVideoRoutes} from './video.js';
 import {calendarCallback,calendarRoutes} from './calendar.js';
@@ -32,7 +33,9 @@ app.use(sessions());
 app.use((req,res,next)=>{
  if(req.path!=='/'){res.set('X-Robots-Tag','noindex, nofollow');res.set('Cache-Control','no-store');}
  req.user=req.session.email&&get('SELECT email,project FROM users WHERE email=?',req.session.email);
- if(req.method==='POST'&&(!req.session.csrf||!same(req.body?._csrf,req.session.csrf))) return res.status(403).send('Sessão do formulário expirada. Recarregue a página.');
+ // The authenticated document route checks its token after parsing the bounded multipart body.
+ const documentUpload=req.path==='/cliente/documentos'&&req.is('multipart/form-data');
+ if(req.method==='POST'&&!documentUpload&&(!req.session.csrf||!same(req.body?._csrf,req.session.csrf))) return res.status(403).send('Sessão do formulário expirada. Recarregue a página.');
  req.session.csrf??=secret();
  res.locals.csrf=req.session.csrf;
  res.locals.form=(action,body,cls='panel')=>form(action,body,req.session.csrf,cls);
@@ -164,7 +167,7 @@ adminProjects.post('/convite',throttle(12),(req,res)=>{
 const client=express.Router();
 adminProjects.use('/visualizar-cliente',(req,res,next)=>{
  if(!['GET','HEAD'].includes(req.method))return res.sendStatus(405);
- const readable=/^\/(?:diagnostico|reunioes|financeiro(?:\/[a-f0-9-]{36})?|materiais(?:\/apostila)?|fichas\/[1-7]|marcos\/(?:30|60|90)|relatorio(?:\/baixar)?)?\/?$/;
+ const readable=/^\/(?:diagnostico|reunioes|financeiro(?:\/[a-f0-9-]{36})?|materiais(?:\/apostila)?|documentos(?:\/[a-f0-9-]{36}(?:\/baixar)?)?|fichas\/[1-7]|marcos\/(?:30|60|90)|relatorio(?:\/baixar)?)?\/?$/;
  if(!readable.test(req.path))return res.sendStatus(404);
  req.clientPreview={root:req.root+'/visualizar-cliente',back:req.root};
  req.root=req.clientPreview.root;
@@ -174,6 +177,7 @@ adminProjects.use('/visualizar-cliente',(req,res,next)=>{
 app.use('/cliente',client);
 operations(adminProjects,true);operations(client,false);
 finance(adminProjects,true);finance(client,false);
+documents(adminProjects,true);documents(client,false);
 assistant(app,client);
 app.use((req,res)=>res.status(404).send('Página não encontrada.'));
 app.use((error,req,res,next)=>{
