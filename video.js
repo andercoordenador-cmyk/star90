@@ -11,6 +11,8 @@ const guestKey=process.env.SESSION_SECRET||randomBytes(32);
 const guestLifetime=24*60*60*1000;
 const guestRow=project=>get('SELECT * FROM video_guest_links WHERE project=?',project);
 const guestSignature=nonce=>createHmac('sha256',guestKey).update('star90-video-guest:'+nonce).digest('base64url');
+const roomStatusSignature=room=>createHmac('sha256',guestKey).update('star90-video-status:'+room).digest('base64url');
+const roomStatusPath=room=>'/video/status/'+room+'/'+roomStatusSignature(room);
 const guestPath=nonce=>'/video/convite/'+nonce+'.'+guestSignature(nonce);
 const portalUrl=path=>new URL(path,process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000').href;
 const videoBrandPath='/video/identidade';
@@ -81,7 +83,7 @@ function brandedVideoPage(res,title,content,toolbar=''){
   <body><header class="guest-brand"><div class="guest-brand-identity"><img src="/marca-01.png" alt=""><span>AM Consultoria</span></div>${toolbar}</header>
   <main>${content}</main></body></html>`);
 }
-function renderRoom(res,config,room,jwt,retry,toolbar='',notice='',admin=false){
+function renderRoom(res,config,room,jwt,retry,toolbar='',notice='',admin=false,csrf=''){
  res.set('Cache-Control','private, no-store');
  res.set('Referrer-Policy','origin');
  res.set('Permissions-Policy','camera=(self "https://8x8.vc"), microphone=(self "https://8x8.vc"), fullscreen=(self "https://8x8.vc")');
@@ -89,11 +91,11 @@ function renderRoom(res,config,room,jwt,retry,toolbar='',notice='',admin=false){
  const stage=`<section class="guest-call" aria-label="Sala de vídeo">
   <div class="video-stage">
    <div class="guest-monogram" aria-hidden="true">AM</div>
-   <div class="video-room" id="video-room" ${admin?'data-host="true"':''} data-branding="${esc(videoBrandUrl('tema'))}" data-brand-logo="${esc(videoBrandUrl('logo'))}"
+   <div class="video-room" id="video-room" ${admin?'data-host="true"':''} data-room-status="${esc(roomStatusPath(room))}" data-branding="${esc(videoBrandUrl('tema'))}" data-brand-logo="${esc(videoBrandUrl('logo'))}"
     data-room="${esc(config.app+'/'+room)}" data-token="${esc(jwt)}"></div>
    <p id="video-recording-status" class="video-recording-status" role="status" hidden>Gravando</p>
   </div>
-  ${admin?`<dialog id="video-exit-dialog" class="video-exit-dialog" aria-labelledby="video-exit-title">
+  ${admin?`<dialog id="video-exit-dialog" data-end-url="${esc(retry+'/encerrar')}" data-csrf="${esc(csrf)}" data-room="${esc(room)}" class="video-exit-dialog" aria-labelledby="video-exit-title">
    <h2 id="video-exit-title">Sair da reunião?</h2>
    <p>Escolha se os outros participantes podem continuar na sala.</p>
    <form method="dialog" class="video-toolbar">
@@ -104,12 +106,20 @@ function renderRoom(res,config,room,jwt,retry,toolbar='',notice='',admin=false){
   <div class="video-stage-status">${notice?`<p role="status">${esc(notice)}</p>`:''}<p role="status" id="video-room-status">Carregando sala de vídeo.</p>
    <p id="video-room-retry" hidden><a class="button" href="${esc(retry)}">Tentar entrar novamente</a></p>
    <noscript>Ative o JavaScript para participar da chamada.</noscript></div>
-  <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js?v=4"></script>
+  <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js?v=5"></script>
   ${toolbar?'<script defer src="/app.js?v=3"></script>':''}
  </section>`;
  return brandedVideoPage(res,'Sala de vídeo',stage,toolbar);
 }
 export function guestVideoRoutes(app){
+ app.get('/video/status/:room/:signature',(req,res)=>{
+  const {room,signature}=req.params;
+  res.set('Cache-Control','private, no-store');
+  if(!stageId.test(room)||!/^[a-zA-Z0-9_-]{43}$/.test(signature)||!same(signature,roomStatusSignature(room)))return res.sendStatus(404);
+  const active=get("SELECT 1 FROM records WHERE kind='videoCall' AND key='main' AND json_extract(data,'$.room')=? LIMIT 1",room);
+  return res.sendStatus(active?204:410);
+ });
+
  const crossOrigin={'Access-Control-Allow-Origin':`https://${host}`,'Cross-Origin-Resource-Policy':'cross-origin'};
  app.get(videoBrandPath+'/tema',(_req,res)=>res.set(crossOrigin).json({
   backgroundColor:'#080f20',backgroundImageUrl:videoBrandUrl('palco'),
@@ -171,7 +181,20 @@ export function videoRoutes(router,admin){
    <a href="${esc(req.root)}">${admin?'Voltar à empresa':'Voltar ao portal'}</a></div>`;
   const notice=req.session.notice;
   delete req.session.notice;
-  renderRoom(res,config,meeting.room,jwt,req.root+'/videochamada',toolbar,notice,admin);
+  renderRoom(res,config,meeting.room,jwt,req.root+'/videochamada',toolbar,notice,admin,res.locals.csrf);
+ });
+ router.post('/videochamada/encerrar',(req,res)=>{
+  if(!admin)return res.sendStatus(403);
+  const room=req.body.room;
+  if(typeof room!=='string'||!stageId.test(room))return res.sendStatus(400);
+  const {id}=req.project;
+  tx(()=>{
+   const current=read(id,'videoCall')?.data;
+   if(current?.room!==room)return;
+   save(id,'videoCall','main',{...current,room:null},req.user.email);
+   run('DELETE FROM video_guest_links WHERE project=? AND room=?',id,room);
+  });
+  return res.sendStatus(204);
  });
  router.post('/videochamada/convite',(req,res)=>{
   if(!admin)return res.sendStatus(403);

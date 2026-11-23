@@ -11,6 +11,11 @@ if(room&&status&&retry){
  let recording=false;
  let recordTimer;
  let exitTimer;
+ let statusTimer;
+ let monitoring=Boolean(room.dataset.roomStatus);
+ let roomEnded=false;
+ let endConfirmed=false;
+ let ending=false;
  let joined=false;
  let failure='';
  function showFailure(message){
@@ -27,6 +32,34 @@ if(room&&status&&retry){
   });
   api.getIFrame().title='Sala de vídeo da AM Consultoria';
   status.textContent='Use o quadro acima para conferir a câmera e entrar.';
+  function stopMonitoring(){
+   monitoring=false;
+   if(statusTimer!==undefined)window.clearTimeout(statusTimer);
+  }
+  function showEnded(){
+   if(roomEnded)return;
+   roomEnded=true;
+   joined=false;
+   stopMonitoring();
+   if(recordButton)recordButton.disabled=true;
+   if(exitButton)exitButton.disabled=true;
+   if(recordingIndicator)recordingIndicator.hidden=true;
+   if(exitDialog?.open)exitDialog.close();
+   retry.hidden=true;
+   api.dispose();
+   status.textContent='A reunião foi encerrada para todos.';
+  }
+  async function checkRoom(){
+   if(!monitoring)return;
+   try{
+    const response=await fetch(room.dataset.roomStatus,{cache:'no-store'});
+    if(monitoring&&response.status===410){showEnded();return;}
+   }catch{
+    // A temporary connection failure does not end the meeting.
+   }
+   if(monitoring)statusTimer=window.setTimeout(checkRoom,8000);
+  }
+  if(monitoring)checkRoom();
   api.addListener('videoConferenceJoined',()=>{
    joined=true;
    failure='';
@@ -62,7 +95,7 @@ if(room&&status&&retry){
    },15000);
   });
   const openExit=()=>{
-   if(joined&&exitDialog&&!exitDialog.open){
+   if(joined&&!ending&&exitDialog&&!exitDialog.open){
     exitDialog.returnValue='';
     exitDialog.showModal();
    }
@@ -71,11 +104,34 @@ if(room&&status&&retry){
   if(host)api.addListener('toolbarButtonClicked',event=>{
    if(['hangup','end-meeting'].includes(event?.key))openExit();
   });
-  exitDialog?.addEventListener('close',()=>{
-   if(!joined)return;
+  exitDialog?.addEventListener('close',async()=>{
+   if(!joined||ending)return;
    const choice=exitDialog.returnValue;
    if(!['leave','end'].includes(choice))return;
    exitButton.disabled=true;
+   if(choice==='end'&&exitDialog.dataset?.endUrl){
+    ending=true;
+    try{
+     const response=await fetch(exitDialog.dataset.endUrl,{
+      method:'POST',
+      headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:new URLSearchParams({_csrf:exitDialog.dataset.csrf,room:exitDialog.dataset.room})
+     });
+     if(response.status!==204)throw Error('room close');
+    }catch{
+     ending=false;
+     exitButton.disabled=!joined;
+     status.textContent='Não foi possível encerrar para todos. Tente novamente.';
+     return;
+    }
+    endConfirmed=true;
+    if(!joined){showEnded();return;}
+    try{api.executeCommand('endConference');}catch{
+     showEnded();
+    }
+    if(!roomEnded)exitTimer=window.setTimeout(showEnded,1500);
+    return;
+   }
    api.executeCommand(choice==='end'?'endConference':'hangup');
    exitTimer=window.setTimeout(()=>{
     exitButton.disabled=!joined;
@@ -105,11 +161,14 @@ if(room&&status&&retry){
    if(!failure)showFailure('O microfone não ficou disponível. Confira a permissão do navegador.');
   });
   api.addListener('readyToClose',()=>{
+   if(roomEnded)return;
+   if(endConfirmed){showEnded();return;}
    if(!joined){
     if(!failure)showFailure('A conexão foi encerrada antes da entrada. O serviço de vídeo não informou o motivo. Confira a configuração do aplicativo e da chave no painel JaaS.');
     return;
    }
    joined=false;
+   stopMonitoring();
    if(recordButton)recordButton.disabled=true;
    if(exitButton)exitButton.disabled=true;
    if(recordingIndicator)recordingIndicator.hidden=true;
@@ -119,7 +178,7 @@ if(room&&status&&retry){
    if(!failure)status.textContent='Você saiu da sala.';
    retry.hidden=false;
   });
-  window.addEventListener('pagehide',()=>api.dispose(),{once:true});
+  window.addEventListener('pagehide',()=>{stopMonitoring();if(!roomEnded)api.dispose();},{once:true});
  }catch{
   showFailure('O componente de vídeo não carregou. Verifique sua conexão e tente novamente.');
  }finally{

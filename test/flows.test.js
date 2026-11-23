@@ -514,7 +514,12 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await admin(project+'/videochamada/convite',{action:'revoke'});
  assert.equal((await guest(inviteA)).status,404);
  assert.equal((await guest(inviteB)).status,200);
- await admin(anotherProject+'/videochamada/incorporada',{action:'close'});
+ const statusPath=anotherGuest.html.match(/data-room-status="([^"]+)"/)[1];
+ assert.equal((await guest(statusPath)).status,204);
+ const otherRoom=JSON.parse(Buffer.from(readToken(anotherGuest).split('.')[1],'base64url')).room;
+ assert.equal((await admin(anotherProject+'/videochamada/encerrar',{room:otherRoom})).status,204);
+ assert.equal((await guest(statusPath)).status,410);
+ assert.equal((await admin(anotherProject+'/videochamada/encerrar',{room:otherRoom})).status,204);
  assert.equal((await guest(inviteB)).status,404);
  assert.doesNotMatch(meetingDashboard,/agenda@example.test/);
  assert.doesNotMatch((await other('/cliente')).html,/Entrar na sala de vídeo/);
