@@ -8,9 +8,26 @@
 .entry-page .brand { width: min(100%, 13rem); margin: 0; }
 .entry-page .brand img { display: block; height: auto; }
 .entry-content { padding-block: clamp(2.25rem, 6vw, 4.75rem); }
-.entry-intro { text-align: center; margin: 0 auto clamp(1.5rem, 4vw, 2.6rem); }
-.entry-intro h1 { font-size: clamp(2.15rem, 5vw, 3.7rem); margin: 0; letter-spacing: -.035em; text-wrap: balance; }
-.entry-intro p { margin: .75rem auto 0; color: var(--muted); max-width: 46ch; text-wrap: pretty; }
+.entry-intro {
+  margin-bottom: clamp(1.75rem, 4vw, 3rem);
+}
+.entry-intro h1 {
+  margin: 0;
+  font-size: clamp(2.65rem, 8.4vw, 6.3rem);
+  line-height: .98;
+  letter-spacing: -.055em;
+  text-wrap: balance;
+}
+.entry-intro h1 em {
+  color: var(--gold);
+  white-space: nowrap;
+}
+.entry-intro p {
+  margin: 1rem 0 0;
+  color: var(--muted);
+  max-width: 46ch;
+  text-wrap: pretty;
+}
 .entry-options {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
@@ -37,6 +54,7 @@
 .entry-card .button:focus-visible { outline: 2px solid #ffe5a0; outline-offset: 3px; }
 @media (max-width: 680px) {
   .entry-page header .wrap { min-height: 62px; }
+  .entry-intro h1 em { white-space: normal; }
   .entry-options { grid-template-columns: minmax(0, 1fr); }
   .entry-card .button { width: 100%; }
 }
