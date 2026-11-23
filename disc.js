@@ -8,6 +8,45 @@ const styles={
  S:['Estabilidade','Você tende a ouvir, dar apoio e manter a continuidade. Ao cuidar do ritmo da equipe, sinalize cedo quando surgir um obstáculo.'],
  C:['Conformidade','Você tende a analisar informações e cuidar da qualidade. Ao revisar uma proposta, combine quais critérios bastam para decidir.']
 };
+const commercialGuidance={
+ DI:[
+  'Prospecção, negociação e fechamento',
+  'Tomar a iniciativa e envolver pessoas na conversa pode ajudar você a abrir oportunidades, lidar com objeções e avançar para uma decisão.',
+  'Escute o cliente antes de propor uma solução. Ao fim da conversa, confirme o próximo passo, o prazo e quem será responsável.',
+  'Antes de apresentar a proposta, pergunte “Qual problema você precisa resolver primeiro?”'
+ ],
+ DS:[
+  'Acompanhamento de oportunidades, negociação e gestão de carteira',
+  'Tomar decisões e manter a continuidade pode ajudar você a destravar negociações e cumprir os combinados com o cliente.',
+  'Ao assumir um compromisso, dê espaço para o cliente explicar o ritmo e os prazos de que precisa.',
+  'Ao combinar o próximo passo, valide o prazo com o cliente e marque a data de retorno.'
+ ],
+ CD:[
+  'Negociação técnica, elaboração de propostas e fechamento',
+  'A iniciativa e a atenção aos critérios podem ajudar você a comparar cenários e conduzir decisões mais complexas.',
+  'Na apresentação, destaque primeiro os pontos que afetam a decisão do cliente.',
+  'Antes de detalhar a proposta, confirme quais critérios o cliente vai usar para decidir.'
+ ],
+ IS:[
+  'Vendas consultivas, relacionamento e fidelização',
+  'Envolver pessoas e ouvir com atenção pode ajudar você a identificar necessidades e ganhar a confiança do cliente ao longo do tempo.',
+  'Transforme uma boa conversa em um avanço concreto com data combinada.',
+  'No fim da reunião, pergunte “O que falta para avançarmos e quando podemos retomar?”'
+ ],
+ CI:[
+  'Demonstrações, apresentação de propostas e vendas de soluções',
+  'Comunicar ideias e analisar detalhes pode ajudar você a explicar soluções técnicas de forma acessível.',
+  'Adapte o nível de detalhe ao que cada pessoa envolvida na compra precisa saber.',
+  'Escolha um exemplo de uso ligado ao problema do cliente e mostre como avaliar o resultado.'
+ ],
+ CS:[
+  'Vendas consultivas, acompanhamento de clientes e elaboração de propostas',
+  'Ouvir com atenção e cuidar dos detalhes pode ajudar você a entender necessidades, preparar propostas claras e acompanhar os compromissos.',
+  'Combine um prazo para avançar quando o cliente já tiver as informações de que precisa.',
+  'Ao enviar uma proposta, destaque os pontos que respondem ao que você ouviu e marque a conversa de retorno.'
+ ]
+};
+const guidanceFor=row=>commercialGuidance[[row.first_style,row.second_style].sort().join('')];
 const codes=Object.keys(styles);
 const questions=[
  ['Uma proposta importante está parada. Qual seria seu primeiro passo?', 'Decidir qual é a próxima ação e definir um prazo.', 'Conversar com as pessoas envolvidas para retomar o interesse.', 'Ajudar o time a retomar o fluxo já combinado.', 'Verificar o histórico e identificar o ponto em que a proposta parou.'],
@@ -25,7 +64,7 @@ const profile=project=>get('SELECT * FROM disc_profiles WHERE project=?',project
 const badges=row=>badge(row.first_style)+' '+badge(row.second_style);
 export function discCompanyHeader(req){
  const row=profile(req.project.id);
- return row?`<p class="disc-company">Responsável · ${esc(row.name)}<br>Perfil DISC · ${badges(row)} <a href="${esc(req.root)}/disc">Ver resultado completo</a></p>`:
+ return row?`<p class="disc-company">Responsável · ${esc(row.name)}<br>Perfil DISC · ${badges(row)} <a href="${esc(req.root)}/disc">Ver resultado completo</a><br>Atividades comerciais em destaque · <strong>${guidanceFor(row)[0]}</strong></p>`:
   '<p class="disc-company">Perfil DISC · Aguardando avaliação do responsável</p>';
 }
 
@@ -33,8 +72,15 @@ function page(res,body){
  res.locals.page('Avaliação DISC',`<section class="admin-content recognition-page"><div class="wrap"><img class="recognition-brand" src="/marca-01.png" alt="Anderson Magalhães | Método STAR Comercial"><h1>Avaliação DISC</h1>${body}</div></section>`);
 }
 function result(res,row,back){
+ const [activities,contribution,development,exercise]=guidanceFor(row);
  page(res,`<p>Responsável · ${esc(row.name)}</p><h2>Seus dois estilos predominantes</h2><div class="grid two">
  ${[row.first_style,row.second_style].map(code=>`<section class="panel"><h3>${badge(code)}</h3><p>${styles[code][1]}</p></section>`).join('')}</div>
+ <section class="panel disc-commercial">
+  <h2>Como seu perfil pode contribuir na área comercial</h2>
+  <h3>${activities}</h3><p>${contribution}</p>
+  <h3>O que desenvolver</h3><p>${development}</p>
+  <h3>Experimente na próxima reunião</h3><p>${exercise}</p>
+ </section>
  <a class="admin-back" href="${esc(back)}">← Voltar</a>`);
 }
 

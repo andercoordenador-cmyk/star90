@@ -173,6 +173,9 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal((await manager(disc+'/desempate',{style0:'I'})).location,disc);
  assert.match((await manager(disc)).html,/disc-d.*Dominância[\s\S]*disc-i.*Influência/);
  assert.match((await admin(project)).html,/Responsável · Mariana Souza.*disc-d.*disc-i/);
+ assert.match((await admin(project+'/disc')).html,/Como seu perfil pode contribuir na área comercial.*Prospecção, negociação e fechamento/s);
+ assert.match((await manager(disc)).html,/O que desenvolver.*Qual problema você precisa resolver primeiro/s);
+ assert.match((await admin(project)).html,/Atividades comerciais em destaque.*Prospecção, negociação e fechamento/);
  const recognition='/cliente/materiais/reconhecimento';
  assert.match((await manager('/cliente/materiais')).html,/Iniciar avaliação/);
  assert.match((await manager(recognition)).html,/name="shareResult".*name="allowContact"/s);

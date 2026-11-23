@@ -502,3 +502,5 @@
 .disc-c { background: #9ccaff; }
 .disc-question { border: 1px solid var(--line); border-radius: 6px; margin: 1rem 0; padding: 1rem; }
 .disc-question legend { padding: 0 .35rem; font-weight: 700; }
+
+.disc-commercial { margin: 1rem 0; }
