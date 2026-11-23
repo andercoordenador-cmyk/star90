@@ -20,6 +20,7 @@ import {operations} from './operations.js';
 import {startWorker} from './worker.js';
 import {finance,handleWebhook} from './finance.js';
 import {assistant} from './assistant.js';
+import {commercialAgent} from './commercial-agent.js';
 
 const app=express();
 const base=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000';
@@ -154,6 +155,7 @@ const project=(req,res,next)=>{
 app.use('/admin',auth,admin);
 app.use('/cliente',auth,(req,res,next)=>req.user.project?project(req,res,next):res.redirect('/admin'));
 adminDashboard(app);
+commercialAgent(app);
 app.get('/admin/documentos',adminDocumentIndex);
 app.post('/admin/projetos',(req,res)=>{
  const parsed=required.safeParse(req.body.name);

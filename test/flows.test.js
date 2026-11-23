@@ -60,6 +60,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const fields=values=>Object.fromEntries(values.map((v,i)=>['f'+i,v]));
  const version=html=>html.match(/name="version" value="(\d+)"/)?.[1]||'0';
  const publicSite=browser(),admin=browser(),manager=browser(),other=browser();
+ assert.equal((await publicSite('/admin/agente-comercial')).location,'/entrar');
  const entry=await publicSite('/');
  assert.equal(entry.status,200);
  assert.match(entry.html,/href="\/metodo">Conhecer o método/);
@@ -75,6 +76,17 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal((await publicSite('/contato',lead)).status,303);
  assert.equal(await login(admin,'admin@example.test','Estrela-admin-90!'),'/admin');
  assert.equal((await admin('/entrar')).location,'/admin');
+ const commercial=await admin('/admin/agente-comercial');
+ assert.equal(commercial.status,200);
+ assert.match(commercial.html,/Solicitações novas<\/span><strong>1<\/strong>/);
+ assert.doesNotMatch(commercial.html,/Pessoa Teste|pessoa@example.test/);
+ const plan=await admin('/admin/agente-comercial',{mode:'sdr',goal:'Qualificar a fila'});
+ assert.equal(plan.status,200);
+ assert.match(plan.html,/Plano sugerido · SDR/);
+ assert.match(plan.html,/Revise as solicitações novas \(1\)/);
+ assert.match(plan.html,/&lt;script&gt;exemplo/);
+ assert.equal((await admin('/admin/agente-comercial',{mode:'marketing',goal:'Falha simulada'})).status,502);
+ assert.equal((await admin('/admin/agente-comercial',{mode:'desconhecido'})).status,422);
  assert.equal(((await admin('/admin/solicitacoes')).html.match(/Pessoa Teste/g)||[]).length,1);
  for(const path of ['/admin','/admin/empresas','/admin/decisores','/admin/aniversariantes','/admin/agenda','/admin/financeiro','/admin/solicitacoes']){
   const screen=await admin(path);
@@ -221,6 +233,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await manager(resetLink);
  await manager(resetLink,{password:'Estrela-90!b',confirm:'Estrela-90!b'});
  assert.equal(await login(manager,'gestor@example.test','Estrela-90!b'),'/cliente');
+ assert.equal((await manager('/admin/agente-comercial')).status,403);
  const customerHome=await manager('/cliente');
  assert.match(customerHome.html,/aria-current="page">Início/);
  assert.match(customerHome.html,/<h1>(Bom dia|Boa tarde|Boa noite), Mariana!/);

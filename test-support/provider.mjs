@@ -28,6 +28,12 @@ globalThis.fetch=async (resource,options={})=>{
  if(url.hostname==='api.openai.com'){
   const params=JSON.parse(options.body);
   const input=JSON.parse(params.input);
+  if(input.totais){
+   if(input.objetivo==='Falha simulada')return json({},503);
+   const keys=Object.keys(input.totais).sort().join(',');
+   if(params.store!==false||keys!=='concluidas,emAtendimento,empresasAtivas,novas,solicitacoes')return json({},400);
+   return json({output:[{content:[{type:'output_text',text:`Revise as solicitações novas (${input.totais.novas}). <script>exemplo</script>`}]}]});
+  }
   if(input.question==='Falha simulada')return json({},503);
   const answer=input.context.manual?{answer:'Registre o código interno da proposta.',facts:[],hypotheses:[],missing:'Quem é o responsável?',references:[1],proposals:[{group:2,field:0,value:'IA-72'}]}:{topic:input.question.includes('diagnóstico')?'diagnostico':'outro'};
   return json({output:[{content:[{type:'output_text',text:JSON.stringify(answer)}]}]});

@@ -58,6 +58,9 @@ O backend está fixado no Sandbox. Cobrança de produção exige configuração 
 
 Configure `OPENAI_API_KEY` e `OPENAI_MODEL` com um modelo que suporte saídas estruturadas na Responses API. As duas variáveis vazias desativam a integração. As cotas padrão são em `OPENAI_PUBLIC_DAILY_LIMIT` e `OPENAI_COMPANY_DAILY_LIMIT`. A consultoria pode alterar a cota de cada empresa, inclusive para zero.
 
+No painel do consultor, **Operacional → Agente comercial** mostra os totais das solicitações do site e gera planos para vendas, marketing e SDR. Para ativar a geração no Render, adicione `OPENAI_API_KEY` em **Environment**. O agente usa `OPENAI_MODEL` quando configurado e `gpt-4.1-mini` como padrão. São até 30 consultas por dia no painel. A API recebe os totais e o contexto digitado pelo consultor. As sugestões ficam na tela para revisão manual.
+
+
 O assistente público classifica a pergunta e o servidor escolhe uma resposta da base pública. O assistente privado recebe a síntese da apostila de 2026, os números calculados e a pergunta da sessão. A interface mostra a fonte por módulo e página e distingue fatos, hipóteses e dados faltantes. O modelo propõe campos para o diagnóstico. Para aplicar, o gestor confirma um conjunto de sugestões, que só preenche campos vazios de um rascunho que tenha permanecido na mesma versão. Fichas, datas, indicador, relatório e financeiro ficam sujeitos às validações e permissões do portal.
 
 A aplicação não registra o texto integral das conversas em logs ou em uma tabela de conversas. Uma sugestão pendente fica na sessão com validade de 15 minutos para confirmação. A sessão tem prazo de oito horas. A chamada configura `store: false`. A retenção e os controles do provedor dependem da conta e da política da API. Use códigos de propostas nas mensagens e evite informações pessoais. Revise a política de tratamento antes de liberar o recurso a clientes. O uso da API tem cobrança separada da assinatura do ChatGPT.
