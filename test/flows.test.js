@@ -166,6 +166,14 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const videoCard=(await admin(project+'/reunioes')).html;
  assert.match(videoCard,/Sala disponível.*Entrar na sala de vídeo.*Gerenciar sala.*Retirar sala do portal/s);
  const meetingDashboard=(await manager('/cliente')).html;
+ assert.match(meetingDashboard,/class="admin-shell client-shell"/);
+ assert.match(meetingDashboard,/Seu ciclo de 90 dias/);
+ assert.doesNotMatch(meetingDashboard,/Cadastro de obrigação|Gerenciar sala|\/admin\/projetos/);
+ for(const path of ['/cliente/diagnostico','/cliente/reunioes','/cliente/financeiro','/cliente/materiais']){
+  const screen=await manager(path);
+  assert.equal(screen.status,200);
+  assert.ok(screen.html.includes('href="'+path+'" aria-current="page"'));
+ }
  assert.match(meetingDashboard,/05\/04\/2099, às 11:30/);
  assert.match(meetingDashboard,/href="\/cliente\/videochamada">Entrar na sala de vídeo/);
  const readToken=page=>page.html.match(/data-token="([^"]+)"/)?.[1];

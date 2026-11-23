@@ -87,14 +87,35 @@ export function operations(router,isAdmin){
   const continuity=published?.data.continuity;
   const material=read(id,'material')?.data.released;
   const materialPanel=(material?'<p>'+href(root,'/materiais/apostila','Baixar apostila STAR 90')+'</p>':'')+(isAdmin?res.locals.form(root+'/materiais',button(material?'Recolher apostila':'Liberar apostila'),''):'');
-  const pending=bills(id).find(b=>['pending','overdue'].includes(b.status));
   const body=`
    <div class="grid three"><div class="panel"><h3>Ciclo atual</h3><p>${day==null?'Aguardando início oficial':day<1?'Início programado para '+localDate(start):day<=30?'Implantar o piloto':day<=60?'Ajustar a rotina':day<=90?'Consolidar e transferir':'Calendário de 90 dias concluído'}</p><p>Dias decorridos ${day==null?'—':Math.max(0,day-1)}</p></div><div class="panel"><h3>Próximo passo</h3><p>${next?esc(next.action)+' · '+esc(next.owner)+' · '+localDate(next.due):diag?.status==='submitted'?'Aguardar revisão da consultoria':diag?.status==='validated'?'Registrar a prioridade acordada':'Preencher o diagnóstico'}</p></div><div class="panel"><h3>Próximo marco</h3><p>${open?'Dia '+open+' · '+(start?localDate(milestone(start,open)):'A definir'):'Marcos validados'}</p><p>Entregas aprovadas ${[30,60,90].filter(n=>read(id,'milestone',String(n))?.data.approved).length}/3</p></div></div>
-   ${isAdmin?'':videoPanel(req,res,false)}
-   ${!isAdmin&&pending?`<div class="panel"><h3>Cobrança pendente</h3><p>${billInfo(pending)}</p><a class="button" href="${root}/financeiro/${pending.id}">Pagar agora</a></div>`:''}
+
    <div class="grid two"><div class="panel"><h3>Diagnóstico e fichas</h3><p>${diagLabels[diag?.status||'draft']}</p>${href(root,'/diagnostico','Abrir diagnóstico')}<ul class="list">${sheets.map((s,i)=>`<li>${href(root,'/fichas/'+(i+1),s[0])}</li>`).join('')}</ul>${href(root,'/financeiro','Financeiro')}${!isAdmin?' · '+href(root,'/assistente','Assistente STAR 90'):''}</div>
    <div class="panel" id="pendencias"><h3>Marcos e pendências</h3><ul class="list">${[30,60,90].map(n=>`<li>${href(root,'/marcos/'+n,'Dia '+n)} · ${read(id,'milestone',String(n))?.data.approved?'Validado':'Pendente'}</li>`).join('')}</ul>${outstanding.slice(0,6).map(a=>`<p class="${a.due<today()?'overdue':''}">${a.due<today()?'Vencida · ':''}${esc(a.code)} · ${esc(a.action)} · ${localDate(a.due)}</p>`).join('')}${read(id,'report')?href(root,'/relatorio','Consultar relatório final'):''}${continuity?.[1]?`<h3>Compromisso de continuidade</h3><p>${esc(continuity[0])} · ${localDate(continuity[1])} · ${esc(continuity[3])}</p>`:''}<h3>Notificações</h3>${notifications.map(n=>`<p>${esc(JSON.parse(n.data).message)}</p>`).join('')||'<p>Sem notificações.</p>'}</div></div>${materialPanel}${adjustments}`;
-  res.locals.page(name,isAdmin?companyPage(req,'',companyData(id)+body,instantMeetingPanel(req,res)):section(name,body));
+  if(isAdmin)return res.locals.page(name,companyPage(req,'',companyData(id)+body,instantMeetingPanel(req,res)));
+  const meeting=read(id,'videoCall')?.data;
+  const {join}=embeddedActions(req,res,meeting,false);
+  const meetingAction=join|| (meeting?.url?`<a class="button" href="${esc(meeting.url)}" target="_blank" rel="noopener noreferrer">Entrar no Google Meet</a>`:'');
+  const openBills=bills(id).filter(b=>['pending','overdue'].includes(b.status));
+  const nextText=next?`${esc(next.action)} · ${esc(next.owner)} · ${localDate(next.due)}`:
+   diag?.status==='submitted'?'Aguardar revisão da consultoria':diag?.status==='validated'?'Registrar a prioridade acordada':'Preencher o diagnóstico comercial';
+  const nextAction=next?`<a class="button" href="#pendencias">Ver pendências</a>`:
+   diag?.status==='validated'?`<a class="button" href="${root}/fichas/3">Ver fichas</a>`:
+   `<a class="button" href="${root}/diagnostico">${diag?.status==='submitted'?'Ver diagnóstico':'Continuar diagnóstico'}</a>`;
+  const cycle=[30,60,90].map(n=>{
+   const complete=read(id,'milestone',String(n))?.data.approved;
+   return `<li${complete?' data-complete':''}>${href(root,'/marcos/'+n,'Dia '+n)}<span class="admin-meta">${complete?'Validado':start?localDate(milestone(start,n)):'A definir'}</span></li>`;
+  }).join('');
+  res.locals.page('Visão geral',`<section class="admin-content"><div class="wrap">
+   <div class="client-title"><h1>Visão geral</h1><p>${esc(name)}</p></div>
+   <div class="client-dashboard">
+    <div class="panel"><h2>Próximo passo</h2><p>${nextText}</p>${nextAction}</div>
+    <div class="panel"><h2>Próxima reunião</h2>${calendarMeetingDate(meeting)||`<p>${meetingAction?'Sala disponível':'Nenhuma reunião agendada.'}</p>`}
+     <div class="client-actions">${href(root,'/reunioes','Ver reuniões')}${meetingAction}</div></div>
+    <div class="panel"><h2>Seu ciclo de 90 dias</h2><ol class="client-milestones">${cycle}</ol></div>
+    <div class="panel"><h2>Financeiro</h2><p>${openBills.length===0?'Nenhuma cobrança em aberto.':openBills.length===1?'1 cobrança em aberto.':openBills.length+' cobranças em aberto.'}</p>
+     ${openBills[0]?`<p>${billInfo(openBills[0])}</p>`:''}${href(root,'/financeiro','Ver cobranças')}</div>
+   </div><details><summary>Detalhes do projeto</summary>${body}</details></div></section>`);
  });
  if(isAdmin){
   router.get('/reunioes',(req,res)=>{
@@ -109,6 +130,14 @@ export function operations(router,isAdmin){
    const content=actions.length?`<ul class="admin-list">${actions.map(a=>`<li><div><strong>${esc(a.action)}</strong><span class="admin-meta">${esc(a.owner)} · ${localDate(a.due)}</span></div>${a.due<day?'<span class="admin-badge is-overdue">Vencida</span>':''}</li>`).join('')}</ul>`:'<p>Nenhuma tarefa pendente.</p>';
    const milestones=[30,60,90].map(n=>`<li>${href(req.root,'/marcos/'+n,'Dia '+n)} · ${read(req.project.id,'milestone',String(n))?.data.approved?'Validado':'Pendente'}</li>`).join('');
    res.locals.page('Pendências',companyPage(req,'/pendencias',`<h2>Pendências</h2><div class="panel"><h3>Tarefas e prazos</h3>${content}</div><div class="panel"><h3>Marcos</h3><ul class="list">${milestones}</ul></div>`));
+  });
+ }
+ if(!isAdmin){
+  router.get('/reunioes',(req,res)=>res.locals.page('Reuniões',section('Reuniões',videoPanel(req,res,false))));
+  router.get('/materiais',(req,res)=>{
+   const released=read(req.project.id,'material')?.data.released;
+   const body=released?`<a class="button" href="${req.root}/materiais/apostila">Baixar apostila STAR 90</a>`:'<p>Nenhum material disponível.</p>';
+   res.locals.page('Materiais',section('Materiais',`<div class="panel">${body}</div>`));
   });
  }
  router.post('/videochamada',(req,res)=>{
