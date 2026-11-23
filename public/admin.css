@@ -676,3 +676,28 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+.admin-portfolio {
+  margin: .5rem 0 0;
+  padding: 0;
+  border: 0;
+}
+.admin-portfolio > summary {
+  padding: .5rem .7rem;
+  color: var(--sidebar-text);
+  font-size: .9rem;
+  font-weight: 700;
+}
+.admin-portfolio-links {
+  display: grid;
+  margin-inline-start: .7rem;
+  padding-inline-start: .4rem;
+  border-inline-start: 1px solid var(--sidebar-outline);
+}
+.admin-contact-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: end;
+  gap: 1rem;
+}
+.admin-contact-form .button { justify-self: start; }

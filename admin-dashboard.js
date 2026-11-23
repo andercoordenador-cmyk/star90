@@ -1,5 +1,6 @@
+import {randomUUID} from 'node:crypto';
 import {supportInbox,updateSupportRequest} from './support.js';
-import {all,run} from './db.js';
+import {all,get,run} from './db.js';
 import {open,negotiating} from './finance.js';
 import {dateOK,localDate,today} from './method.js';
 import {embeddedEnabled} from './video.js';
@@ -124,6 +125,60 @@ function companies(req,res){
  const data=list.map(p=>cells(link(projectUrl(p.id),p.name+' →','admin-action'),esc(p.contacts||'Sem contatos'),companyStatus(p.paused),companyActivity(p.activity)));
  const create=req.query.nova==='1'?`<div id="cadastro">${panel('Nova empresa',res.locals.form('/admin/projetos',input('name','Nome da empresa')+button('Cadastrar empresa'),''),link('/admin/empresas','Cancelar','admin-action'))}</div>`:'';
  page(res,'Empresas',create+filters+table(['Empresa','Contatos','Situação','Última atividade'],data,'Nenhuma empresa encontrada.'),createCompany());
+}
+const contactsPath='/admin/decisores';
+const birthdaysPath='/admin/aniversariantes';
+const contactRoles=['Sócio','Decisor','Sócio e decisor'];
+const contactList=()=>all(`SELECT c.*, p.name AS company FROM portfolio_contacts c
+ JOIN projects p ON p.id=c.project ORDER BY c.name COLLATE NOCASE, p.name COLLATE NOCASE, c.id`);
+const birthdayLabel=value=>value?value.slice(3)+'/'+value.slice(0,2):'—';
+function portfolioContacts(req,res){
+ const contacts=contactList();
+ const selected=contacts.find(contact=>contact.id===req.query.editar);
+ const list=projects();
+ const fields=`${input('name','Nome',selected?.name)}
+  ${select('Empresa','project',[['','Selecione'],...list.map(p=>[p.id,p.name])],selected?.project||'')}
+  ${select('Vínculo','role',contactRoles.map(role=>[role,role]),selected?.role||contactRoles[0])}
+  ${input('email','E-mail (opcional)',selected?.email,'email',false)}
+  ${input('birthday','Aniversário (DD/MM, opcional)',selected?.birthday?birthdayLabel(selected.birthday):'','text',false)}`;
+ const editor=list.length?panel(selected?'Editar contato':'Cadastrar contato',res.locals.form(contactsPath,
+  (selected?`<input type="hidden" name="id" value="${esc(selected.id)}">`:'')+fields+button('Salvar contato'),
+  'admin-contact-form'),selected?link(contactsPath,'Cancelar','admin-action'):''):
+  panel('Cadastrar contato',empty('Cadastre uma empresa para vincular o contato.'),createCompany());
+ const data=contacts.map(c=>cells(esc(c.name),link(projectUrl(c.project),c.company,'admin-action'),esc(c.role),
+  esc(c.email||'—'),birthdayLabel(c.birthday),link(query(contactsPath,{editar:c.id}),'Editar','admin-action')));
+ page(res,'Sócios e decisores',editor+table(['Nome','Empresa','Vínculo','E-mail','Aniversário','Ação'],data,'Nenhum sócio ou decisor cadastrado.'));
+}
+function savePortfolioContact(req,res){
+ const id=text(req.body.id);
+ const project=text(req.body.project);
+ const name=text(req.body.name).trim();
+ const role=text(req.body.role);
+ const email=text(req.body.email).trim();
+ const rawBirthday=text(req.body.birthday).trim();
+ const match=/^(\d{2})\/(\d{2})$/.exec(rawBirthday);
+ const birthday=match?`${match[2]}-${match[1]}`:'';
+ const back=id?query(contactsPath,{editar:id}):contactsPath;
+ if(!name||name.length>300||!contactRoles.includes(role)||!get('SELECT id FROM projects WHERE id=?',project)
+  ||email.length>300||(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+  ||(rawBirthday&&(!birthday||!dateOK('2000-'+birthday)))){
+  return res.locals.go(back,'Confira o nome, a empresa, o vínculo, o e-mail e a data no formato DD/MM.');
+ }
+ if(id){
+  const result=run('UPDATE portfolio_contacts SET project=?,name=?,role=?,email=?,birthday=? WHERE id=?',project,name,role,email,birthday,id);
+  if(!result.changes)return res.locals.go(contactsPath,'Contato não encontrado.');
+ }else{
+  run('INSERT INTO portfolio_contacts (id,project,name,role,email,birthday) VALUES (?,?,?,?,?,?)',randomUUID(),project,name,role,email,birthday);
+ }
+ return res.locals.go(contactsPath,'Contato salvo.');
+}
+function portfolioBirthdays(_req,res){
+ const day=today().slice(5);
+ const entries=contactList().filter(contact=>contact.birthday).sort((a,b)=>
+  Number(a.birthday<day)-Number(b.birthday<day)||a.birthday.localeCompare(b.birthday));
+ const data=entries.map(c=>cells(birthdayLabel(c.birthday),esc(c.name),link(projectUrl(c.project),c.company,'admin-action'),esc(c.role)));
+ page(res,'Aniversariantes',table(['Dia e mês','Nome','Empresa','Vínculo'],data,'Nenhum aniversário cadastrado.'),
+  link(contactsPath,'Gerenciar contatos','button'));
 }
 const dateString=date=>date.toISOString().slice(0,10);
 function addDays(day,days){
@@ -272,6 +327,9 @@ function requests(req,res){
 export function adminDashboard(app){
  app.get('/admin',overview);
  app.get('/admin/empresas',companies);
+ app.get(contactsPath,portfolioContacts);
+ app.post(contactsPath,savePortfolioContact);
+ app.get(birthdaysPath,portfolioBirthdays);
  app.get('/admin/agenda',agenda);
  app.get('/admin/financeiro',finances);
  app.get('/admin/solicitacoes',requests);

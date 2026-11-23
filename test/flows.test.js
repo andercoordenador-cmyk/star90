@@ -76,7 +76,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal(await login(admin,'admin@example.test','Estrela-admin-90!'),'/admin');
  assert.equal((await admin('/entrar')).location,'/admin');
  assert.equal(((await admin('/admin/solicitacoes')).html.match(/Pessoa Teste/g)||[]).length,1);
- for(const path of ['/admin','/admin/empresas','/admin/agenda','/admin/financeiro','/admin/solicitacoes']){
+ for(const path of ['/admin','/admin/empresas','/admin/decisores','/admin/aniversariantes','/admin/agenda','/admin/financeiro','/admin/solicitacoes']){
   const screen=await admin(path);
   assert.equal(screen.status,200);
   assert.ok(screen.html.includes('href="'+path+'" aria-current="page"'));
@@ -99,6 +99,18 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(picker.html,/Escolher empresa · Documentos/);
  assert.match(picker.html,/aria-label="Área do Cliente"/);
  const companyId=project.split('/').at(-1);
+ const newContact={project:companyId,name:'Sócio Teste',role:'Sócio',email:'socio@example.test',birthday:'31/02'};
+ assert.equal((await admin('/admin/decisores',newContact)).status,303);
+ assert.doesNotMatch((await admin('/admin/aniversariantes')).html,/Sócio Teste/);
+ assert.equal((await admin('/admin/decisores',{...newContact,birthday:'29/02'})).status,303);
+ const contacts=(await admin('/admin/decisores')).html;
+ assert.match(contacts,/Sócio Teste.*socio@example.test.*29\/02/s);
+ assert.match((await admin('/admin/aniversariantes')).html,/29\/02.*Sócio Teste.*Empresa Teste/s);
+ const editUrl=contacts.match(/href="(\/admin\/decisores\?editar=[^"]+)"/)[1];
+ const contactId=new URL(editUrl,'https://example.test').searchParams.get('editar');
+ assert.equal((await admin('/admin/decisores',{...newContact,id:contactId,birthday:''})).status,303);
+ assert.doesNotMatch((await admin('/admin/aniversariantes')).html,/Sócio Teste/);
+
  const chosen=await admin(clientMenu+'/documentos?empresa='+companyId);
  const adminClient=project+'/area-cliente';
  assert.equal(chosen.location,adminClient+'/documentos');
