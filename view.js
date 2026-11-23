@@ -33,7 +33,7 @@ function portalHeader(isAdmin,user,csrf){
    <a class="admin-toolbar-control" href="/admin/solicitacoes" aria-label="Solicitações">${topIcon('inbox')}</a>
    <details class="admin-account-menu">
     <summary><span class="admin-account-avatar" aria-hidden="true">${esc(initials)}</span>
-     <span class="admin-account-name"><strong>${esc(name)}</strong><small>${isAnderson?'Especialista CS':'Administração'}</small></span>${topIcon('chevron')}</summary>
+     <span class="admin-account-name"><strong>${esc(name)}</strong><small>${isAnderson?'Consultor':'Administração'}</small></span>${topIcon('chevron')}</summary>
     <div class="admin-account-panel"><p>${esc(user.email)}</p>${themePicker}${logout}</div>
    </details>
   </div></header>`;
