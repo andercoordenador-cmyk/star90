@@ -161,11 +161,11 @@ export function videoRoutes(router,admin){
   if(!admin)return res.sendStatus(403);
   const {action}=req.body;
   if(!['open','close'].includes(action))return res.sendStatus(400);
-  if(action==='open'&&!embeddedEnabled())return res.locals.go(req.root,'Configure o serviço de vídeo no Render.');
+  if(action==='open'&&!embeddedEnabled())return res.locals.go(req.root+(req.body.origem==='avulsa'?'/reunioes/avulsa':''),'Configure o serviço de vídeo no Render.');
   tx(()=>{
    const active=read(req.project.id,'videoCall')?.data;
    const room=stageId.test(active?.room||'');
-   if(action==='open'&&!room)save(req.project.id,'videoCall','main',{room:newRoom()},req.user.email);
+   if(action==='open'&&!room)save(req.project.id,'videoCall','main',{...active,room:newRoom()},req.user.email);
    if(action==='close'&&room)save(req.project.id,'videoCall','main',{room:null},req.user.email);
   });
   res.locals.go(action==='open'?req.root+'/videochamada':req.root+'/reunioes',action==='close'?'Sala retirada da área da empresa.':'');

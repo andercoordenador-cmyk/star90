@@ -433,6 +433,11 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.ok((await admin(project)).html.includes('href="'+instantPath+'">+ Reunião avulsa'));
  assert.match((await admin(instantPath)).html,/Reunião avulsa · Empresa Teste.*Gerar link do Meet/s);
  assert.equal((await manager(instantPath)).status,403);
+ assert.match((await admin(instantPath)).html,/Abrir reunião em vídeo.*Usar Google Meet/s);
+ const videoFromInstant=await admin(project+'/videochamada/incorporada',{action:'open',origem:'avulsa'});
+ assert.equal(videoFromInstant.location,project+'/videochamada');
+ assert.match((await admin(videoFromInstant.location)).html,/8x8\.vc/);
+
  const instant=await admin(project+'/agenda/avulsa',{});
  assert.equal(instant.location,instantPath);
  assert.match((await admin(instant.location)).html,/Concluir geração do link/);

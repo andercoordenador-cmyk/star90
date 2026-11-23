@@ -71,6 +71,9 @@ function instantMeetingPage(req,res){
  const {email}=req.user;
  const meeting=instantRecord(req.project.id,email);
  const root=req.root;
+ const embedded=embeddedEnabled();
+ const videoAction=embedded?res.locals.form(root+'/videochamada/incorporada',
+  '<input type="hidden" name="action" value="open"><input type="hidden" name="origem" value="avulsa">'+button('Abrir reunião em vídeo'),''):'';
  const integration=account(email);
  const active=meeting?.expires>Date.now()&&meeting.google===integration?.google_email;
  const ready=active&&meeting.url;
@@ -89,7 +92,7 @@ function instantMeetingPage(req,res){
  else if(ready){
   content=`<label for="instant-meet-link">Link do Google Meet</label><input id="instant-meet-link" readonly value="${esc(meeting.url)}">
   <div class="admin-meet-links"><button type="button" class="admin-secondary" data-copy="instant-meet-link" data-copy-success="Link copiado." data-copy-failure="Selecione e copie o link acima.">Copiar link</button>
-  <a class="button" href="${esc(meeting.url)}" target="_blank" rel="noopener noreferrer">Entrar como anfitrião</a><p role="status"></p></div>`;
+  <a class="button" href="${esc(meeting.url)}" target="_blank" rel="noopener noreferrer">Entrar como anfitrião no Meet</a><p role="status"></p></div>`;
  }else{
   content='<p>Gere um link do Google Meet para esta empresa.</p>'+
    res.locals.form(root+'/agenda/avulsa',button(pending?'Concluir geração do link':'Gerar link do Meet'),'');
@@ -103,7 +106,9 @@ function instantMeetingPage(req,res){
    ).join('')}</ol>
    <h1>Reunião avulsa · ${esc(req.project.name)}</h1>
    <p class="instant-meeting-date">${esc(date)}${active?' · '+esc(time):''}</p>
-   <div class="instant-meeting-actions">${content}</div>
+   <div class="instant-meeting-actions">${videoAction}
+    ${embedded?`<details class="video-manage"><summary>Usar Google Meet</summary>${content}</details>`:content}
+   </div>
    <dl class="instant-meeting-facts">
     <div><dt>Horário de Brasília</dt><dd>${esc(time)}</dd></div>
     <div><dt>Consultor</dt><dd>${isConsultant(email)?'Anderson Magalhães':esc(email)}</dd></div>
@@ -118,7 +123,7 @@ function instantMeetingPage(req,res){
   <div class="instant-meeting-overview" aria-label="Resumo da reunião">
    <div class="panel"><span>Status</span><strong>${status}</strong></div>
    <div class="panel"><span>Duração prevista</span><strong>${active?`${Math.round((Date.parse(meeting.end+'Z')-Date.parse(meeting.start+'Z'))/60000)} min`:'—'}</strong></div>
-   <div class="panel"><span>Plataforma</span><strong>Google Meet</strong></div>
+   <div class="panel"><span>Plataforma</span><strong>${embedded?'Sala STAR 90':'Google Meet'}</strong></div>
   </div>
  </div></section>`);
 }
