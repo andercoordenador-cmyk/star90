@@ -457,3 +457,8 @@
 @media (max-width: 840px) {
   .admin-agenda-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+.admin-client-menu { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.admin-client-menu h2 { margin: 0 .85rem .35rem; color: var(--muted); font-size: .85rem; }
+.admin-sidebar .admin-client-menu a { gap: .65rem; }
+.picker-form { max-width: 36rem; }

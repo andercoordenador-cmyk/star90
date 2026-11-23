@@ -9,9 +9,9 @@ import {rateLimit} from 'express-rate-limit';
 import {randomUUID} from 'node:crypto';
 import {parseArgs} from 'node:util';
 import {z} from 'zod';
-import {get,run,tx,save,list,enqueue} from './db.js';
+import {get,all,run,tx,save,list,enqueue} from './db.js';
 import {secret,hash,same,password,verify,validPassword,sessions,recoverAdmin} from './auth.js';
-import {esc,input,area,button,form,layout,landing,loginView,billInfo} from './view.js';
+import {esc,input,area,button,form,layout,landing,loginView,billInfo,clientSections} from './view.js';
 import {dateOK} from './method.js';
 import {operations} from './operations.js';
 import {startWorker} from './worker.js';
@@ -166,16 +166,39 @@ adminProjects.post('/convite',throttle(12),(req,res)=>{
  if(demo&&!process.env.SMTP_URL)return authPage(res,'Convite de demonstração',`<a href="${path}">Abrir link de definição de senha</a><p>Validade de 72 horas.</p><a href="${req.root}">Voltar ao projeto</a>`);
  res.locals.go(req.root,'Convite registrado para envio.');
 });
+app.get(['/admin/area-cliente','/admin/area-cliente/:section'],(req,res)=>{
+ const section=req.params.section?'/'+req.params.section:'';
+ const menu=clientSections.find(([path])=>path===section);
+ if(!menu)return res.sendStatus(404);
+ const route='/admin/area-cliente'+section;
+ const requested=typeof req.query.empresa==='string'?req.query.empresa:null;
+ const selectedId=requested??(req.query.trocar==='1'?null:req.session.adminClientCompany);
+ const company=selectedId&&get('SELECT id FROM projects WHERE id=?',selectedId);
+ if(company)return res.redirect('/admin/projetos/'+encodeURIComponent(company.id)+'/area-cliente'+section);
+ const projects=all('SELECT id,name FROM projects ORDER BY name COLLATE NOCASE');
+ const picker=projects.length?`<form class="panel picker-form" action="${route}">
+  <label>Empresa<select name="empresa" required><option value="">Selecione uma empresa</option>
+  ${projects.map(p=>`<option value="${esc(p.id)}"${p.id===req.session.adminClientCompany?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>${button('Continuar')}</form>`:
+  '<p>Nenhuma empresa cadastrada.</p><a class="button" href="/admin/empresas?nova=1#cadastro">+ Nova empresa</a>';
+ res.locals.page(menu[1],`<section class="admin-content"><div class="wrap"><h1>Área do Cliente</h1><h2>Escolher empresa · ${menu[1]}</h2>${picker}</div></section>`);
+});
 const client=express.Router();
-adminProjects.use('/visualizar-cliente',(req,res,next)=>{
+const clientPreview=(fromAdminMenu)=>(req,res,next)=>{
  if(!['GET','HEAD'].includes(req.method))return res.sendStatus(405);
  const readable=/^\/(?:diagnostico|reunioes|suporte|financeiro(?:\/[a-f0-9-]{36})?|materiais(?:\/apostila)?|documentos(?:\/[a-f0-9-]{36}(?:\/baixar)?)?|fichas\/[1-7]|marcos\/(?:30|60|90)|relatorio(?:\/baixar)?)?\/?$/;
  if(!readable.test(req.path))return res.sendStatus(404);
- req.clientPreview={root:req.root+'/visualizar-cliente',back:req.root};
+ const root=req.root+(fromAdminMenu?'/area-cliente':'/visualizar-cliente');
+ const section='/'+req.path.split('/')[1];
+ const menuSection=clientSections.some(([path])=>path===section)?section:'';
+ if(fromAdminMenu)req.session.adminClientCompany=req.project.id;
+ req.clientPreview={root,back:req.root,admin:fromAdminMenu,name:req.project.name,
+  switchUrl:'/admin/area-cliente'+menuSection+'?trocar=1'};
  req.root=req.clientPreview.root;
  res.locals.form=(_action,body,cls='panel')=>`<div class="${esc(cls)}"><fieldset disabled>${body}</fieldset></div>`;
  next();
-},client);
+};
+adminProjects.use('/visualizar-cliente',clientPreview(false),client);
+adminProjects.use('/area-cliente',clientPreview(true),client);
 app.use('/cliente',client);
 operations(adminProjects,true);operations(client,false);
 finance(adminProjects,true);finance(client,false);
