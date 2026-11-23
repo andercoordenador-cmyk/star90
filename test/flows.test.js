@@ -165,6 +165,11 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await manager(resetLink,{password:'Estrela-nova-90!',confirm:'Estrela-nova-90!'});
  assert.equal(await login(manager,'gestor@example.test','Estrela-nova-90!'),'/cliente');
  await login(other,'vereda@example.test','Estrela-demo-90!');
+ for(const preview of ['/area-cliente','/visualizar-cliente']){
+  for(const section of ['', '/materiais']){
+   assert.match((await admin(project+preview+section)).html,/class="button disc-start"[^>]*>Fazer avaliação DISC/);
+  }
+ }
  const disc='/cliente/materiais/disc';
  for(const destination of ['/cliente','/cliente/materiais']){
   assert.match((await manager(destination)).html,/class="button disc-start"[^>]*>Fazer avaliação DISC/);
@@ -182,6 +187,11 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  for(const destination of ['/cliente','/cliente/materiais']){
   const card=(await manager(destination)).html;
   assert.match(card,/Atividades comerciais em destaque.*Ver meu resultado/s);
+  assert.doesNotMatch(card,/Fazer avaliação DISC/);
+ }
+ for(const preview of ['/area-cliente','/visualizar-cliente']){
+  const card=(await admin(project+preview+'/materiais')).html;
+  assert.match(card,/Atividades comerciais em destaque.*Ver resultado/s);
   assert.doesNotMatch(card,/Fazer avaliação DISC/);
  }
  const recognition='/cliente/materiais/reconhecimento';

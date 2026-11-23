@@ -66,12 +66,12 @@ export function discClientCard(req){
  const row=profile(req.project.id);
  const url=esc(req.root+path);
  let content;
- if(req.clientPreview){
-  content=`<p>Descubra seus dois estilos predominantes no trabalho.</p><a href="${url}">Visualizar avaliação DISC</a>`;
- }else if(!row){
+ if(!row){
   content=`<p>Descubra seus dois estilos predominantes no trabalho.</p><a class="button disc-start" href="${url}">Fazer avaliação DISC</a>`;
- }else if(row.email===req.user.email){
-  content=`<p>${badges(row)}</p><p><strong>Atividades comerciais em destaque</strong><br>${guidanceFor(row)[0]}.</p><a href="${url}">Ver meu resultado</a>`;
+ }else if(req.clientPreview||row.email===req.user.email){
+  const resultUrl=req.clientPreview?esc(req.clientPreview.back+'/disc'):url;
+  const label=req.clientPreview?'Ver resultado':'Ver meu resultado';
+  content=`<p>${badges(row)}</p><p><strong>Atividades comerciais em destaque</strong><br>${guidanceFor(row)[0]}.</p><a href="${resultUrl}">${label}</a>`;
  }else{
   content='<p>O responsável desta empresa já concluiu a avaliação.</p>';
  }
