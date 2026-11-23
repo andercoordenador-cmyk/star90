@@ -170,6 +170,27 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
    assert.match((await admin(project+preview+section)).html,/class="button disc-start"[^>]*>Fazer avaliação DISC/);
   }
  }
+ const salesDashboard='/cliente/dashboard';
+ const salesPeriod='2099-11';
+ const dashboardUrl=salesDashboard+'?periodo='+salesPeriod;
+ const salesEntry={period:salesPeriod,version:'0',opportunities:'48',proposals:'20',sales:'8',sold:'42000',goal:'60000',
+  seller:'Ana',sellerGoal:'60000',sellerSold:'42000',sumGoals:'1'};
+ assert.match((await manager('/cliente')).html,/href="\/cliente\/dashboard">Dashboard/);
+ assert.match((await manager(dashboardUrl)).html,/Nenhum dado comercial enviado/);
+ assert.equal((await manager(salesDashboard,salesEntry)).location,dashboardUrl);
+ const salesPage=(await manager(dashboardUrl)).html;
+ assert.match(salesPage,/70% da meta/);
+ assert.match(salesPage,/40%/);
+ assert.match(salesPage,/Metas por vendedor.*Ana/s);
+ assert.match(salesPage,/Incluir metas por vendedor/);
+ assert.equal((await manager(salesDashboard,{...salesEntry,sold:'1'})).location,dashboardUrl+'&editar=1');
+ const brandRoute=project+'/dashboard/marca';
+ assert.equal((await admin(brandRoute,{color:'#185A89'})).location,project+'/dashboard');
+ const adminSales=(await admin(project+'/dashboard?periodo='+salesPeriod)).html;
+ assert.match(adminSales,/185A89/);
+ assert.match(adminSales,/Ver histórico de envios/);
+ assert.doesNotMatch(adminSales,/>Enviar dados</);
+ assert.equal((await manager(salesDashboard+'/marca',{color:'#ffffff'})).status,404);
  const disc='/cliente/materiais/disc';
  for(const destination of ['/cliente','/cliente/materiais']){
   assert.match((await manager(destination)).html,/class="button disc-start"[^>]*>Fazer avaliação DISC/);

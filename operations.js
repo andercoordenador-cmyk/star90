@@ -110,7 +110,7 @@ export function operations(router,isAdmin){
    return `<li${complete?' data-complete':''}>${href(root,'/marcos/'+n,'Dia '+n)}<span class="admin-meta">${complete?'Validado':start?localDate(milestone(start,n)):'A definir'}</span></li>`;
   }).join('');
   res.locals.page('Visão geral',`<section class="admin-content"><div class="wrap">
-   <div class="client-title"><h1>Visão geral</h1><p>${esc(name)}</p></div>
+   <div class="client-title admin-heading"><div><h1>Visão geral</h1><p>${esc(name)}</p></div><a class="button" href="${esc(root)}/dashboard">Dashboard</a></div>
    <div class="client-dashboard">
     ${discClientCard(req)}
     <div class="panel"><h2>Próximo passo</h2><p>${nextText}</p>${nextAction}</div>
