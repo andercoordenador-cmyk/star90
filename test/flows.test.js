@@ -436,7 +436,9 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match((await admin(instantPath)).html,/Abrir reunião em vídeo.*Usar Google Meet/s);
  const videoFromInstant=await admin(project+'/videochamada/incorporada',{action:'open',origem:'avulsa'});
  assert.equal(videoFromInstant.location,project+'/videochamada');
- assert.match((await admin(videoFromInstant.location)).html,/8x8\.vc/);
+ const hostRoom=await admin(videoFromInstant.location);
+ assert.match(hostRoom.html,/AM Consultoria.*Convidar cliente.*class="video-stage".*8x8\.vc/s);
+ assert.doesNotMatch(hostRoom.html,/class="admin-sidebar"/);
 
  const instant=await admin(project+'/agenda/avulsa',{});
  assert.equal(instant.location,instantPath);
