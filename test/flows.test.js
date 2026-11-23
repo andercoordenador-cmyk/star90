@@ -178,7 +178,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal(linked.location,project);
  assert.match((await admin(project)).html,/value="cus_1234"/);
  assert.match((await admin(project)).html,/Acesso do cliente.*Gerar link de acesso/s);
- const manualInvite=await admin(project+'/convite',{email:'gestor@example.test',delivery:'link'});
+ const manualInvite=await admin(project+'/convite',{email:'gestor@example.test',name:'Mariana Costa',delivery:'link'});
  const manualLink=manualInvite.html.match(/value="http:\/\/127\.0\.0\.1:\d+(\/senha\/[^"]+)"/)?.[1];
  assert.ok(manualLink);
  assert.equal((await manager(manualLink)).status,200);
@@ -206,6 +206,13 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await manager(resetLink);
  await manager(resetLink,{password:'Estrela-90!b',confirm:'Estrela-90!b'});
  assert.equal(await login(manager,'gestor@example.test','Estrela-90!b'),'/cliente');
+ const customerHome=await manager('/cliente');
+ assert.match(customerHome.html,/aria-current="page">Início/);
+ assert.match(customerHome.html,/<h1>(Bom dia|Boa tarde|Boa noite), Mariana!/);
+ assert.equal((await manager('/cliente/nome',{name:'Marina Costa'})).location,'/cliente');
+ assert.match((await manager('/cliente')).html,/<h1>(Bom dia|Boa tarde|Boa noite), Marina!/);
+ assert.doesNotMatch((await admin(project+'/visualizar-cliente')).html,/<h1>[^<]*Marina/);
+
  await login(other,'vereda@example.test','Estrela-demo-90!');
  for(const preview of ['/area-cliente','/visualizar-cliente']){
   for(const section of ['', '/materiais']){

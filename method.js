@@ -28,6 +28,10 @@ export const checks = [
  ['Comparativo feito e proposta da abertura revisitada.','Gestor conduziu uma revisão e recebeu a rotina documentada.','Relatório apresentado e próxima reunião agendada.']
 ];
 export const today = () => new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+export function timeGreeting(now=new Date()){
+ const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(now));
+ return hour<12?'Bom dia':hour<18?'Boa tarde':'Boa noite';
+}
 export const dateOK = value => /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10)===value;
 export const dayDiff = (from,to) => (Date.parse(to)-Date.parse(from))/86400000;
 export const milestone = (start,day) => new Date(Date.parse(start)+(day-1)*86400000).toISOString().slice(0,10);

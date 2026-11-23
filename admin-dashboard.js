@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {supportInbox,updateSupportRequest} from './support.js';
 import {all,get,run} from './db.js';
 import {open,negotiating} from './finance.js';
-import {dateOK,localDate,today} from './method.js';
+import {dateOK,localDate,today,timeGreeting} from './method.js';
 import {embeddedEnabled} from './video.js';
 import {button,currency,esc,input,statusNames,companyStatus,companyActivity,isConsultant} from './view.js';
 
@@ -92,8 +92,7 @@ function overview(req,res){
  const automations=rows(attention,j=>detail(j.kind,`${j.status==='failed'?'Falhou':'Aguardando'} · ${j.tries} tentativa(s)`),'Nenhuma pendência de entrega.');
  const date=new Date(day+'T12:00:00Z');
  const fullDate=new Intl.DateTimeFormat('pt-BR',{dateStyle:'full',timeZone:'UTC'}).format(date);
- const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date()));
- const greeting=hour<12?'Bom dia':hour<18?'Boa tarde':'Boa noite';
+ const greeting=timeGreeting();
  const consultant=isConsultant(req.user.email);
  const monthLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(date);
  const metrics=[

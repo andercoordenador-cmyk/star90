@@ -180,7 +180,10 @@ adminProjects.post('/convite',throttle(12),(req,res)=>{
  const address=email.safeParse(req.body.email);
  if(!address.success||get('SELECT email FROM users WHERE email=?',address.data))return res.locals.go(req.root,'Confira se o e-mail é válido e ainda está disponível.');
  const manual=req.body.delivery==='link';
+ const name=typeof req.body.name==='string'?req.body.name.trim():'';
+ if(name.length>300)return res.locals.go(req.root+'#acesso-cliente','Informe um nome de até 300 caracteres.');
  const path=tx(()=>{
+  if(name)save(req.project.id,'clientName',address.data,{name},req.user.email);
   const path=issue(address.data,req.project.id,'invite',!manual);
   save(req.project.id,'clientInvite','main',{email:address.data,hash:hash(path.slice('/senha/'.length)),manual},req.user.email);
   return path;

@@ -5,7 +5,7 @@ import {calendarMeetingDate,calendarPanel,instantMeetingPanel} from './calendar.
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {get,all,tx,save,read,list,enqueue} from './db.js';
-import {diagnostic,sheets,checks,today,dayDiff,dateOK,milestone,localDate,metrics} from './method.js';
+import {diagnostic,sheets,checks,today,dayDiff,dateOK,milestone,localDate,metrics,timeGreeting} from './method.js';
 import {esc,input,area,button,billInfo,companyPage,companyActivity} from './view.js';
 import {bills} from './finance.js';
 const text=(body,name)=>typeof body[name]==='string'?body[name].trim().slice(0,2000):'';
@@ -109,7 +109,7 @@ function clientAccess(req,res){
   ${token&&token.expires>Date.now()&&job?.status==='failed'?' · Falha no envio por e-mail':''}</p>`:
   '<p>Informe o e-mail da pessoa responsável para liberar o acesso.</p>';
  return `<section class="panel" id="acesso-cliente"><h2>Acesso do cliente</h2>${detail}${res.locals.form(req.root+'/convite',
-  input('email','E-mail do gestor',active?'':invite?.email,'email')+`<div class="client-actions">${button(invite&&!active?'Reenviar convite':'Publicar convite')}
+  input('name','Nome do empresário (opcional)','','text',false)+input('email','E-mail do gestor',active?'':invite?.email,'email')+`<div class="client-actions">${button(invite&&!active?'Reenviar convite':'Publicar convite')}
   <button class="admin-secondary" name="delivery" value="link">Gerar link de acesso</button></div>`,'')}</section>`;
 }
 function videoPanel(req,res,isAdmin){
@@ -137,6 +137,14 @@ function isUpcomingMeeting(meeting){
 }
 function openActions(id){
  return list(id,'sheet4').flatMap(meeting=>meeting.data.actions||[]).filter(a=>!a.done).sort((a,b)=>a.due.localeCompare(b.due));
+}
+function clientName(req){
+ if(req.clientPreview)return '';
+ const {id}=req.project;
+ const {email}=req.user;
+ return read(id,'clientName',email)?.data.name||
+  get('SELECT name FROM disc_profiles WHERE project=? AND email=?',id,email)?.name||
+  get('SELECT name FROM portfolio_contacts WHERE project=? AND lower(email)=lower(?) ORDER BY id LIMIT 1',id,email)?.name||'';
 }
 export function operations(router,isAdmin){
  videoRoutes(router,isAdmin);
@@ -185,8 +193,13 @@ export function operations(router,isAdmin){
    const complete=read(id,'milestone',String(n))?.data.approved;
    return `<li${complete?' data-complete':''}>${href(root,'/marcos/'+n,'Dia '+n)}<span class="admin-meta">${complete?'Validado':start?localDate(milestone(start,n)):'A definir'}</span></li>`;
   }).join('');
-  res.locals.page('Visão geral',`<section class="admin-content"><div class="wrap">
-   <div class="client-title admin-heading"><div><h1>Visão geral</h1><p>${esc(name)}</p></div><a class="button" href="${esc(root)}/dashboard">Dashboard</a></div>
+  const person=clientName(req);
+  const firstName=person.trim().split(/\s+/u)[0];
+  const nameForm=req.clientPreview?'':res.locals.form(root+'/nome',
+   input('name','Seu nome',person)+button('Salvar nome'),'company-profile-form');
+  res.locals.page('Início',`<section class="admin-content"><div class="wrap">
+   <div class="client-title admin-heading"><div class="admin-welcome"><h1>${req.clientPreview?'Início':timeGreeting()+(firstName?', '+esc(firstName):'')+'!'} ${req.clientPreview?'':'<span aria-hidden="true">👋</span>'}</h1><p class="admin-meta">${esc(name)}</p></div><a class="button" href="${esc(root)}/dashboard">Dashboard</a></div>
+   ${!person&&!req.clientPreview?`<section class="panel"><h2>Como podemos chamar você?</h2>${nameForm}</section>`:''}
    <div class="client-dashboard">
     ${discClientCard(req)}
     <div class="panel"><h2>Próximo passo</h2><p>${nextText}</p>${nextAction}</div>
@@ -195,7 +208,8 @@ export function operations(router,isAdmin){
     <div class="panel"><h2>Seu ciclo de 90 dias</h2><ol class="client-milestones">${cycle}</ol></div>
     <div class="panel"><h2>Financeiro</h2><p>${openBills.length===0?'Nenhuma cobrança em aberto.':openBills.length===1?'1 cobrança em aberto.':openBills.length+' cobranças em aberto.'}</p>
      ${openBills[0]?`<p>${billInfo(openBills[0])}</p>`:''}${href(root,'/financeiro','Ver cobranças')}</div>
-   </div><details><summary>Detalhes do projeto</summary>${summary}${body}</details></div></section>`);
+   </div>${person&&nameForm?`<details><summary>Editar meu nome</summary>${nameForm}</details>`:''}
+   <details><summary>Detalhes do projeto</summary>${summary}${body}</details></div></section>`);
  });
  if(isAdmin){
   router.post('/perfil',(req,res)=>{
@@ -226,6 +240,12 @@ export function operations(router,isAdmin){
   });
  }
  if(!isAdmin){
+  router.post('/nome',(req,res)=>{
+   const name=text(req.body,'name');
+   if(!name||name.length>300)return res.locals.go(req.root,'Informe seu nome.');
+   save(req.project.id,'clientName',req.user.email,{name},req.user.email);
+   return res.locals.go(req.root,'Nome atualizado.');
+  });
   router.get('/reunioes',(req,res)=>res.locals.page('Reuniões',section('Reuniões',videoPanel(req,res,false))));
   router.get('/materiais',(req,res)=>{
    const released=read(req.project.id,'material')?.data.released;
