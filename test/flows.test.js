@@ -165,6 +165,14 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await manager(resetLink,{password:'Estrela-nova-90!',confirm:'Estrela-nova-90!'});
  assert.equal(await login(manager,'gestor@example.test','Estrela-nova-90!'),'/cliente');
  await login(other,'vereda@example.test','Estrela-demo-90!');
+ const disc='/cliente/materiais/disc';
+ assert.match((await manager(disc)).html,/Seu nome completo/);
+ const tied={name:'Mariana Souza',q0:'D',q1:'D',q2:'D',q3:'D',q4:'I',q5:'I',q6:'S',q7:'S'};
+ assert.equal((await manager(disc,tied)).location,disc+'/desempate');
+ assert.equal((await manager(disc+'/desempate',{style0:'C'})).location,disc+'/desempate');
+ assert.equal((await manager(disc+'/desempate',{style0:'I'})).location,disc);
+ assert.match((await manager(disc)).html,/disc-d.*Dominância[\s\S]*disc-i.*Influência/);
+ assert.match((await admin(project)).html,/Responsável · Mariana Souza.*disc-d.*disc-i/);
  const recognition='/cliente/materiais/reconhecimento';
  assert.match((await manager('/cliente/materiais')).html,/Iniciar avaliação/);
  assert.match((await manager(recognition)).html,/name="shareResult".*name="allowContact"/s);
