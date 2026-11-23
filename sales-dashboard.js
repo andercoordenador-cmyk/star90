@@ -52,6 +52,23 @@ function entryForm(res,root,period,record){
  ${button('Salvar dados')}`,'panel sales-entry');
 }
 
+function executivePlan(data,days){
+ const sellersTotal=data.sellers.reduce((sum,seller)=>sum+seller.sold,0);
+ const difference=data.sellers.length?Math.abs(sellersTotal-data.sold):0;
+ const decision=difference?{
+  title:'Validar o total vendido',
+  detail:`Equipe: ${money(data.sold)} · Vendedores: ${money(sellersTotal)}`,
+  note:`Diferença a conciliar: ${money(difference)}`
+ }:!data.goal?{title:'Definir a meta de vendas',detail:'Acorde a meta do período com a equipe.'}
+ :data.sold>=data.goal?{title:'Manter o ritmo comercial',detail:'Revise o que funcionou e prepare o próximo período.'}
+ :!days?{title:'Revisar o fechamento do mês',detail:'Identifique as causas do desvio e as oportunidades que seguem abertas.'}
+ :{title:'Priorizar negociações com chance de fechar',detail:'Revise o valor e o próximo passo das propostas em aberto.'};
+ const first=['Hoje','Gestor',difference?'Conciliar os totais de vendas':decision.title];
+ const next=['Próximo dia útil','Vendedores',!days?'Replanejar as oportunidades em aberto':data.proposals?'Retomar propostas prioritárias':'Qualificar oportunidades e preparar propostas'];
+ const follow=['Diariamente','Gestor e equipe',!days?'Acompanhar as ações do novo período':'Atualizar vendas e revisar o avanço da meta'];
+ return {decision,actions:[first,next,follow],provisional:Boolean(difference)};
+}
+
 function dashboard(data,period,company,brand,isTest){
  const days=workdaysLeft(period,today());
  const pending=gap(data.goal,data.sold);
@@ -60,17 +77,24 @@ function dashboard(data,period,company,brand,isTest){
  const status=!data.goal?'Meta não definida':!pending?'Meta atingida':!days?'Meta encerrada':percent+'% da meta';
  const remainingLabel=pending&&!days?'Faltaram':'Faltam';
  const sellerData=data.sellers.map(seller=>[seller.name,money(seller.goal),money(seller.sold),money(gap(seller.goal,seller.sold)),pace(gap(seller.goal,seller.sold),days)]);
+ const plan=executivePlan(data,days);
  const report={
-  company,isTest,period:periodLabel(period),color:effectiveColor(brand.color),logo:brand.logo||'',
+  company,isTest,plan,period:periodLabel(period),color:effectiveColor(brand.color),logo:brand.logo||'',
   percent,status,sold:money(data.sold),goal:money(data.goal),pending:money(pending),remainingLabel,days,daily:pace(pending,days),
   metrics:[...metrics.map(([key,label])=>[label,String(data[key])]),['Conversão',conversion]],sellers:sellerData
  };
- return `<section class="panel sales-goal"><h2>Meta da equipe</h2>
- <div class="sales-goal-heading"><p><strong>${report.sold}</strong> de ${report.goal}</p><b>${status}</b></div>
+ return `<section class="panel sales-goal" aria-label="Meta da equipe">
+ <div class="sales-executive-hero"><div><h2>${status}</h2>
  <progress aria-label="Progresso da meta" max="100" value="${Math.min(100,percent)}"></progress>
- <div class="sales-metrics"><div>${remainingLabel}<strong>${report.pending}</strong></div>
- <div>Dias úteis restantes<strong>${days}</strong></div><div>Ritmo necessário por dia útil<strong>${report.daily}</strong></div></div></section>
- <div class="sales-metrics">${report.metrics.map(([label,value])=>`<div class="panel"><strong>${value}</strong>${label}</div>`).join('')}</div>
+ <p>${report.sold} vendidos de ${report.goal}</p></div>
+ <div class="sales-executive-pace"><div><strong>${report.pending}</strong>${remainingLabel} para atingir a meta</div>
+ <div><strong>${report.daily}</strong>Ritmo por dia útil · ${days} dias úteis restantes</div></div></div>
+ ${plan.provisional?'<p class="sales-provisional">Saldo e ritmo diário provisórios até a conciliação.</p>':''}</section>
+ <div class="panel sales-metrics">${report.metrics.map(([label,value])=>`<div><strong>${value}</strong>${label}</div>`).join('')}</div>
+ <div class="sales-executive-plan">
+ <section class="panel"><h2>Decisão da diretoria</h2><h3>${plan.decision.title}</h3><p>${plan.decision.detail}</p>
+ ${plan.decision.note?`<p><strong>${plan.decision.note}</strong></p>`:''}</section>
+ <section class="panel"><h2>Plano de ação</h2><ol>${plan.actions.map(([when,owner,action])=>`<li><strong>${when}</strong> · ${owner}<br>${action}</li>`).join('')}</ol></section></div>
  ${sellerData.length?`<section class="panel"><h2>Metas por vendedor</h2><div class="admin-table"><table>
  <thead><tr>${['Vendedor','Meta','Vendido','Falta','Por dia útil'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
  <tbody>${sellerData.map(([name,...values])=>`<tr><th scope="row">${esc(name)}</th>${values.map(value=>`<td>${value}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`:''}
@@ -118,7 +142,7 @@ export function salesDashboardRoutes(client,admin){
     ${editing?`<section id="enviar"><h2>Enviar dados</h2>${entryForm(res,root,period,record)}</section>`:''}
     ${record?dashboard(record.data,period,req.project.name,brand,isTest):'<p class="panel">Nenhum dado comercial enviado neste período.</p>'}
     ${history.length?`<details class="panel"><summary>Ver histórico de envios</summary><ul>${history.map(({at,data})=>`<li>${new Date(at.replace(' ','T')+'Z').toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})} · ${money(JSON.parse(data).sold)} vendidos</li>`).join('')}</ul></details>`:''}
-    ${branding}</div></section><script src="/sales-dashboard.js" defer></script>`);
+    ${branding}</div></section><script src="/sales-dashboard.js?v=2" defer></script>`);
   });
   if(!isAdmin||isTest)router.post(path,(req,res)=>{
    const root=req.root+path;

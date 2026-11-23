@@ -199,9 +199,10 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const dashboardPreview=(await admin(testDashboard+'?periodo='+salesPeriod+'&editar=1')).html;
  assert.match(dashboardPreview,/Modo de teste.*Salvar dados/s);
  assert.doesNotMatch(dashboardPreview,/Identidade visual da empresa|42\.000/);
- assert.equal((await admin(testDashboard,{...salesEntry,opportunities:'99'})).location,testDashboard+'?periodo='+salesPeriod);
+ assert.equal((await admin(testDashboard,{...salesEntry,opportunities:'99',sellerSold:'49000'})).location,testDashboard+'?periodo='+salesPeriod);
  const testReport=(await admin(testDashboard+'?periodo='+salesPeriod)).html;
  assert.match(testReport,/isTest&quot;:true/);
+ assert.match(testReport,/Saldo e ritmo diário provisórios.*Validar o total vendido.*Diferença a conciliar.*7.000,00.*Plano de ação/s);
  assert.match(testReport,/>99<\/strong>Oportunidades/);
  assert.doesNotMatch((await manager(dashboardUrl)).html,/>99<\/strong>Oportunidades/);
  assert.doesNotMatch((await admin(project+'/dashboard?periodo='+salesPeriod)).html,/>99<\/strong>Oportunidades/);

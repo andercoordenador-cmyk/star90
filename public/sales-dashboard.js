@@ -85,7 +85,7 @@ async function renderReport(report,withSellers){
  const canvas=document.createElement('canvas');
  const rows=withSellers?report.sellers:[];
  canvas.width=1200;
- canvas.height=630+(rows.length?95+rows.length*50:0);
+ canvas.height=675+(rows.length?110+rows.length*50:0);
  const ctx=canvas.getContext('2d');
  ctx.fillStyle='#191919';
  ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -110,36 +110,51 @@ async function renderReport(report,withSellers){
    // The company name still identifies the image if its logo cannot load.
   }
  }
- text('Dashboard comercial',56,76,44,850,'#fff',700);
- text(report.company,56,119,30,850);
- text(report.period+(report.isTest?' · Modo de teste':''),56,155,23);
- ctx.fillStyle='#282828';
- ctx.fillRect(56,185,1088,252);
- text('Meta da equipe',80,233,28,650,'#fff',700);
- text(report.sold+' de '+report.goal,80,290,41,800,'#fff',700);
- text(report.status,80,330,25);
+ text('Desempenho comercial',56,76,44,850,'#fff',700);
+ text(report.company+' · '+report.period+(report.isTest?' · Modo de teste':''),56,123,23,850,'#d4d4d4');
+ text(report.status,56,213,50,550,'#fff',700);
  ctx.fillStyle='#525252';
- ctx.fillRect(80,354,1040,15);
+ ctx.fillRect(56,237,560,11);
  ctx.fillStyle=report.color;
- ctx.fillRect(80,354,1040*Math.min(100,report.percent)/100,15);
- text(report.remainingLabel+' '+report.pending,80,411,24,354);
- text(report.days+' dias úteis restantes',455,411,24,340);
- text(report.daily==='—'?'Sem ritmo diário':report.daily+' por dia útil',800,411,24,320);
+ ctx.fillRect(56,237,560*Math.min(100,report.percent)/100,11);
+ text(report.sold+' vendidos de '+report.goal,56,285,24,560);
+ text(report.remainingLabel+' '+report.pending,668,195,29,475,'#fff',700);
+ text(report.daily==='—'?'Sem ritmo diário':report.daily+' por dia útil',668,235,25,475);
+ text(report.days+' dias úteis restantes',668,267,21,475,'#d4d4d4');
+ if(report.plan.provisional)text('Saldo e ritmo diário provisórios',668,296,19,475,'#d4d4d4');
+
+ ctx.fillStyle='#262626';
+ ctx.fillRect(56,322,1088,95);
  report.metrics.forEach(([label,value],index)=>{
-  const x=56+index*274;
-  ctx.fillStyle='#282828';
-  ctx.fillRect(x,465,256,105);
-  ctx.fillStyle=report.color;
-  ctx.fillRect(x,465,256,4);
-  text(value,x+16,515,36,224,'#fff',700);
-  text(label,x+16,552,22,224);
+  const x=76+index*270;
+  text(value,x,365,34,225,'#fff',700);
+  text(label,x,393,20,225,'#d4d4d4');
+ });
+
+ ctx.fillStyle='#262626';
+ ctx.fillRect(56,445,505,183);
+ ctx.fillStyle=report.color;
+ ctx.beginPath();
+ ctx.arc(82,478,5,0,Math.PI*2);
+ ctx.fill();
+ text('Decisão da diretoria',98,485,25,440,'#fff',700);
+ text(report.plan.decision.title,76,525,22,465,'#fff',700);
+ text(report.plan.decision.detail,76,557,19,465,'#d4d4d4');
+ if(report.plan.decision.note)text(report.plan.decision.note,76,587,19,465,'#d4d4d4');
+ text('Plano de ação',594,480,27,550,'#fff',700);
+ report.plan.actions.forEach(([when,owner,action],index)=>{
+  const y=506+index*49;
+  ctx.fillStyle='#434343';
+  ctx.fillRect(594,y-11,550,1);
+  text(when+' · '+owner,594,y+8,17,550,'#d4d4d4',700);
+  text(action,594,y+30,19,550);
  });
  if(rows.length){
-  text('Metas por vendedor',56,637,30,1088,'#fff',700);
+  text('Metas por vendedor',56,703,30,1088,'#fff',700);
   const starts=[56,354,552,750,948];
-  ['Vendedor','Meta','Vendido','Falta','Por dia útil'].forEach((label,index)=>text(label,starts[index],677,22,190,'#fff',700));
+  ['Vendedor','Meta','Vendido','Falta','Por dia útil'].forEach((label,index)=>text(label,starts[index],743,22,190,'#fff',700));
   rows.forEach((row,index)=>{
-   const y=721+index*50;
+   const y=787+index*50;
    ctx.fillStyle='#373737';
    ctx.fillRect(56,y-32,1088,1);
    row.forEach((value,col)=>text(value,starts[col],y,22,col===0?280:190));

@@ -523,3 +523,12 @@
 .sales-brand-preview { width: auto; max-width: 14rem; max-height: 6rem; background: #fff; }
 
 .sales-heading [data-dashboard-test] { white-space: nowrap; }
+
+.sales-executive-hero, .sales-executive-plan { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
+.sales-executive-hero h2 { font-size: clamp(2rem, 4vw, 3rem); margin: 0 0 .7rem; }
+.sales-executive-pace { display: grid; gap: .65rem; align-content: center; }
+.sales-executive-pace strong { display: block; font-size: 1.45rem; }
+.sales-executive-plan ol { padding-left: 1.25rem; }
+.sales-executive-plan li { border-top: 1px solid var(--line); padding: .6rem 0; }
+.sales-provisional { margin-bottom: 0; font-weight: 700; }
+.sales-dashboard .sales-metrics strong { color: inherit; }
