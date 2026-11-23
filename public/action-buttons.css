@@ -56,3 +56,47 @@ button:disabled, fieldset:disabled button {
   background: var(--action-hover);
   border-color: var(--action-hover);
 }
+
+.hero .demo {
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border-radius: 16px;
+  box-shadow: none;
+}
+.demo .demo-head {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem .8rem;
+}
+.demo .demo-head h2 {
+  margin: 0;
+  text-wrap: balance;
+}
+.demo .badge {
+  font-size: .75rem;
+  line-height: 1.35;
+}
+.demo .demo-tabs {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(.3rem, 1vw, .55rem);
+  margin-block: 1rem .75rem;
+}
+.demo-tabs button {
+  padding-inline: .25rem;
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.demo-tabs button[aria-pressed="false"]:hover {
+  background: #213953;
+  border-color: #627791;
+}
+.demo-tabs button:focus-visible {
+  outline: 2px solid #f5e1a4;
+  outline-offset: 2px;
+}
+.demo .demo-action {
+  margin-top: .55rem;
+  padding: .7rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-height: 0;
+}
