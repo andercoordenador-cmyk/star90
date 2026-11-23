@@ -86,12 +86,12 @@ app.post('/entrar',throttle(12),async(req,res)=>{
  res.locals.go(user.project?(returnTo||'/cliente'):'/admin');
 });
 app.post('/sair',(req,res,next)=>req.session.destroy(e=>e?next(e):res.clearCookie('star90.sid').redirect(303,'/entrar')));
-function issue(address,project,kind){
+function issue(address,project,kind,send=true){
  const value=secret();
  run('DELETE FROM tokens WHERE email=? AND kind=?',address,kind);
  run('INSERT INTO tokens VALUES(?,?,?,?,?)',hash(value),address,project,kind,Date.now()+(kind==='invite'?72:1)*3600000);
  const id=randomUUID();
- enqueue(id,project,kind,{email:address,url:base+'/senha/'+value,hash:hash(value)});
+ if(send)enqueue(id,project,kind,{email:address,url:base+'/senha/'+value,hash:hash(value)});
  return '/senha/'+value;
 }
 app.get('/recuperar',(req,res)=>authPage(res,'Recuperar senha',res.locals.form('/recuperar',input('email','E-mail','','email')+button('Enviar instruções'))));
@@ -167,9 +167,21 @@ adminProjects.post('/config',(req,res)=>{
 adminProjects.post('/convite',throttle(12),(req,res)=>{
  const address=email.safeParse(req.body.email);
  if(!address.success||get('SELECT email FROM users WHERE email=?',address.data))return res.locals.go(req.root,'Confira se o e-mail é válido e ainda está disponível.');
- const path=tx(()=>issue(address.data,req.project.id,'invite'));
+ const manual=req.body.delivery==='link';
+ const path=tx(()=>{
+  const path=issue(address.data,req.project.id,'invite',!manual);
+  save(req.project.id,'clientInvite','main',{email:address.data,hash:hash(path.slice('/senha/'.length)),manual},req.user.email);
+  return path;
+ });
+ if(manual){
+  const url=esc(new URL(path,base).href);
+  return authPage(res,'Link de acesso do cliente',`<p>Convite para <strong>${esc(address.data)}</strong>. Compartilhe apenas com a pessoa convidada. O link vale por 72 horas e deixa de funcionar após a criação da senha.</p>
+   <label>Link para criar a senha<input id="client-access-link" type="url" value="${url}" readonly></label>
+   <button type="button" class="button" data-copy-client-access>Copiar link de acesso</button><p role="status" data-copy-client-status></p>
+   <p><a href="${esc(req.root)}#acesso-cliente">Voltar à ficha da empresa</a></p>`);
+ }
  if(demo&&!process.env.SMTP_URL)return authPage(res,'Convite de demonstração',`<a href="${path}">Abrir link de definição de senha</a><p>Validade de 72 horas.</p><a href="${req.root}">Voltar ao projeto</a>`);
- res.locals.go(req.root,'Convite registrado para envio.');
+ res.locals.go(req.root+'#acesso-cliente','Convite registrado para envio.');
 });
 app.get(['/admin/area-cliente','/admin/area-cliente/:section'],(req,res)=>{
  const section=req.params.section?'/'+req.params.section:'';

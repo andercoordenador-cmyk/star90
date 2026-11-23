@@ -53,6 +53,23 @@ function companyData(id){
  const activity=get('SELECT max(at) AS latest FROM history WHERE project=?',id)?.latest;
  return `<dl class="panel company-data"><div><dt>Contatos</dt><dd>${esc(contacts.join(', ')||'Sem contato cadastrado')}</dd></div><div><dt>Última atividade</dt><dd>${companyActivity(activity)}</dd></div></dl>`;
 }
+function clientAccess(req,res){
+ const project=req.project.id;
+ const recent=read(project,'clientInvite')?.data;
+ const legacy=recent?null:get("SELECT email,hash FROM tokens WHERE project=? AND kind='invite' ORDER BY expires DESC LIMIT 1",project);
+ const invite=recent||legacy;
+ const active=invite&&get('SELECT email FROM users WHERE email=? AND project=?',invite.email,project);
+ const token=invite&&!active&&get("SELECT expires FROM tokens WHERE hash=? AND project=? AND kind='invite'",invite.hash,project);
+ const job=token&&!invite.manual&&get(`SELECT status FROM jobs WHERE project=? AND kind='invite'
+  AND json_extract(data,'$.hash')=? ORDER BY rowid DESC LIMIT 1`,project,invite.hash);
+ const detail=invite?`<p>E-mail do convite · <strong>${esc(invite.email)}</strong></p>
+  <p>Status · <strong>${active?'Acesso ativado':!token||token.expires<=Date.now()?'Convite expirado ou substituído':'Aguardando ativação'}</strong>
+  ${token&&token.expires>Date.now()&&job?.status==='failed'?' · Falha no envio por e-mail':''}</p>`:
+  '<p>Informe o e-mail da pessoa responsável para liberar o acesso.</p>';
+ return `<section class="panel" id="acesso-cliente"><h2>Acesso do cliente</h2>${detail}${res.locals.form(req.root+'/convite',
+  input('email','E-mail do gestor',active?'':invite?.email,'email')+`<div class="client-actions">${button(invite&&!active?'Reenviar convite':'Publicar convite')}
+  <button class="admin-secondary" name="delivery" value="link">Gerar link de acesso</button></div>`,'')}</section>`;
+}
 function videoPanel(req,res,isAdmin){
  const {id}=req.project, root=req.root;
   const meeting=read(id,'videoCall')?.data;
@@ -84,7 +101,7 @@ export function operations(router,isAdmin){
   const outstanding=openActions(id);
   const priority=read(id,'priority')?.data.values;
   const next=outstanding[0]|| (priority&&{action:priority[0],owner:priority[3],due:priority[4]});
-  const adjustments=isAdmin?'<h2>Configuração</h2><div class="grid two">'+res.locals.form(root+'/config',input('start','Início oficial',start,'date',false)+input('customer','Identificador do cliente Asaas',customer,'text',false)+input('ai_limit','Limite diário de IA (opcional)',ai_limit,'number',false)+`<label class="check"><input type="checkbox" name="paused" ${paused?'checked':''}> Pausar automações do projeto</label>`+button('Salvar configuração')+`<p><a href="${root}/asaas/cliente">Buscar cliente no Asaas Sandbox</a></p>`)+res.locals.form(root+'/convite',input('email','E-mail do gestor','','email')+button('Publicar convite'))+'</div>':'';
+  const adjustments=isAdmin?'<h2>Configuração</h2><div class="grid two">'+res.locals.form(root+'/config',input('start','Início oficial',start,'date',false)+input('customer','Identificador do cliente Asaas',customer,'text',false)+input('ai_limit','Limite diário de IA (opcional)',ai_limit,'number',false)+`<label class="check"><input type="checkbox" name="paused" ${paused?'checked':''}> Pausar automações do projeto</label>`+button('Salvar configuração')+`<p><a href="${root}/asaas/cliente">Buscar cliente no Asaas Sandbox</a></p>`)+'</div>':'';
   const notifications=all("SELECT data FROM jobs WHERE project=? AND status IN ('done','failed') AND kind IN ('notice','paymentNotice','actionNotice','billNotice','weekNotice','milestoneNotice') ORDER BY rowid DESC LIMIT 8",id);
   const published=read(id,'report');
   const continuity=published?.data.continuity;
@@ -95,7 +112,7 @@ export function operations(router,isAdmin){
 
    <div class="grid two"><div class="panel"><h3>Diagnóstico e fichas</h3><p>${diagLabels[diag?.status||'draft']}</p>${href(root,'/diagnostico','Abrir diagnóstico')}<ul class="list">${sheets.map((s,i)=>`<li>${href(root,'/fichas/'+(i+1),s[0])}</li>`).join('')}</ul>${href(root,'/financeiro','Financeiro')}${!isAdmin&&!req.clientPreview?' · '+href(root,'/assistente','Assistente STAR 90'):''}</div>
    <div class="panel" id="pendencias"><h3>Marcos e pendências</h3><ul class="list">${[30,60,90].map(n=>`<li>${href(root,'/marcos/'+n,'Dia '+n)} · ${read(id,'milestone',String(n))?.data.approved?'Validado':'Pendente'}</li>`).join('')}</ul>${outstanding.slice(0,6).map(a=>`<p class="${a.due<today()?'overdue':''}">${a.due<today()?'Vencida · ':''}${esc(a.code)} · ${esc(a.action)} · ${localDate(a.due)}</p>`).join('')}${read(id,'report')?href(root,'/relatorio','Consultar relatório final'):''}${continuity?.[1]?`<h3>Compromisso de continuidade</h3><p>${esc(continuity[0])} · ${localDate(continuity[1])} · ${esc(continuity[3])}</p>`:''}<h3>Notificações</h3>${notifications.map(n=>`<p>${esc(JSON.parse(n.data).message)}</p>`).join('')||'<p>Sem notificações.</p>'}</div></div>${materialPanel}${adjustments}`;
-  if(isAdmin)return res.locals.page(name,companyPage(req,'',companyData(id)+recognitionCompanyPanel(id)+body,`<div class="client-actions"><a class="admin-back" href="${esc(root)}/visualizar-cliente">Visualizar área do cliente</a>${instantMeetingPanel(req,res)}</div>`,discCompanyHeader(req)));
+  if(isAdmin)return res.locals.page(name,companyPage(req,'',clientAccess(req,res)+companyData(id)+recognitionCompanyPanel(id)+body,`<div class="client-actions"><a class="admin-back" href="${esc(root)}/visualizar-cliente">Visualizar área do cliente</a>${instantMeetingPanel(req,res)}</div>`,discCompanyHeader(req)));
   const meeting=read(id,'videoCall')?.data;
   const {join}=embeddedActions(req,res,meeting,false);
   const meetingAction=join|| (meeting?.url?`<a class="button" href="${esc(meeting.url)}" target="_blank" rel="noopener noreferrer">Entrar no Google Meet</a>`:'');

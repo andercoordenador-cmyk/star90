@@ -18,3 +18,16 @@ document.querySelectorAll('[data-copy]').forEach(button => {
 });
 
 document.querySelector('[data-print-report]')?.addEventListener('click', () => window.print());
+
+document.querySelector('[data-copy-client-access]')?.addEventListener('click',async()=>{
+ const input=document.querySelector('#client-access-link');
+ const status=document.querySelector('[data-copy-client-status]');
+ try{
+  await navigator.clipboard.writeText(input.value);
+  status.textContent='Link copiado.';
+ }catch{
+  input.focus();
+  input.select();
+  status.textContent='Link selecionado. Copie para compartilhar.';
+ }
+});
