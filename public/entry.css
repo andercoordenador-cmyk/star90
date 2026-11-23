@@ -55,3 +55,18 @@
   .entry-options { grid-template-columns: minmax(0, 1fr); }
   .entry-card .button { width: 100%; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .entry-intro h1 em {
+    animation: entry-brand-highlight 540ms ease-out;
+  }
+
+  .entry-card .button {
+    transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out;
+  }
+}
+
+@keyframes entry-brand-highlight {
+  from { color: var(--cream); }
+  to { color: var(--gold); }
+}
