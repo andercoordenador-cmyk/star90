@@ -48,7 +48,7 @@ function credentials(config,{room,identity,admin,guest=false,expires=Infinity}){
   aud:'jitsi',iss:'chat',sub:config.app,room,nbf:now-10,exp:Math.min(now+900,Math.ceil(expires/1000)),
   context:{
    user:{id:participantId,email:'star90-'+participantId.slice(0,24)+'@example.com',name:admin?'AM Consultoria':guest?'Convidado AM Consultoria':'Cliente STAR 90',moderator:admin?'true':'false'},
-   features:{recording:false,livestreaming:false,transcription:false,'outbound-call':false},
+   features:{recording:admin,livestreaming:false,transcription:false,'outbound-call':false},
    room:{regex:false}
   }
  };
@@ -73,11 +73,11 @@ export function embeddedActions(req,res,meeting,admin){
 function brandedVideoPage(res,title,content,toolbar=''){
  res.type('html').send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
-  <title>${esc(title)} | AM Consultoria</title><link rel="stylesheet" href="/video-guest.css?v=2"></head>
+  <title>${esc(title)} | AM Consultoria</title><link rel="stylesheet" href="/video-guest.css?v=3"></head>
   <body><header class="guest-brand"><div class="guest-brand-identity"><img src="/marca-01.png" alt=""><span>AM Consultoria</span></div>${toolbar}</header>
   <main>${content}</main></body></html>`);
 }
-function renderRoom(res,config,room,jwt,retry,toolbar='',notice=''){
+function renderRoom(res,config,room,jwt,retry,toolbar='',notice='',admin=false){
  res.set('Cache-Control','private, no-store');
  res.set('Referrer-Policy','origin');
  res.set('Permissions-Policy','camera=(self "https://8x8.vc"), microphone=(self "https://8x8.vc"), fullscreen=(self "https://8x8.vc")');
@@ -85,12 +85,21 @@ function renderRoom(res,config,room,jwt,retry,toolbar='',notice=''){
  const stage=`<section class="guest-call" aria-label="Sala de vídeo">
   <div class="video-stage">
    <div class="guest-monogram" aria-hidden="true">AM</div>
-   <div class="video-room" id="video-room" data-room="${esc(config.app+'/'+room)}" data-token="${esc(jwt)}"></div>
+   <div class="video-room" id="video-room" ${admin?'data-host="true"':''} data-room="${esc(config.app+'/'+room)}" data-token="${esc(jwt)}"></div>
+   <p id="video-recording-status" class="video-recording-status" role="status" hidden>Gravando</p>
   </div>
+  ${admin?`<dialog id="video-exit-dialog" class="video-exit-dialog" aria-labelledby="video-exit-title">
+   <h2 id="video-exit-title">Sair da reunião?</h2>
+   <p>Escolha se os outros participantes podem continuar na sala.</p>
+   <form method="dialog" class="video-toolbar">
+    <button value="cancel">Cancelar</button>
+    <button value="leave">Sair só eu</button>
+    <button value="end" class="button">Encerrar para todos</button>
+   </form></dialog>`:''}
   <div class="video-stage-status">${notice?`<p role="status">${esc(notice)}</p>`:''}<p role="status" id="video-room-status">Carregando sala de vídeo.</p>
    <p id="video-room-retry" hidden><a class="button" href="${esc(retry)}">Tentar entrar novamente</a></p>
    <noscript>Ative o JavaScript para participar da chamada.</noscript></div>
-  <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js?v=2"></script>
+  <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js?v=3"></script>
   ${toolbar?'<script defer src="/app.js?v=3"></script>':''}
  </section>`;
  return brandedVideoPage(res,'Sala de vídeo',stage,toolbar);
@@ -141,11 +150,13 @@ export function videoRoutes(router,admin){
    }
   }
   const toolbar=`<div class="video-toolbar">
+   ${admin?`<button type="button" id="video-record" disabled>Iniciar gravação</button>
+    <button type="button" id="video-exit" disabled>Sair da reunião</button>`:''}
    ${controls?`<details class="video-invite"><summary>Convidar cliente</summary>${controls}</details>`:''}
    <a href="${esc(req.root)}">${admin?'Voltar à empresa':'Voltar ao portal'}</a></div>`;
   const notice=req.session.notice;
   delete req.session.notice;
-  renderRoom(res,config,meeting.room,jwt,req.root+'/videochamada',toolbar,notice);
+  renderRoom(res,config,meeting.room,jwt,req.root+'/videochamada',toolbar,notice,admin);
  });
  router.post('/videochamada/convite',(req,res)=>{
   if(!admin)return res.sendStatus(403);

@@ -110,3 +110,50 @@ p { margin: .4rem 0; color: #b8c6df; }
 .video-invite label { display: grid; gap: .3rem; margin: .65rem 0; }
 .video-invite input { width: 100%; font: inherit; padding: .55rem; border: 1px solid #364664; border-radius: 7px; background: #090f1c; }
 .video-invite button { font: inherit; font-weight: 700; border: 0; cursor: pointer; }
+
+.video-recording-status {
+  position: absolute;
+  top: .8rem;
+  left: .8rem;
+  z-index: 1;
+  margin: 0;
+  padding: .3rem .6rem;
+  border-radius: 7px;
+  background: #090d17;
+  color: #fff;
+  font-size: .8rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+.video-recording-status::before {
+  content: "";
+  display: inline-block;
+  width: .5rem;
+  height: .5rem;
+  margin-inline-end: .4rem;
+  border-radius: 50%;
+  background: #ff5d67;
+}
+.video-toolbar button:not(.button) {
+  min-height: 40px;
+  padding: .35rem .75rem;
+  border: 1px solid #364664;
+  border-radius: 9px;
+  color: #f0f4fc;
+  background: #111d34;
+  font: inherit;
+  cursor: pointer;
+}
+.video-toolbar button:disabled { opacity: .55; cursor: default; }
+.video-exit-dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  border: 1px solid #364664;
+  border-radius: 16px;
+  padding: 1.25rem;
+  background: #111d34;
+  color: #f0f4fc;
+}
+.video-exit-dialog::backdrop { background: #050910bf; }
+.video-exit-dialog h2 { margin: 0; }
+.video-exit-dialog form { margin-top: 1rem; }
+.video-exit-dialog .button { border: 0; font: inherit; font-weight: 700; cursor: pointer; }

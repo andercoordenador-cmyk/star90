@@ -3,6 +3,14 @@ const status=document.getElementById('video-room-status');
 const retry=document.getElementById('video-room-retry');
 
 if(room&&status&&retry){
+ const recordingIndicator=document.getElementById('video-recording-status');
+ const recordButton=document.getElementById('video-record');
+ const exitButton=document.getElementById('video-exit');
+ const exitDialog=document.getElementById('video-exit-dialog');
+ const host=room.dataset.host==='true';
+ let recording=false;
+ let recordTimer;
+ let exitTimer;
  let joined=false;
  let failure='';
  function showFailure(message){
@@ -13,7 +21,8 @@ if(room&&status&&retry){
  try{
   const api=new window.JitsiMeetExternalAPI('8x8.vc',{
    roomName:room.dataset.room,jwt:room.dataset.token,parentNode:room,width:'100%',height:'100%',
-   configOverwrite:{startWithAudioMuted:true,startWithVideoMuted:true,disableDeepLinking:true,apiLogLevels:['error','warn']}
+   configOverwrite:{startWithAudioMuted:true,startWithVideoMuted:true,disableDeepLinking:true,apiLogLevels:['error','warn'],
+    ...(host?{buttonsWithNotifyClick:[{key:'hangup',preventExecution:true},{key:'end-meeting',preventExecution:true}]}:{})}
   });
   api.getIFrame().title='Sala de vídeo da AM Consultoria';
   status.textContent='Use o quadro acima para conferir a câmera e entrar.';
@@ -22,6 +31,55 @@ if(room&&status&&retry){
    failure='';
    retry.hidden=true;
    status.textContent='Você está na sala.';
+   if(recordButton)recordButton.disabled=false;
+   if(exitButton)exitButton.disabled=false;
+  });
+  api.addListener('recordingStatusChanged',event=>{
+   if(event?.mode!=='file')return;
+   window.clearTimeout(recordTimer);
+   if(event.error){
+    status.textContent='O serviço de vídeo não conseguiu alterar a gravação.';
+   }else if(typeof event.on==='boolean'){
+    recording=event.on;
+    if(recordingIndicator)recordingIndicator.hidden=!recording;
+    status.textContent=recording?'Gravação em andamento.':'Gravação encerrada.';
+   }
+   if(recordButton){
+    recordButton.disabled=!joined;
+    recordButton.textContent=recording?'Parar gravação':'Iniciar gravação';
+   }
+  });
+  recordButton?.addEventListener('click',()=>{
+   if(!joined)return;
+   recordButton.disabled=true;
+   status.textContent=recording?'Encerrando gravação…':'Solicitando gravação…';
+   if(recording)api.executeCommand('stopRecording','file');
+   else api.executeCommand('startRecording',{mode:'file'});
+   recordTimer=window.setTimeout(()=>{
+    recordButton.disabled=!joined;
+    status.textContent='O serviço de vídeo ainda não confirmou a gravação. Confira se ela está habilitada no JaaS.';
+   },15000);
+  });
+  const openExit=()=>{
+   if(joined&&exitDialog&&!exitDialog.open){
+    exitDialog.returnValue='';
+    exitDialog.showModal();
+   }
+  };
+  exitButton?.addEventListener('click',openExit);
+  if(host)api.addListener('toolbarButtonClicked',event=>{
+   if(['hangup','end-meeting'].includes(event?.key))openExit();
+  });
+  exitDialog?.addEventListener('close',()=>{
+   if(!joined)return;
+   const choice=exitDialog.returnValue;
+   if(!['leave','end'].includes(choice))return;
+   exitButton.disabled=true;
+   api.executeCommand(choice==='end'?'endConference':'hangup');
+   exitTimer=window.setTimeout(()=>{
+    exitButton.disabled=!joined;
+    status.textContent='O serviço de vídeo ainda não confirmou a saída.';
+   },10000);
   });
   api.addListener('errorOccurred',event=>{
    const code=[event?.error?.name,event?.name,event?.error?.type,event?.type].find(value=>
@@ -50,6 +108,12 @@ if(room&&status&&retry){
     if(!failure)showFailure('A conexão foi encerrada antes da entrada. O serviço de vídeo não informou o motivo. Confira a configuração do aplicativo e da chave no painel JaaS.');
     return;
    }
+   joined=false;
+   if(recordButton)recordButton.disabled=true;
+   if(exitButton)exitButton.disabled=true;
+   if(recordingIndicator)recordingIndicator.hidden=true;
+   if(recordTimer!==undefined)window.clearTimeout(recordTimer);
+   if(exitTimer!==undefined)window.clearTimeout(exitTimer);
    api.dispose();
    if(!failure)status.textContent='Você saiu da sala.';
    retry.hidden=false;

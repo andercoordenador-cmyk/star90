@@ -496,6 +496,8 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.doesNotMatch(guestRoom.html,/Nome da empresa|agenda@example.test/);
  const guestToken=JSON.parse(Buffer.from(readToken(guestRoom).split('.')[1],'base64url'));
  assert.equal(guestToken.context.user.moderator,'false');
+ assert.equal(guestToken.context.features.recording,false);
+ assert.doesNotMatch(guestRoom.html,/id="video-record"/);
  assert.equal(guestToken.context.user.name,'Convidado AM Consultoria');
  assert.notEqual(guestToken.room,claim.room);
  assert.equal((await guest('/cliente')).location,'/entrar');

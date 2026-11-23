@@ -4,20 +4,27 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
 const script=readFileSync(new URL('../public/video-room.js',import.meta.url),'utf8');
-function loadRoom(){
+function loadRoom(host=false){
  const status={textContent:''},retry={hidden:true},listeners={};
- const room={dataset:{token:'mock',room:'example'},removeAttribute(){delete this.dataset.token;}};
+ const room={dataset:{token:'mock',room:'example',host:String(host)},removeAttribute(){delete this.dataset.token;}};
  let disposed=0;
- const frame={};
+ const frame={},commands=[];
+ const control=()=>({disabled:true,events:{},addEventListener(name,callback){this.events[name]=callback;}});
+ const indicator={hidden:true};
+ const record=control(),exit=control();
+ const dialog={...control(),open:false,showModal(){this.open=true;}};
+
  class Api{
   getIFrame(){return frame;}
   addListener(name,callback){listeners[name]=callback;}
   dispose(){disposed++;}
+  executeCommand(...args){commands.push(args);}
  }
- const nodes={'video-room':room,'video-room-status':status,'video-room-retry':retry};
- runInNewContext(script,{document:{getElementById:id=>nodes[id]},window:{JitsiMeetExternalAPI:Api,addEventListener(){}}});
+ const nodes={'video-room':room,'video-room-status':status,'video-room-retry':retry,'video-recording-status':indicator};
+ if(host)Object.assign(nodes,{'video-record':record,'video-exit':exit,'video-exit-dialog':dialog});
+ runInNewContext(script,{document:{getElementById:id=>nodes[id]},window:{JitsiMeetExternalAPI:Api,addEventListener(){},setTimeout(){return 1;},clearTimeout(){}}});
  assert.equal(room.dataset.token,undefined);
- return {status,retry,listeners,disposed:()=>disposed};
+ return {status,retry,listeners,disposed:()=>disposed,commands,record,exit,dialog,indicator};
 }
 test('preserva o quadro e o erro de uma conexão encerrada antes da entrada',()=>{
  const {status,retry,listeners,disposed}=loadRoom();
@@ -44,4 +51,30 @@ test('identifica falha de autorização sem reproduzir dados dos logs',()=>{
  assert.match(status.textContent,/JaaS recusou a autorização/);
  assert.doesNotMatch(status.textContent,/TOKEN-QUE/);
  assert.equal(retry.hidden,false);
+});
+
+test('mostra gravação só após confirmação e distingue as duas opções de saída',()=>{
+ const {listeners,commands,record,exit,dialog,indicator}=loadRoom(true);
+ listeners.videoConferenceJoined();
+ record.events.click();
+ assert.equal(commands[0][0],'startRecording');
+ assert.equal(commands[0][1].mode,'file');
+ assert.equal(indicator.hidden,true);
+ listeners.recordingStatusChanged({mode:'file',on:true});
+ assert.equal(indicator.hidden,false);
+ record.events.click();
+ assert.deepEqual(commands[1],['stopRecording','file']);
+ listeners.recordingStatusChanged({mode:'file',on:false});
+ assert.equal(indicator.hidden,true);
+ exit.events.click();
+ assert.equal(dialog.open,true);
+ dialog.returnValue='leave';
+ dialog.events.close();
+ assert.deepEqual(commands[2],['hangup']);
+ dialog.open=false;
+ listeners.toolbarButtonClicked({key:'hangup'});
+ assert.equal(dialog.open,true);
+ dialog.returnValue='end';
+ dialog.events.close();
+ assert.deepEqual(commands[3],['endConference']);
 });
