@@ -164,7 +164,7 @@ export function finance(router,admin){
   let html=`${admin?'<p><a href="/admin/financeiro">Todas as cobranças</a></p>':''}<p class="muted">Asaas Sandbox · Ambiente de teste</p><div class="grid three">${summary}</div>${groups.map(renderGroup).join('')}`;
   if(remaining.length)html+=renderGroup({id:'outros-status',title:'Outros status',rows:remaining});
   if(admin) html+=res.locals.form(root,`<h2 id="nova-cobranca">Cadastro de obrigação</h2><label>Serviço<select name="service">${serviceNames.map(s=>'<option>'+s+'</option>').join('')}</select></label>${input('reference','Referência única da obrigação no contrato')}${input('amount','Valor em reais')}${input('due','Vencimento','','date')}${input('installment','Sequência da parcela (opcional)','','text',false)}<label>Pagamento<select name="method"><option value="PIX">Pix</option><option value="UNDEFINED">Escolha na fatura</option></select></label>${button('Salvar para revisão')}`);
-  res.locals.page('Financeiro',admin?companyPage(req,'/financeiro','<h2>Financeiro</h2>'+html):section('Financeiro',html));
+  res.locals.page('Financeiro',admin?companyPage(req,'/financeiro',`<a class="admin-back" href="${esc(req.root)}">← Voltar à ficha da empresa</a><h2>Financeiro</h2>${html}`):section('Financeiro',html));
  });
  router.post('/financeiro',(req,res)=>{
   if(!admin)return res.sendStatus(403);

@@ -90,10 +90,11 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
   assert.ok(screen.html.includes('href="'+project+suffix+'" aria-current="page"'));
   assert.match(screen.html,/href="\/admin\.css\?v=/);
   assert.ok(screen.html.includes('href="/admin/'+active+'" aria-current="page"'));
-  if(suffix==='/diagnostico'){
+  if(suffix==='/diagnostico'||suffix==='/financeiro'){
    const backLink='href="'+project+'">← Voltar à ficha da empresa</a>';
    const position=screen.html.indexOf(backLink);
-   assert.ok(position>=0&&position<screen.html.indexOf('<h2>Diagnóstico comercial</h2>'));
+   const heading=suffix==='/diagnostico'?'Diagnóstico comercial':'Financeiro';
+   assert.ok(position>=0&&position<screen.html.indexOf('<h2>'+heading+'</h2>'));
   }
  }
  assert.doesNotMatch((await admin('/admin/empresas?q=inexistente')).html,/Ver empresa/);
