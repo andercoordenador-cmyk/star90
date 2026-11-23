@@ -151,8 +151,7 @@ const diagnosisAreas=[
  ['Comercial, Marketing & Sucesso do Cliente','Comercial'],
  ['Cultura, Pessoas & Liderança','Cultura'],['Processos & Tecnologia','Processos']
 ];
-function diagnosticOverview(req,res,groups,status){
- const scores=read(req.project.id,'diagnosticScores')?.data.scores||[];
+function diagnosticOverview(groups,status,scores){
  const rated=scores.filter(Number.isFinite);
  const average=rated.length?Math.round(rated.reduce((sum,value)=>sum+value,0)/rated.length):null;
  const ranked=diagnosisAreas.map(([,label],i)=>({label,score:scores[i]}))
@@ -176,8 +175,6 @@ function diagnosticOverview(req,res,groups,status){
    <strong>${Number.isFinite(value)?value+'%':'—'}</strong>
    ${Number.isFinite(value)?`<meter min="0" max="100" value="${value}" aria-label="${esc(label)}"></meter>`:'<small>Sem nota registrada</small>'}</article>`;
  }).join('');
- const fields=diagnosisAreas.map(([label],i)=>`<label>${esc(label)}<input type="number" name="score${i}" min="0" max="100" step="1" value="${esc(scores[i]??'')}"></label>`).join('');
- const editor=res.locals.form(req.root+'/diagnostico/avaliacao',fields+button('Salvar notas'),'company-profile-form');
  return `<div class="diagnostic-dashboard">
   <section class="panel diagnostic-hero"><div class="diagnostic-radar"><h3>Radar empresarial</h3>${chart}
    <ul>${diagnosisAreas.map(([,label],i)=>`<li>${label} <strong>${Number.isFinite(scores[i])?scores[i]+'%':'—'}</strong></li>`).join('')}</ul></div>
@@ -190,8 +187,29 @@ function diagnosticOverview(req,res,groups,status){
     <div class="diagnostic-highlights">${ranked.length>1?`<p class="diagnostic-low">Menor nota · <strong>${ranked[0].label} (${ranked[0].score}%)</strong></p><p class="diagnostic-high">Maior nota · <strong>${ranked.at(-1).label} (${ranked.at(-1).score}%)</strong></p>`:'<p>As notas são registradas pelo consultor.</p>'}</div></div>
   </section>
   <div class="diagnostic-area-grid">${cards}</div>
-  <details class="panel diagnostic-score-editor"><summary>Editar notas das cinco áreas</summary>${editor}</details>
  </div>`;
+}
+function diagnosticDetails(req,res,content,scores){
+ const fields=diagnosisAreas.map(([label],i)=>`<label>${esc(label)}<input type="number" name="score${i}" min="0" max="100" step="1" value="${esc(scores[i]??'')}"></label>`).join('');
+ const editor=res.locals.form(req.root+'/diagnostico/avaliacao',fields+button('Salvar notas'),'company-profile-form');
+ const areas=diagnosisAreas.map(([,label],i)=>{
+  const score=scores[i];
+  return `<li><span>${esc(label)}</span><strong>${Number.isFinite(score)?score+'%':'—'}</strong></li>`;
+ }).join('');
+ return `<div class="diagnostic-detail-layout">
+  <aside class="panel diagnostic-area-list" aria-label="Notas por área"><h3>Áreas</h3><ul>${areas}</ul>
+   <a href="#editar-notas-diagnostico">Editar notas</a></aside>
+  <div class="diagnostic-responses">${content}</div>
+ </div>
+ <details class="panel diagnostic-score-editor" id="editar-notas-diagnostico"><summary>Editar notas das cinco áreas</summary>${editor}</details>`;
+}
+function diagnosticResponseRows(labels,values){
+ const badges=new Map([['sim','yes'],['em parte','partial'],['não','no']]);
+ return `<dl class="diagnostic-answer-list">${labels.map((label,i)=>{
+  const value=values?.[i]?.trim();
+  const badge=badges.get(value?.toLocaleLowerCase('pt-BR'));
+  return `<div><dt>${esc(label)}</dt><dd>${badge?`<span class="diagnostic-answer-badge is-${badge}">${esc(value)}</span>`:esc(value||'—')}</dd></div>`;
+ }).join('')}</dl>`;
 }
 export function operations(router,isAdmin){
  videoRoutes(router,isAdmin);
@@ -336,13 +354,13 @@ export function operations(router,isAdmin){
   const root=req.root;
   const step=/^[1-5]$/.test(req.query.etapa)?Number(req.query.etapa):1;
   const editable=!isAdmin&&!req.clientPreview&&['draft','more'].includes(status);
-  const renderGroup=(group,i)=>showRows(group.slice(1),groups[i]);
+  const renderGroup=(group,i)=>(isAdmin?diagnosticResponseRows:showRows)(group.slice(1),groups[i]);
   const nav=`<nav class="inline" aria-label="Etapas do diagnóstico">${[1,2,3,4,5].map(n=>`<a href="?etapa=${n}" ${step===n?'aria-current="step"':''}>${n===5?'Revisão':'Etapa '+n}</a>`).join('')}</nav>`;
   let body='';
   if(editable&&step<5){
    body=res.locals.form(root+'/diagnostico/'+step,`<input type="hidden" name="version" value="${row?.version||0}"><h2>${diagnostic[step-1][0]}</h2>`+diagnostic[step-1].slice(1).map((label,i)=>field('f'+i,label,groups[step-1][i])).join('')+button('Salvar e continuar'), 'panel');
   }else{
-   body=diagnostic.map((group,i)=>`<article class="panel"><h3>${group[0]}</h3>${renderGroup(group,i)}</article>`).join('');
+   body=diagnostic.map((group,i)=>`<article class="panel${isAdmin?' diagnostic-response-group':''}"><h3>${group[0]}</h3>${renderGroup(group,i)}</article>`).join('');
    if(editable)body+=res.locals.form(root+'/diagnostico/enviar',`<input type="hidden" name="version" value="${row?.version||0}">`+button('Enviar para revisão'));
   }
   if(isAdmin&&status==='submitted'){
@@ -357,7 +375,10 @@ export function operations(router,isAdmin){
   body+=href(root,'/historico/diagnostic/main','Histórico de submissões e rascunhos');
   const back=isAdmin?`<a class="admin-back" href="${esc(root)}">← Voltar à ficha da empresa</a>`:'';
   const content=`<p>Situação · <strong>${diagLabels[status]}</strong></p>${note?`<p class="notice">${esc(note)}</p>`:''}${editable?nav:''}${body}`;
-  res.locals.page('Diagnóstico',isAdmin?companyPage(req,'/diagnostico',`${back}${diagnosticOverview(req,res,groups,status)}<div class="diagnostic-responses">${content}</div>`):section('Diagnóstico comercial',content));
+  if(!isAdmin)return res.locals.page('Diagnóstico',section('Diagnóstico comercial',content));
+  const scores=read(req.project.id,'diagnosticScores')?.data.scores||[];
+  res.locals.page('Diagnóstico',companyPage(req,'/diagnostico',
+   back+diagnosticOverview(groups,status,scores)+diagnosticDetails(req,res,content,scores)));
  });
  if(isAdmin)router.post('/diagnostico/avaliacao',(req,res)=>{
   const scores=diagnosisAreas.map((_,i)=>text(req.body,'score'+i));

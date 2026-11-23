@@ -1086,3 +1086,48 @@
 .diagnostic-ring strong { font-size: 1.1rem; }
 .diagnostic-highlights .diagnostic-low { border-color: color-mix(in srgb, var(--line), #e66b78 35%); }
 .diagnostic-highlights .diagnostic-high { border-color: color-mix(in srgb, var(--line), var(--diagnostic-green) 35%); }
+
+.diagnostic-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(0, 4fr);
+  align-items: start;
+  gap: .85rem;
+  margin-bottom: 1rem;
+}
+.admin-shell .diagnostic-area-list,
+.admin-shell .diagnostic-response-group {
+  background: var(--company-card);
+  border-radius: 14px;
+}
+.diagnostic-area-list h3 { margin: 0; color: var(--muted); font-size: .85rem; text-transform: uppercase; }
+.diagnostic-area-list ul { list-style: none; padding: 0; margin: .6rem 0 .8rem; }
+.diagnostic-area-list li { display: flex; justify-content: space-between; gap: .5rem; padding: .38rem 0; color: var(--muted); }
+.diagnostic-area-list strong { color: var(--company-accent); }
+.diagnostic-area-list a { font-size: .875rem; }
+.diagnostic-response-group h3 { margin: 0 0 .55rem; }
+.diagnostic-answer-list { margin: 0; }
+.diagnostic-answer-list > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: .5rem 1.1rem;
+  padding: .7rem 0;
+  align-items: start;
+}
+.diagnostic-answer-list > div + div { border-top: 1px solid color-mix(in srgb, var(--line), transparent 40%); }
+.diagnostic-answer-list dd { margin: 0; text-align: end; font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }
+.diagnostic-answer-badge {
+  display: inline-block;
+  border-radius: 9px;
+  border: 1px solid currentColor;
+  padding: .18rem .55rem;
+  background: color-mix(in srgb, currentColor, transparent 92%);
+}
+.diagnostic-answer-badge.is-yes { color: #127451; }
+.diagnostic-answer-badge.is-partial { color: var(--company-accent); }
+.diagnostic-answer-badge.is-no { color: #a9354b; }
+[data-theme-area="admin"]:not([data-portal-theme="light"]) .diagnostic-answer-badge.is-yes { color: #62deb3; }
+[data-theme-area="admin"]:not([data-portal-theme="light"]) .diagnostic-answer-badge.is-no { color: #f29aab; }
+@media (max-width: 720px) {
+  .diagnostic-detail-layout, .diagnostic-answer-list > div { grid-template-columns: minmax(0, 1fr); }
+  .diagnostic-answer-list dd { text-align: start; }
+}
