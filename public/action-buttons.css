@@ -6,7 +6,7 @@
 }
 
 .button,
-[data-theme-area] .admin-shell :is(.button, .admin-secondary, button:not(.admin-toolbar-control)),
+[data-theme-area] .admin-shell :is(.button, .admin-secondary, .admin-tabs a, button:not(.admin-toolbar-control)),
 .video-page :is(.button, .video-toolbar button:not(.button), .video-toolbar > a, .video-invite summary) {
   display: inline-flex;
   align-items: center;
@@ -24,7 +24,7 @@
 }
 
 .button:hover,
-[data-theme-area] .admin-shell :is(.button, .admin-secondary, button:not(.admin-toolbar-control)):hover,
+[data-theme-area] .admin-shell :is(.button, .admin-secondary, .admin-tabs a, button:not(.admin-toolbar-control)):hover,
 .video-page :is(.button, .video-toolbar button:not(.button), .video-toolbar > a, .video-invite summary):hover {
   background: var(--action-hover);
   border-color: var(--action-hover);
@@ -32,7 +32,7 @@
 }
 
 .button:active,
-[data-theme-area] .admin-shell :is(.button, .admin-secondary, button:not(.admin-toolbar-control)):active,
+[data-theme-area] .admin-shell :is(.button, .admin-secondary, .admin-tabs a, button:not(.admin-toolbar-control)):active,
 .video-page :is(.button, .video-toolbar button:not(.button), .video-toolbar > a, .video-invite summary):active {
   background: var(--action-pressed);
 }
@@ -40,4 +40,8 @@
 button:disabled, fieldset:disabled button {
   opacity: .55;
   cursor: default;
+}
+
+[data-theme-area] .admin-shell .admin-tabs a[aria-current="page"] {
+  box-shadow: inset 0 0 0 2px var(--action-ink);
 }
