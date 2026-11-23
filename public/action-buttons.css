@@ -45,3 +45,14 @@ button:disabled, fieldset:disabled button {
 [data-theme-area] .admin-shell .admin-tabs a[aria-current="page"] {
   box-shadow: inset 0 0 0 2px var(--action-ink);
 }
+
+.demo-tabs button { border-radius: 11px; }
+.demo-tabs button[aria-pressed="true"] {
+  background: var(--action-fill);
+  border-color: var(--action-fill);
+  color: var(--action-ink);
+}
+.demo-tabs button[aria-pressed="true"]:hover {
+  background: var(--action-hover);
+  border-color: var(--action-hover);
+}
