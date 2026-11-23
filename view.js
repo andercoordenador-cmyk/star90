@@ -52,14 +52,18 @@ export function entryView(){
  <meta name="viewport" content="width=device-width, initial-scale=1">
  <title>Anderson Magalhães | Método STAR Comercial</title>
  <meta name="description" content="Conheça a consultoria Método STAR Comercial ou acesse o portal da sua empresa.">
- <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/entry.css"></head>
+ <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/entry.css?v=2"></head>
  <body class="entry-page"><a class="skip" href="#conteudo">Ir ao conteúdo</a>
- <header><div class="wrap"><h1 class="brand"><img src="/marca-01.png" alt="Anderson Magalhães | Método STAR Comercial"></h1></div></header>
- <main class="wrap entry-options" id="conteudo">
-  <section class="entry-card" aria-labelledby="entry-method"><h2 id="entry-method">Conheça o Método STAR</h2>
-  <p>Entenda como funciona a consultoria comercial.</p><a class="button" href="/metodo">Conhecer o método</a></section>
-  <section class="entry-card" aria-labelledby="entry-client"><h2 id="entry-client">Área do Cliente</h2>
-  <p>Já recebeu seu convite? Entre para acompanhar seu projeto.</p><a class="button entry-secondary" href="/entrar">Entrar no portal</a></section>
+ <header><div class="wrap"><div class="brand"><img src="/marca-01.png" alt="Anderson Magalhães | Método STAR Comercial"></div></div></header>
+ <main class="wrap entry-content" id="conteudo">
+  <div class="entry-intro"><h1>Método STAR Comercial</h1>
+  <p>Consultoria para organizar e acompanhar sua operação comercial.</p></div>
+  <div class="entry-options">
+  <article class="entry-card" aria-labelledby="entry-method"><h2 id="entry-method">Conheça o método</h2>
+  <p>Veja como funciona a consultoria e solicite um diagnóstico.</p><a class="button" href="/metodo">Conhecer o método</a></article>
+  <article class="entry-card" aria-labelledby="entry-client"><h2 id="entry-client">Área do Cliente</h2>
+  <p>Já recebeu seu convite? Entre para acompanhar seu projeto.</p><a class="button entry-secondary" href="/entrar">Entrar no portal</a></article>
+  </div>
  </main></body></html>`;
 }
 export function loginView(csrf,notice){
