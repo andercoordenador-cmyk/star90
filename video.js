@@ -47,7 +47,7 @@ function credentials(config,{room,identity,admin,guest=false,expires=Infinity}){
  const body={
   aud:'jitsi',iss:'chat',sub:config.app,room,nbf:now-10,exp:Math.min(now+900,Math.ceil(expires/1000)),
   context:{
-   user:{id:participantId,email:'star90-'+participantId.slice(0,24)+'@example.com',name:admin?'Consultoria STAR 90':guest?'Convidado STAR 90':'Cliente STAR 90',moderator:admin?'true':'false'},
+   user:{id:participantId,email:'star90-'+participantId.slice(0,24)+'@example.com',name:admin?'AM Consultoria':guest?'Convidado AM Consultoria':'Cliente STAR 90',moderator:admin?'true':'false'},
    features:{recording:false,livestreaming:false,transcription:false,'outbound-call':false},
    room:{regex:false}
   }
@@ -70,17 +70,26 @@ export function embeddedActions(req,res,meeting,admin){
  const controls=res.locals.form(root+'/videochamada/incorporada',`<input type="hidden" name="action" value="${action}"><button class="admin-secondary">${label}</button>`,'');
  return {join,management:`<details class="video-manage"><summary>Gerenciar sala</summary>${controls}</details>`};
 }
+function guestVideoPage(res,title,content){
+ res.type('html').send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
+  <title>${esc(title)} | AM Consultoria</title><link rel="stylesheet" href="/video-guest.css"></head>
+  <body><header class="guest-brand"><img src="/marca-01.png" alt=""><span>AM Consultoria</span></header>
+  <main>${content}</main></body></html>`);
+}
 function renderRoom(res,config,room,jwt,retry,controls='',heading='',guest=false){
  res.set('Cache-Control','private, no-store');
  res.set('Referrer-Policy','origin');
  res.set('Permissions-Policy','camera=(self "https://8x8.vc"), microphone=(self "https://8x8.vc"), fullscreen=(self "https://8x8.vc")');
  res.set('Content-Security-Policy',`default-src 'self'; script-src 'self' https://${host}/${config.app}/external_api.js; frame-src https://${host}; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`);
- res.locals.page('Sala de vídeo',`<section><div class="wrap"><h1>Sala de vídeo STAR 90</h1>${heading}
+ const stage=`
   <div class="video-room" id="video-room" data-room="${esc(config.app+'/'+room)}" data-token="${esc(jwt)}"></div>
   <p role="status" id="video-room-status">Carregando sala de vídeo.</p>
   <p id="video-room-retry" hidden><a class="button" href="${esc(retry)}">Tentar entrar novamente</a></p>
   <noscript>Ative o JavaScript para participar da chamada.</noscript>${controls}
-  <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js"></script></div></section>`,guest?{user:null}:{});
+  <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js?v=2"></script>`;
+ if(guest)return guestVideoPage(res,'Sala de vídeo',`<section class="guest-call" aria-label="Sala de vídeo">${stage}</section>`);
+ return res.locals.page('Sala de vídeo',`<section><div class="wrap"><h1>Sala de vídeo STAR 90</h1>${heading}${stage}</div></section>`);
 }
 export function guestVideoRoutes(app){
  app.get('/video/convite/:token',rateLimit({windowMs:15*60000,limit:80}), (req,res)=>{
@@ -88,7 +97,7 @@ export function guestVideoRoutes(app){
   res.set('Referrer-Policy','no-referrer');
   const unavailable=()=>{
    res.status(404);
-   return res.locals.page('Convite indisponível','<section><div class="wrap"><h1>Convite indisponível</h1><p>Peça um novo link a quem organizou a videochamada.</p></div></section>',{user:null});
+   return guestVideoPage(res,'Convite indisponível','<section class="guest-lobby"><h1>Convite indisponível</h1><p>Peça um novo link à AM Consultoria.</p></section>');
   };
   const parts=/^([a-zA-Z0-9_-]{32})\.([a-zA-Z0-9_-]{43})$/.exec(req.params.token);
   if(!parts||!same(parts[2],guestSignature(parts[1])))return unavailable();
@@ -97,7 +106,11 @@ export function guestVideoRoutes(app){
   if(!config||!link||!stageId.test(link.room)||read(link.project,'videoCall')?.data.room!==link.room)return unavailable();
   const join=guestPath(link.nonce)+'?entrar=1';
   if(req.query.entrar!=='1'){
-   return res.locals.page('Convite para videochamada',`<section><div class="wrap narrow"><h1>Convite para videochamada</h1><p>Você pode entrar na sala como convidado. O navegador poderá pedir acesso à câmera e ao microfone.</p><a class="button" href="${esc(join)}">Entrar na videochamada</a></div></section>`,{user:null});
+   return guestVideoPage(res,'Convite para videochamada',`<section class="guest-lobby">
+    <div class="guest-monogram" aria-hidden="true">AM</div>
+    <div><h1>Videochamada com a AM Consultoria</h1><p>Entre como convidado. O navegador poderá pedir acesso à câmera e ao microfone.</p></div>
+    <a class="button" href="${esc(join)}">Entrar na videochamada</a>
+   </section>`);
   }
   req.session.videoGuestIdentity??=randomUUID();
   const jwt=credentials(config,{room:link.room,identity:'guest:'+req.session.videoGuestIdentity,guest:true,admin:false,expires:link.expires});

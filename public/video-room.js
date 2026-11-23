@@ -15,7 +15,7 @@ if(room&&status&&retry){
    roomName:room.dataset.room,jwt:room.dataset.token,parentNode:room,width:'100%',height:'100%',
    configOverwrite:{startWithAudioMuted:true,startWithVideoMuted:true,disableDeepLinking:true,apiLogLevels:['error','warn']}
   });
-  api.getIFrame().title='Videochamada incorporada ao STAR 90';
+  api.getIFrame().title='Sala de vídeo da AM Consultoria';
   status.textContent='Use o quadro acima para conferir a câmera e entrar.';
   api.addListener('videoConferenceJoined',()=>{
    joined=true;
