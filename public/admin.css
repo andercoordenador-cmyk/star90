@@ -462,3 +462,20 @@
 .admin-client-menu h2 { margin: 0 .85rem .35rem; color: var(--muted); font-size: .85rem; }
 .admin-sidebar .admin-client-menu a { gap: .65rem; }
 .picker-form { max-width: 36rem; }
+
+.recognition-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.recognition-options fieldset { min-width: 0; border: 1px solid var(--line); border-radius: 6px; }
+.recognition-options label.check { display: flex; align-items: baseline; gap: .55rem; font-weight: 400; }
+.recognition-options legend { padding: 0 .35rem; font-weight: 700; }
+.recognition-options input { accent-color: var(--gold); }
+@media (max-width: 640px) {
+  .recognition-options { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  .client-shell:has(.recognition-report) { display: block; color: #111; background: #fff; }
+  .client-shell:has(.recognition-report) :is(.admin-sidebar, .admin-top, .recognition-report-actions, .skip) { display: none; }
+  .recognition-page .wrap { width: 100%; }
+  .recognition-page .recognition-report :is(h1, .admin-meta, th) { color: #111; }
+  .client-shell .recognition-report :is(.panel, th) { background: #fff; border-color: #aaa; }
+  .recognition-report table { min-width: 0; }
+}

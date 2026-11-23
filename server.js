@@ -1,3 +1,4 @@
+import {recognitionRoutes} from './recognition.js';
 import {supportRoutes} from './support.js';
 import {documents,adminDocumentIndex} from './documents.js';
 import {adminDashboard} from './admin-dashboard.js';
@@ -187,7 +188,7 @@ app.get(['/admin/area-cliente','/admin/area-cliente/:section'],(req,res)=>{
 const client=express.Router();
 const clientPreview=(fromAdminMenu)=>(req,res,next)=>{
  if(!['GET','HEAD'].includes(req.method))return res.sendStatus(405);
- const readable=/^\/(?:diagnostico|reunioes|suporte|financeiro(?:\/[a-f0-9-]{36})?|materiais(?:\/apostila)?|documentos(?:\/[a-f0-9-]{36}(?:\/baixar)?)?|fichas\/[1-7]|marcos\/(?:30|60|90)|relatorio(?:\/baixar)?)?\/?$/;
+ const readable=/^\/(?:diagnostico|reunioes|suporte|financeiro(?:\/[a-f0-9-]{36})?|materiais(?:\/(?:apostila|reconhecimento))?|documentos(?:\/[a-f0-9-]{36}(?:\/baixar)?)?|fichas\/[1-7]|marcos\/(?:30|60|90)|relatorio(?:\/baixar)?)?\/?$/;
  if(!readable.test(req.path))return res.sendStatus(404);
  const root=req.root+(fromAdminMenu?'/area-cliente':'/visualizar-cliente');
  const section='/'+req.path.split('/')[1];
@@ -206,6 +207,7 @@ operations(adminProjects,true);operations(client,false);
 finance(adminProjects,true);finance(client,false);
 documents(adminProjects,true);documents(client,false);
 supportRoutes(client);
+recognitionRoutes(client);
 assistant(app,client);
 app.use((req,res)=>res.status(404).send('Página não encontrada.'));
 app.use((error,req,res,next)=>{

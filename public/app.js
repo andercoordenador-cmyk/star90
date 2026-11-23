@@ -16,3 +16,5 @@ document.querySelectorAll('[data-copy]').forEach(button => {
     }
   });
 });
+
+document.querySelector('[data-print-report]')?.addEventListener('click', () => window.print());

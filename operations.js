@@ -137,8 +137,10 @@ export function operations(router,isAdmin){
   router.get('/reunioes',(req,res)=>res.locals.page('Reuniões',section('Reuniões',videoPanel(req,res,false))));
   router.get('/materiais',(req,res)=>{
    const released=read(req.project.id,'material')?.data.released;
-   const body=released?`<a class="button" href="${req.root}/materiais/apostila">Baixar apostila STAR 90</a>`:'<p>Nenhum material disponível.</p>';
-   res.locals.page('Materiais',section('Materiais',`<div class="panel">${body}</div>`));
+   const body=`<h2>Reconhecimento no trabalho</h2><p>Identifique quais gestos de reconhecimento fazem mais diferença para você.</p>
+    <a class="button" href="${esc(req.root)}/materiais/reconhecimento">${req.clientPreview?'Ver avaliação':'Iniciar avaliação'}</a>`;
+   const workbook=released?`<div class="panel"><h2>Apostila STAR 90</h2><a class="admin-action" href="${req.root}/materiais/apostila">Baixar apostila STAR 90</a></div>`:'';
+   res.locals.page('Materiais',section('Materiais',`<div class="panel">${body}</div>${workbook}`));
   });
  }
  router.post('/videochamada',(req,res)=>{

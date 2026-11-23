@@ -165,6 +165,23 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await manager(resetLink,{password:'Estrela-nova-90!',confirm:'Estrela-nova-90!'});
  assert.equal(await login(manager,'gestor@example.test','Estrela-nova-90!'),'/cliente');
  await login(other,'vereda@example.test','Estrela-demo-90!');
+ const recognition='/cliente/materiais/reconhecimento';
+ assert.match((await manager('/cliente/materiais')).html,/Iniciar avaliação/);
+ assert.match((await manager(recognition+'?situacao=1')).html,/Situação 1 de 15/);
+ const duplicate=await manager(recognition,{step:'1',most:'0',least:'0'});
+ assert.equal(duplicate.location,recognition+'?situacao=1');
+ assert.match((await manager(duplicate.location)).html,/Escolha dois gestos diferentes para avançar/);
+ assert.equal((await manager(recognition,{step:'15',most:'0',least:'4'})).status,400);
+ for(let step=1;step<=15;step++){
+  const response=await manager(recognition,{step:String(step),most:'0',least:'4'});
+  assert.equal(response.location,recognition+(step===15?'?resultado=1':'?situacao='+(step+1)));
+ }
+ const result=await manager(recognition+'?resultado=1');
+ assert.match(result.html,/Seu resultado.*Feedback específico.*Salvar relatório em PDF/s);
+ assert.doesNotMatch((await other(recognition+'?resultado=1')).html,/Seu resultado/);
+ assert.doesNotMatch((await admin(project+'/visualizar-cliente/materiais/reconhecimento')).html,/Começar avaliação/);
+ assert.equal((await manager(recognition+'/reiniciar',{})).location,recognition+'?situacao=1');
+
  assert.equal((await other('/entrar')).location,'/cliente');
  const support=await manager('/cliente/suporte');
  assert.ok(support.html.includes('href="/cliente/suporte" aria-current="page"'));
