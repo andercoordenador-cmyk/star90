@@ -105,6 +105,13 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const profilePage=(await admin(project)).html;
  assert.match(profilePage,/Contabilidade.*Curitiba \/ PR.*Cliente desde 30\/07\/2026.*Faturamento.*R\$ 20\.000.*30\/07\/2027/s);
  assert.match(profilePage,/aria-current="page">Resumo/);
+ for(const tab of ['/diagnostico','/reunioes','/pendencias','/financeiro','/documentos','/dashboard']){
+  const screen=await admin(project+tab);
+  assert.equal(screen.status,200);
+  assert.match(screen.html,/class="company-profile-metrics".*NPS médio.*76,5/s);
+  assert.ok(screen.html.includes('href="'+project+tab+'" aria-current="page"'));
+ }
+
  assert.match(profilePage,/Seções da empresa.*Perfil da conta.*Mercado.*B2B.*Categoria.*Serviços.*Saúde financeira.*Estável.*44\.760\.307\/0001-66.*Segunda · 11:00.*Indicadores.*NPS médio.*76,5/s);
  assert.equal((await admin(project+'/perfil',{...profile,nps:'101'})).location,project+'#editar-perfil');
  assert.match((await admin(project)).html,/NPS médio<\/dt><dd>76,5/);

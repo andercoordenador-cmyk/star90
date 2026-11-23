@@ -1,4 +1,4 @@
-import {discCompanyHeader,discClientCard} from './disc.js';
+import {discClientCard} from './disc.js';
 import {recognitionCompanyPanel} from './recognition.js';
 import {embeddedActions,embeddedEnabled,videoRoutes} from './video.js';
 import {calendarMeetingDate,calendarPanel,instantMeetingPanel} from './calendar.js';
@@ -62,15 +62,8 @@ const profileFields=[
  ['market','Mercado'],['category','Categoria'],['size','Porte'],['financialHealth','Saúde financeira'],
  ['cnpj','CNPJ'],['fixedSchedule','Agenda fixa'],['nps','NPS médio informado (−100 a 100)']
 ];
-function companyProfile(req,res,outstanding){
- const id=req.project.id;
- const profile=read(id,'companyProfile')?.data||{};
- const metrics=[
-  ['Faturamento',profile.revenue,'Valor inicial informado'],
-  ['Pessoas',profile.people,'Porte da operação'],
-  ['Tarefas pendentes',String(outstanding.length),'Ações em aberto'],
-  ['Vencimento',profile.renewal?localDate(profile.renewal):'','Próxima renovação']
- ];
+function companyProfile(req,res){
+ const profile=read(req.project.id,'companyProfile')?.data||{};
  const form=res.locals.form(req.root+'/perfil',profileFields.map(([key,label,type])=>
   input(key,label,profile[key],type,false)).join('')+button('Salvar perfil'),'company-profile-form');
  const details=[
@@ -93,7 +86,7 @@ function companyProfile(req,res,outstanding){
    </dl>
    ${nps===null?'<p class="admin-meta">NPS ainda não informado.</p>':`<meter min="-100" max="100" value="${nps}" aria-label="NPS médio informado"></meter>`}
   </section></div>`;
- return {profile:{...profile,metrics},overview,editor:`<section class="panel" id="editar-perfil"><h2>Editar perfil da empresa</h2>${form}</section>`};
+ return {overview,editor:`<section class="panel" id="editar-perfil"><h2>Editar perfil da empresa</h2>${form}</section>`};
 }
 function clientAccess(req,res){
  const project=req.project.id;
@@ -239,11 +232,11 @@ export function operations(router,isAdmin){
     <section class="panel"><h2>Tarefas pendentes</h2><p>${outstanding.length===1?'1 tarefa em aberto':outstanding.length+' tarefas em aberto'}</p>
     ${href(root,'/pendencias','Ver pendências')}</section>
    </div>`;
-   const {profile,overview,editor}=companyProfile(req,res,outstanding);
+   const {overview,editor}=companyProfile(req,res);
    const actions=`<div class="client-actions">${instantMeetingPanel(req,res)}
     <a class="admin-secondary" href="${esc(root)}/visualizar-cliente">Visualizar área do cliente</a>
     <a class="admin-secondary" href="#configuracao">Configuração</a></div>`;
-   return res.locals.page(name,companyPage(req,'',overview+companyData(id)+summary+activity+body+clientAccess(req,res)+recognitionCompanyPanel(id)+editor,actions,discCompanyHeader(req),profile));
+   return res.locals.page(name,companyPage(req,'',overview+companyData(id)+summary+activity+body+clientAccess(req,res)+recognitionCompanyPanel(id)+editor,actions));
   }
   const meeting=read(id,'videoCall')?.data;
   const {join}=embeddedActions(req,res,meeting,false);

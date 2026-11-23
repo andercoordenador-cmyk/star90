@@ -1131,3 +1131,16 @@
   .diagnostic-detail-layout, .diagnostic-answer-list > div { grid-template-columns: minmax(0, 1fr); }
   .diagnostic-answer-list dd { text-align: start; }
 }
+
+.admin-shell main > .company-workspace { padding-block: clamp(1rem, 2.3vw, 1.75rem); }
+.company-workspace .company-page-heading { margin-bottom: .85rem; }
+.company-workspace .company-page-heading h1 { font-size: clamp(1.65rem, 3vw, 2rem); font-weight: 720; }
+.company-page-heading > a { min-height: 40px; padding: .4rem .75rem; font-size: .875rem; }
+.admin-shell .company-workspace .company-profile { padding: clamp(.85rem, 2vw, 1.25rem); margin-bottom: .85rem; }
+.company-profile .company-breadcrumb { margin-bottom: .75rem; }
+.company-profile .company-breadcrumb a { color: var(--muted); text-decoration: none; }
+.company-profile .company-breadcrumb a:hover { color: var(--company-accent); }
+.company-profile .company-monogram { width: clamp(3rem, 6vw, 4.15rem); border-radius: 13px; }
+.company-profile-metrics > div { padding: .65rem .8rem; }
+.company-workspace .company-tabs { margin-bottom: .85rem; }
+.company-workspace .company-tabs a { min-height: 40px; font-size: .875rem; }

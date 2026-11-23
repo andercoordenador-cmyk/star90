@@ -1,5 +1,5 @@
 import {salesDashboardRoutes} from './sales-dashboard.js';
-import {discRoutes} from './disc.js';
+import {discRoutes,discCompanyHeader} from './disc.js';
 import {recognitionRoutes} from './recognition.js';
 import {supportRoutes} from './support.js';
 import {documents,adminDocumentIndex} from './documents.js';
@@ -12,7 +12,7 @@ import {rateLimit} from 'express-rate-limit';
 import {randomUUID} from 'node:crypto';
 import {parseArgs} from 'node:util';
 import {z} from 'zod';
-import {get,all,run,tx,save,list,enqueue} from './db.js';
+import {get,all,run,tx,save,list,enqueue,read} from './db.js';
 import {secret,hash,same,password,verify,validPassword,sessions,recoverAdmin} from './auth.js';
 import {esc,input,area,button,form,layout,landing,entryView,loginView,billInfo,clientSections} from './view.js';
 import {dateOK} from './method.js';
@@ -163,6 +163,13 @@ app.post('/admin/projetos',(req,res)=>{
  res.locals.go('/admin/projetos/'+id,'Empresa cadastrada.');
 });
 const adminProjects=express.Router({mergeParams:true});
+adminProjects.use((req,_res,next)=>{
+ req.companyHeader=()=>({
+  profile:read(req.project.id,'companyProfile')?.data||{},
+  subtitle:discCompanyHeader(req)
+ });
+ next();
+});
 app.use('/admin/projetos/:id',project,adminProjects);
 calendarCallback(app);
 calendarRoutes(adminProjects);

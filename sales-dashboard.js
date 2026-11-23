@@ -1,6 +1,6 @@
 import {all,read,save,tx} from './db.js';
 import {today} from './method.js';
-import {button,esc} from './view.js';
+import {button,esc,companyPage} from './view.js';
 
 const route='/dashboard';
 const kind='salesDashboard';
@@ -135,14 +135,15 @@ export function salesDashboardRoutes(client,admin){
     <label>Cor da empresa<input type="color" name="color" value="${effectiveColor(brand.color)}"></label>
     ${brand.logo?'<label class="check"><input type="checkbox" name="remove" value="1"> Remover logo cadastrado</label>':''}
     ${button('Salvar identidade visual')}`,'sales-brand-form')}</details>`:'';
-   res.locals.page('Dashboard comercial',`<section class="admin-content"><div class="wrap sales-dashboard">
+   const content=`<div class="sales-dashboard">
     <a class="admin-back" href="${esc(isTest?periodUrl(req.root+route,period):req.root)}">← ${isTest?'Voltar ao Dashboard':isAdmin?'Voltar à ficha da empresa':'Voltar à Visão geral'}</a>
     <header class="admin-heading sales-heading"><div><h1>Dashboard comercial</h1><p>${esc(req.project.name)} · ${periodLabel(period)}</p></div><div class="client-actions">${actions}</div></header>
     ${isTest?'<p class="panel" role="status"><strong>Modo de teste</strong> · Os dados preenchidos aqui ficam separados dos envios do cliente.</p>':''}
     ${editing?`<section id="enviar"><h2>Enviar dados</h2>${entryForm(res,root,period,record)}</section>`:''}
     ${record?dashboard(record.data,period,req.project.name,brand,isTest):'<p class="panel">Nenhum dado comercial enviado neste período.</p>'}
     ${history.length?`<details class="panel"><summary>Ver histórico de envios</summary><ul>${history.map(({at,data})=>`<li>${new Date(at.replace(' ','T')+'Z').toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})} · ${money(JSON.parse(data).sold)} vendidos</li>`).join('')}</ul></details>`:''}
-    ${branding}</div></section><script src="/sales-dashboard.js?v=2" defer></script>`);
+    ${branding}</div><script src="/sales-dashboard.js?v=2" defer></script>`;
+   res.locals.page('Dashboard comercial',isAdmin?companyPage(req,route,content):`<section class="admin-content"><div class="wrap">${content}</div></section>`);
   });
   if(!isAdmin||isTest)router.post(path,(req,res)=>{
    const root=req.root+path;
