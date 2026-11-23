@@ -1,3 +1,4 @@
+import {fileURLToPath} from 'node:url';
 import {createHash,createHmac,createPrivateKey,randomBytes,randomUUID,sign} from 'node:crypto';
 import {get,run,read,save,tx} from './db.js';
 import {same} from './auth.js';
@@ -12,6 +13,9 @@ const guestRow=project=>get('SELECT * FROM video_guest_links WHERE project=?',pr
 const guestSignature=nonce=>createHmac('sha256',guestKey).update('star90-video-guest:'+nonce).digest('base64url');
 const guestPath=nonce=>'/video/convite/'+nonce+'.'+guestSignature(nonce);
 const portalUrl=path=>new URL(path,process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000').href;
+const videoBrandPath='/video/identidade';
+const videoBrandAssets={logo:'marca-01.png',avatar:'video-am-avatar.png',palco:'video-am-stage.png'};
+const videoBrandUrl=asset=>portalUrl(videoBrandPath+'/'+asset);
 export function videoConfiguration(env=process.env){
  const app=env.JAAS_APP_ID?.trim()||'';
  const keyId=env.JAAS_KEY_ID?.trim()||'';
@@ -47,7 +51,7 @@ function credentials(config,{room,identity,admin,guest=false,expires=Infinity}){
  const body={
   aud:'jitsi',iss:'chat',sub:config.app,room,nbf:now-10,exp:Math.min(now+900,Math.ceil(expires/1000)),
   context:{
-   user:{id:participantId,email:'star90-'+participantId.slice(0,24)+'@example.com',name:admin?'AM Consultoria':guest?'Convidado AM Consultoria':'Cliente STAR 90',moderator:admin?'true':'false'},
+   user:{id:participantId,email:'star90-'+participantId.slice(0,24)+'@example.com',name:admin?'AM Consultoria':guest?'Convidado AM Consultoria':'Cliente STAR 90',moderator:admin?'true':'false',...(admin?{avatar:videoBrandUrl('avatar')}:{})},
    features:{recording:admin,livestreaming:false,transcription:false,'outbound-call':false},
    room:{regex:false}
   }
@@ -85,7 +89,8 @@ function renderRoom(res,config,room,jwt,retry,toolbar='',notice='',admin=false){
  const stage=`<section class="guest-call" aria-label="Sala de vídeo">
   <div class="video-stage">
    <div class="guest-monogram" aria-hidden="true">AM</div>
-   <div class="video-room" id="video-room" ${admin?'data-host="true"':''} data-room="${esc(config.app+'/'+room)}" data-token="${esc(jwt)}"></div>
+   <div class="video-room" id="video-room" ${admin?'data-host="true"':''} data-branding="${esc(videoBrandUrl('tema'))}" data-brand-logo="${esc(videoBrandUrl('logo'))}"
+    data-room="${esc(config.app+'/'+room)}" data-token="${esc(jwt)}"></div>
    <p id="video-recording-status" class="video-recording-status" role="status" hidden>Gravando</p>
   </div>
   ${admin?`<dialog id="video-exit-dialog" class="video-exit-dialog" aria-labelledby="video-exit-title">
@@ -99,12 +104,22 @@ function renderRoom(res,config,room,jwt,retry,toolbar='',notice='',admin=false){
   <div class="video-stage-status">${notice?`<p role="status">${esc(notice)}</p>`:''}<p role="status" id="video-room-status">Carregando sala de vídeo.</p>
    <p id="video-room-retry" hidden><a class="button" href="${esc(retry)}">Tentar entrar novamente</a></p>
    <noscript>Ative o JavaScript para participar da chamada.</noscript></div>
-  <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js?v=3"></script>
+  <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js?v=4"></script>
   ${toolbar?'<script defer src="/app.js?v=3"></script>':''}
  </section>`;
  return brandedVideoPage(res,'Sala de vídeo',stage,toolbar);
 }
 export function guestVideoRoutes(app){
+ const crossOrigin={'Access-Control-Allow-Origin':`https://${host}`,'Cross-Origin-Resource-Policy':'cross-origin'};
+ app.get(videoBrandPath+'/tema',(_req,res)=>res.set(crossOrigin).json({
+  backgroundColor:'#080f20',backgroundImageUrl:videoBrandUrl('palco'),
+  logoImageUrl:videoBrandUrl('logo'),avatarBackgrounds:['#ffbf27']
+ }));
+ for(const [asset,filename] of Object.entries(videoBrandAssets)){
+  const path=fileURLToPath(new URL('./public/'+filename,import.meta.url));
+  app.get(videoBrandPath+'/'+asset,(_req,res)=>res.set(crossOrigin).sendFile(path));
+ }
+
  app.get('/video/convite/:token',rateLimit({windowMs:15*60000,limit:80}), (req,res)=>{
   res.set('Cache-Control','private, no-store');
   res.set('Referrer-Policy','no-referrer');

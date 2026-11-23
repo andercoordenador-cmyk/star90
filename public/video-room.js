@@ -22,6 +22,7 @@ if(room&&status&&retry){
   const api=new window.JitsiMeetExternalAPI('8x8.vc',{
    roomName:room.dataset.room,jwt:room.dataset.token,parentNode:room,width:'100%',height:'100%',
    configOverwrite:{startWithAudioMuted:true,startWithVideoMuted:true,disableDeepLinking:true,apiLogLevels:['error','warn'],
+    ...(room.dataset.branding?{dynamicBrandingUrl:room.dataset.branding,defaultLogoUrl:room.dataset.brandLogo}:{}),
     ...(host?{buttonsWithNotifyClick:[{key:'hangup',preventExecution:true},{key:'end-meeting',preventExecution:true}]}:{})}
   });
   api.getIFrame().title='Sala de vídeo da AM Consultoria';
