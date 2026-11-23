@@ -1,3 +1,4 @@
+import {supportRoutes} from './support.js';
 import {documents,adminDocumentIndex} from './documents.js';
 import {adminDashboard} from './admin-dashboard.js';
 import {guestVideoRoutes} from './video.js';
@@ -168,7 +169,7 @@ adminProjects.post('/convite',throttle(12),(req,res)=>{
 const client=express.Router();
 adminProjects.use('/visualizar-cliente',(req,res,next)=>{
  if(!['GET','HEAD'].includes(req.method))return res.sendStatus(405);
- const readable=/^\/(?:diagnostico|reunioes|financeiro(?:\/[a-f0-9-]{36})?|materiais(?:\/apostila)?|documentos(?:\/[a-f0-9-]{36}(?:\/baixar)?)?|fichas\/[1-7]|marcos\/(?:30|60|90)|relatorio(?:\/baixar)?)?\/?$/;
+ const readable=/^\/(?:diagnostico|reunioes|suporte|financeiro(?:\/[a-f0-9-]{36})?|materiais(?:\/apostila)?|documentos(?:\/[a-f0-9-]{36}(?:\/baixar)?)?|fichas\/[1-7]|marcos\/(?:30|60|90)|relatorio(?:\/baixar)?)?\/?$/;
  if(!readable.test(req.path))return res.sendStatus(404);
  req.clientPreview={root:req.root+'/visualizar-cliente',back:req.root};
  req.root=req.clientPreview.root;
@@ -179,6 +180,7 @@ app.use('/cliente',client);
 operations(adminProjects,true);operations(client,false);
 finance(adminProjects,true);finance(client,false);
 documents(adminProjects,true);documents(client,false);
+supportRoutes(client);
 assistant(app,client);
 app.use((req,res)=>res.status(404).send('Página não encontrada.'));
 app.use((error,req,res,next)=>{

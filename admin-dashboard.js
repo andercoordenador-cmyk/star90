@@ -1,3 +1,4 @@
+import {supportInbox,updateSupportRequest} from './support.js';
 import {all,run} from './db.js';
 import {open,negotiating} from './finance.js';
 import {dateOK,localDate,today} from './method.js';
@@ -46,6 +47,7 @@ function meetingRow(m,embedded){
   m.url?link(path+'/reunioes','Acessar reunião','admin-action'):'';
  return detail(m.name,time)+action;
 }
+const requestsInbox=()=>[...leads(),...supportInbox()].sort((a,b)=>b.created.localeCompare(a.created)||b.id.localeCompare(a.id));
 const financeFilters=[['em-aberto','Em aberto'],['pagas','Pagas'],['em-negociacao','Em negociação'],['outros','Outros status']];
 const leadFilters=[['pending','Novas'],['handling','Em atendimento'],['done','Concluídas']];
 const documentDate=new Intl.DateTimeFormat('pt-BR',{
@@ -76,7 +78,7 @@ function overview(_req,res){
  const pending=[
   ...openBills.filter(b=>b.status==='overdue'||b.data.due<day).slice(0,5).map(b=>['Cobrança vencida',b.name,billUrl(b),'Ver cobrança']),
   ...diagnostics.map(p=>['Diagnóstico para revisar',p.name,projectUrl(p.id)+'/diagnostico','Revisar']),
-  ...leads().filter(l=>l.status==='pending').slice(0,5).map(l=>['Nova solicitação',l.data.company,query('/admin/solicitacoes',{id:l.id}),'Ver solicitação'])
+  ...requestsInbox().filter(l=>l.status==='pending').slice(0,5).map(l=>[l.support?'Nova solicitação de suporte':'Nova solicitação',l.data.company,query('/admin/solicitacoes',{id:l.id}),'Ver solicitação'])
  ];
  const attention=all("SELECT kind,status,tries FROM jobs WHERE status IN ('failed','pending') AND kind!='lead' ORDER BY tries DESC LIMIT 20");
  const automations=rows(attention,j=>detail(j.kind,`${j.status==='failed'?'Falhou':'Aguardando'} · ${j.tries} tentativa(s)`),'Nenhuma pendência de entrega.');
@@ -209,17 +211,17 @@ function finances(req,res){
   link('#nova','+ Nova cobrança','button'));
 }
 function requests(req,res){
- const list=leads();
+ const list=requestsInbox();
  const active=choice(leadFilters,req.query.status);
  const filtered=list.filter(l=>l.status===active);
  const selected=filtered.find(l=>l.id===req.query.id)||filtered[0];
- const listPanel=rows(filtered,l=>`<a class="admin-request"${l.id===selected?.id?' aria-current="true"':''} href="${esc(query('/admin/solicitacoes',{status:active,id:l.id}))}">${detail(l.data.company,localDate(l.created.slice(0,10)))}</a>`,'Nenhuma solicitação nesta situação.');
+ const listPanel=rows(filtered,l=>`<a class="admin-request"${l.id===selected?.id?' aria-current="true"':''} href="${esc(query('/admin/solicitacoes',{status:active,id:l.id}))}">${detail(l.support?l.data.subject:l.data.company,(l.support?l.data.company+' · ':'')+localDate(l.created.slice(0,10)))}</a>`,'Nenhuma solicitação nesta situação.');
  let body=empty('Selecione uma solicitação para consultar os detalhes.');
  if(selected){
   const d=selected.data;
   const action=active==='done'?'':res.locals.form('/admin/solicitacoes/'+encodeURIComponent(selected.id),
    `<button class="button" name="action" value="${active==='pending'?'start':'finish'}">${active==='pending'?'Iniciar atendimento':'Concluir acompanhamento'}</button>`,'');
-  body=`<p>${esc(d.name)} · ${esc(d.email)} ${esc(d.phone)}</p><p class="admin-message">${esc(d.challenge)}</p>${action}`;
+  body=`<p>${selected.support?'Suporte · '+esc(d.email):esc(d.name)+' · '+esc(d.email)+' '+esc(d.phone)}</p>${selected.support?`<h3>${esc(d.subject)}</h3>`:''}<p class="admin-message">${esc(d.challenge)}</p>${action}`;
  }
  const filters=leadFilters.map(([key,label])=>[key,`${label} (${list.filter(l=>l.status===key).length})`]);
  page(res,'Solicitações',tabs('/admin/solicitacoes',filters,active)+
@@ -232,6 +234,12 @@ export function adminDashboard(app){
  app.get('/admin/financeiro',finances);
  app.get('/admin/solicitacoes',requests);
  app.post('/admin/solicitacoes/:id',(req,res)=>{
+  if(req.params.id.startsWith('suporte:')){
+   const status={start:'handling',finish:'done'}[req.body.action];
+   if(!['handling','done'].includes(status))return res.sendStatus(400);
+   const changed=updateSupportRequest(req.params.id.slice('suporte:'.length),status);
+   return res.locals.go(query('/admin/solicitacoes',{status,id:req.params.id}),changed?'Situação do suporte atualizada.':'A solicitação já foi atualizada ou não está disponível.');
+  }
   const id='lead:'+req.params.id;
   if(req.body.action==='start'){
    run("UPDATE jobs SET status='handling' WHERE id=? AND kind='lead' AND status='pending'",id);

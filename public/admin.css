@@ -439,3 +439,5 @@
 
 .admin-sidebar nav[aria-label="Administração"] a { gap: .65rem; }
 .admin-nav-icon { width: 1.15rem; height: 1.15rem; flex: 0 0 1.15rem; }
+
+.support-form { max-width: 46rem; margin-top: 1rem; }
