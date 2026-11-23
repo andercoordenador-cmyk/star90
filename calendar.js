@@ -2,7 +2,7 @@ import {embeddedEnabled,newRoom} from './video.js';
 import {createCipheriv,createDecipheriv,createHash,randomBytes,randomUUID} from 'node:crypto';
 import {get,run,read,save,tx} from './db.js';
 import {dateOK,localDate} from './method.js';
-import {input,button,esc} from './view.js';
+import {input,button,esc,isConsultant} from './view.js';
 
 const zone='America/Sao_Paulo';
 const tokenUrl='https://oauth2.googleapis.com/token';
@@ -65,24 +65,48 @@ const meetLink=event=>{
 };
 const meetRejected=event=>event.conferenceData?.createRequest?.status?.statusCode==='failure';
 const instantRecord=(project,email)=>read(project,'instantMeet',email)?.data;
-export function instantMeetingPanel(req,res){
+const instantPath='/reunioes/avulsa';
+export const instantMeetingLink=req=>`<a class="button" href="${esc(req.root+instantPath)}">+ Reunião avulsa</a>`;
+function instantMeetingPage(req,res){
  const {email}=req.user;
  const meeting=instantRecord(req.project.id,email);
  const root=req.root;
  const integration=account(email);
+ const active=meeting?.expires>Date.now()&&meeting.google===integration?.google_email;
+ const ready=active&&meeting.url;
+ const pending=active&&!meeting.failed&&!ready;
+ const status=ready?'Link pronto':pending?'Preparando link':active&&meeting.failed?'Link indisponível':'Aguardando preparação';
+ const time=active?`${localDate(meeting.start.slice(0,10))} · ${meeting.start.slice(11,16)}–${meeting.end.slice(11,16)}`:'A definir';
  let content;
  if(!config())content='<p>O Google Agenda ainda precisa ser configurado.</p>';
- else if(!integration)content=res.locals.form(root+'/agenda/conectar',button('Conectar Google Agenda'),'');
- else if(meeting?.url&&meeting.expires>Date.now()&&meeting.google===integration.google_email){
+ else if(!integration)content=res.locals.form(root+'/agenda/conectar','<input type="hidden" name="origem" value="avulsa">'+button('Conectar Google Agenda'),'');
+ else if(ready){
   content=`<label for="instant-meet-link">Link do Google Meet</label><input id="instant-meet-link" readonly value="${esc(meeting.url)}">
   <div class="admin-meet-links"><button type="button" class="admin-secondary" data-copy="instant-meet-link" data-copy-success="Link copiado." data-copy-failure="Selecione e copie o link acima.">Copiar link</button>
-  <a class="button" href="${esc(meeting.url)}" target="_blank" rel="noopener noreferrer">Abrir Google Meet</a><p role="status"></p></div>`;
+  <a class="button" href="${esc(meeting.url)}" target="_blank" rel="noopener noreferrer">Entrar como anfitrião</a><p role="status"></p></div>`;
  }else{
-  const pending=meeting?.expires>Date.now()&&!meeting.failed&&meeting.google===integration.google_email;
   content='<p>Gere um link do Google Meet para esta empresa.</p>'+
    res.locals.form(root+'/agenda/avulsa',button(pending?'Concluir geração do link':'Gerar link do Meet'),'');
  }
- return `<details class="admin-meet" id="reuniao-avulsa"${req.query.reuniao==='avulsa'?' open':''}><summary class="button">+ Reunião avulsa</summary><div class="panel admin-meet-popover"><h2>Reunião avulsa</h2>${content}</div></details>`;
+ const url=esc(root);
+ res.locals.page('Reunião avulsa',`<section class="admin-content instant-meeting"><div class="wrap">
+  <a class="admin-back" href="${url}/reunioes">Voltar para reuniões</a>
+  <div class="panel instant-meeting-hero">
+   <span class="admin-badge${ready?' company-active':''}">${status}</span>
+   <h1>Reunião avulsa · ${esc(req.project.name)}</h1>
+   <div class="instant-meeting-actions">${content}</div>
+   <dl class="instant-meeting-facts">
+    <div><dt>Horário de Brasília</dt><dd>${esc(time)}</dd></div>
+    <div><dt>Consultor</dt><dd>${isConsultant(email)?'Anderson Magalhães':esc(email)}</dd></div>
+    <div><dt>Empresa</dt><dd>${esc(req.project.name)}</dd></div>
+   </dl>
+  </div>
+  <nav class="company-tabs instant-meeting-tabs" aria-label="Seções da reunião">
+   <a href="${url+instantPath}" aria-current="page">Visão geral</a>
+   <a href="${url}/fichas/4">Pauta e registro</a>
+   <a href="${url}/pendencias">Tarefas</a>
+  </nav>
+ </div></section>`);
 }
 function guestDate(meeting){
  return meeting?.start?`<p>${localDate(meeting.start.slice(0,10))}, às ${esc(meeting.start.slice(11,16))} (horário de Brasília)</p>`:'';
@@ -109,7 +133,7 @@ export function calendarCallback(app){
   const pending=req.session.calendarOAuth;
   delete req.session.calendarOAuth;
   if(!pending||pending.email!==req.user.email||pending.expires<Date.now()||req.query.state!==pending.state)return res.status(400).send('Autorização expirada. Volte ao projeto e tente novamente.');
-  const root='/admin/projetos/'+pending.project+'/reunioes';
+  const root='/admin/projetos/'+pending.project+(pending.instant?instantPath:'/reunioes');
   if(!config()||typeof req.query.code!=='string')return res.locals.go(root,'O Google Agenda não foi conectado.');
   try{
    const access=await google(tokenUrl,{form:{...config(),code:req.query.code,code_verifier:pending.verifier,grant_type:'authorization_code'}});
@@ -123,12 +147,14 @@ export function calendarCallback(app){
  });
 }
 export function calendarRoutes(router){
+ router.get(instantPath,instantMeetingPage);
  router.post('/agenda/conectar',(req,res)=>{
   const credentials=config();
-  if(!credentials)return res.locals.go(req.root+'/reunioes','Configure as credenciais do Google Agenda no Render.');
+  const instant=req.body.origem==='avulsa';
+  if(!credentials)return res.locals.go(req.root+(instant?instantPath:'/reunioes'),'Configure as credenciais do Google Agenda no Render.');
   const verifier=randomBytes(32).toString('base64url');
   const state=randomBytes(32).toString('base64url');
-  req.session.calendarOAuth={email:req.user.email,project:req.project.id,verifier,state,expires:Date.now()+600000};
+  req.session.calendarOAuth={email:req.user.email,project:req.project.id,instant,verifier,state,expires:Date.now()+600000};
   const url=new URL('https://accounts.google.com/o/oauth2/v2/auth');
   url.search=new URLSearchParams({client_id:credentials.client_id,redirect_uri:credentials.redirect_uri,scope:'openid email '+scope,response_type:'code',access_type:'offline',prompt:'consent select_account',state,code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')});
   res.redirect(303,url.href);
@@ -136,7 +162,7 @@ export function calendarRoutes(router){
  router.post('/agenda/avulsa',async(req,res)=>{
   const {email}=req.user;
   const {id:project,name}=req.project;
-  const destination=req.root+'?reuniao=avulsa#reuniao-avulsa';
+  const destination=req.root+instantPath;
   const credentials=config(),integration=account(email);
   if(!credentials||!integration)return res.locals.go(destination,'Conecte o Google Agenda para gerar o link.');
   const meeting=tx(()=>{

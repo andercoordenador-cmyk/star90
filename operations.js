@@ -1,7 +1,7 @@
 import {discClientCard} from './disc.js';
 import {recognitionCompanyPanel} from './recognition.js';
 import {embeddedActions,embeddedEnabled,videoRoutes} from './video.js';
-import {calendarMeetingDate,calendarPanel,instantMeetingPanel} from './calendar.js';
+import {calendarMeetingDate,calendarPanel,instantMeetingLink} from './calendar.js';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {get,all,tx,save,read,list,enqueue} from './db.js';
@@ -233,7 +233,7 @@ export function operations(router,isAdmin){
     ${href(root,'/pendencias','Ver pendências')}</section>
    </div>`;
    const {overview,editor}=companyProfile(req,res);
-   const actions=`<div class="client-actions">${instantMeetingPanel(req,res)}
+   const actions=`<div class="client-actions">${instantMeetingLink(req)}
     <a class="admin-secondary" href="${esc(root)}/visualizar-cliente">Visualizar área do cliente</a>
     <a class="admin-secondary" href="#configuracao">Configuração</a></div>`;
    return res.locals.page(name,companyPage(req,'',overview+companyData(id)+summary+activity+body+clientAccess(req,res)+recognitionCompanyPanel(id)+editor,actions));
@@ -287,7 +287,7 @@ export function operations(router,isAdmin){
    const meeting=read(req.project.id,'videoCall')?.data;
    const upcoming=isUpcomingMeeting(meeting);
    const content=`<h2>Reuniões</h2><div class="panel"><h3>Próxima reunião</h3>${upcoming?calendarMeetingDate(meeting):'<p>Nenhuma reunião agendada.</p>'}</div>`;
-   res.locals.page('Reuniões',companyPage(req,'/reunioes',content+videoPanel(req,res,true),instantMeetingPanel(req,res)));
+   res.locals.page('Reuniões',companyPage(req,'/reunioes',content+videoPanel(req,res,true),instantMeetingLink(req)));
   });
   router.get('/pendencias',(req,res)=>{
    const day=today();

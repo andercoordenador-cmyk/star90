@@ -429,10 +429,15 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(monthly.html,/data=2099-05-01" aria-label="Próximo período"/);
  assert.match(monthly.html,/Empresa Teste.*11:30/s);
  assert.notEqual((await manager('/admin/agenda')).status,200);
+ const instantPath=project+'/reunioes/avulsa';
+ assert.ok((await admin(project)).html.includes('href="'+instantPath+'">+ Reunião avulsa'));
+ assert.match((await admin(instantPath)).html,/Reunião avulsa · Empresa Teste.*Gerar link do Meet/s);
+ assert.equal((await manager(instantPath)).status,403);
  const instant=await admin(project+'/agenda/avulsa',{});
+ assert.equal(instant.location,instantPath);
  assert.match((await admin(instant.location)).html,/Concluir geração do link/);
  const resolved=await admin(project+'/agenda/avulsa',{});
- assert.match((await admin(resolved.location)).html,/https:\/\/meet.google.com\/xyz-abcd-efg.*Copiar link/s);
+ assert.match((await admin(resolved.location)).html,/https:\/\/meet.google.com\/xyz-abcd-efg.*Copiar link.*Entrar como anfitrião/s);
  assert.match((await admin(project+'/videochamada')).html,/8x8.vc/);
  assert.notEqual((await manager('/cliente/agenda/avulsa',{})).status,303);
  const videoCard=(await admin(project+'/reunioes')).html;
