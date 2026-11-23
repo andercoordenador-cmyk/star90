@@ -63,7 +63,7 @@ export function documents(router,admin){
   const review=admin?res.locals.form(root+'/'+row.id+'/revisao',`<h2>Revisar envio</h2>${area('note','Orientação para o cliente',row.review_note,false)}
    <div class="client-actions"><button class="button" name="status" value="reviewed">Marcar como revisado</button><button class="admin-secondary" name="status" value="adjustment">Solicitar ajuste</button></div>`):'';
   const body=`<a class="admin-back" href="${esc(root)}">← Voltar a Documentos</a><div class="panel document-detail">
-   <h2>${esc(row.title)}</h2><p>${esc(row.category)} · ${companyActivity(row.created)} · ${badge(row.status)}</p>
+   <div class="document-heading"><h2>${esc(row.title)}</h2>${badge(row.status)}</div><p class="admin-meta">${esc(row.category)} · Enviado em ${companyActivity(row.created)}</p>
    ${row.note?`<h3>Observação</h3><p class="document-note">${esc(row.note)}</p>`:''}
    ${row.filename?`<a class="admin-action" href="${esc(attachment(req,row.id))}">Baixar arquivo</a>`:''}
    ${row.review_note?`<h3>Orientação da consultoria</h3><p class="document-note">${esc(row.review_note)}</p>`:''}

@@ -368,3 +368,6 @@
 .document-form { max-width: 42rem; }
 .document-form .admin-meta { margin: -.5rem 0 1rem; }
 .document-note { white-space: pre-wrap; }
+
+.document-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .85rem; }
+.document-heading h2 { margin: 0; }

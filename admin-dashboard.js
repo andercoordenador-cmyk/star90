@@ -48,6 +48,19 @@ function meetingRow(m,embedded){
 }
 const financeFilters=[['em-aberto','Em aberto'],['pagas','Pagas'],['em-negociacao','Em negociação'],['outros','Outros status']];
 const leadFilters=[['pending','Novas'],['handling','Em atendimento'],['done','Concluídas']];
+const documentDate=new Intl.DateTimeFormat('pt-BR',{
+ timeZone:'America/Sao_Paulo',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'
+});
+function documentQueue(){
+ const pending=all(`SELECT d.id,d.project,d.title,d.created,p.name FROM documents d
+  JOIN projects p ON p.id=d.project WHERE d.status='pending' ORDER BY d.created DESC,d.id DESC`);
+ if(!pending.length)return '';
+ const badge=`<span class="admin-badge" aria-label="${pending.length} pendente(s)">${pending.length}</span>`;
+ return panel('Documentos para analisar',rows(pending,d=>{
+  const date=documentDate.format(new Date(d.created.replace(' ','T')+'Z'));
+  return detail(d.title,d.name+' · '+date)+link(projectUrl(d.project)+'/documentos/'+d.id,'Analisar envio','admin-action');
+ },''),badge);
+}
 function overview(_req,res){
  const companies=projects();
  const day=today();
@@ -65,6 +78,7 @@ function overview(_req,res){
  const automations=rows(attention,j=>detail(j.kind,`${j.status==='failed'?'Falhou':'Aguardando'} · ${j.tries} tentativa(s)`),'Nenhuma pendência de entrega.');
  page(res,'Visão geral',
   `<div class="admin-stats">${stat('Empresas ativas',companies.filter(p=>!p.paused).length)}${stat('Cobranças em aberto',total(openBills))}${stat('Reuniões hoje',current.length)}</div>
+  ${documentQueue()}
   <div class="admin-split">${panel('Pendências',rows(pending,([title,company,url,action])=>detail(title,company)+link(url,action,'admin-action'),'Nenhuma pendência para revisar.'))}
   ${panel('Agenda de hoje',rows(current,m=>meetingRow(m,embedded),'Nenhuma reunião agendada para hoje.'),link('/admin/agenda','Ver agenda','admin-action'))}</div>
   ${panel('Automações que exigem atenção',automations)}`,createCompany());
