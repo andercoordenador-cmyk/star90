@@ -173,13 +173,23 @@ adminProjects.use((req,_res,next)=>{
 app.use('/admin/projetos/:id',project,adminProjects);
 calendarCallback(app);
 calendarRoutes(adminProjects);
+adminProjects.post('/situacao',(req,res)=>{
+ const {status}=req.body;
+ if(!['ativa','inativa'].includes(status))return res.sendStatus(400);
+ const paused=status==='inativa'?1:0;
+ tx(()=>{
+  const changed=run('UPDATE projects SET paused=? WHERE id=? AND coalesce(paused,0)<>?',paused,req.project.id,paused);
+  if(changed.changes)save(req.project.id,'companyStatus','main',{status},req.user.email);
+ });
+ res.locals.go(req.root,paused?'Empresa inativada. Automações pausadas.':'Empresa reativada. Automações retomadas.');
+});
 adminProjects.post('/config',(req,res)=>{
- const {start,customer,paused,ai_limit}=req.body;
+ const {start,customer,ai_limit}=req.body;
  const aiLimit=ai_limit==null||ai_limit===''?null:/^\d{1,4}$/.test(ai_limit)?Number(ai_limit):NaN;
  if(Number.isNaN(aiLimit)||(start&&!dateOK(start))||(customer&&!/^cus_[a-zA-Z0-9]+$/.test(customer)))return res.locals.go(req.root,'Confira a data e o identificador do cliente Asaas.');
  tx(()=>{
-  run('UPDATE projects SET start=?,customer=?,paused=?,ai_limit=? WHERE id=?',start||null,customer||null,paused==='on'?1:0,aiLimit,req.project.id);
-  save(req.project.id,'config','main',{start,paused:paused==='on',aiLimit},req.user.email);
+  run('UPDATE projects SET start=?,customer=?,ai_limit=? WHERE id=?',start||null,customer||null,aiLimit,req.project.id);
+  save(req.project.id,'config','main',{start,aiLimit},req.user.email);
  });
  res.locals.go(req.root,'Configuração atualizada.');
 });

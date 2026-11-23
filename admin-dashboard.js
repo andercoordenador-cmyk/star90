@@ -120,11 +120,11 @@ function overview(req,res){
 }
 function companies(req,res){
  const q=text(req.query.q).trim().slice(0,300);
- const status=text(req.query.status);
+ const status=req.query.status==='pausadas'?'inativas':text(req.query.status);
  const normalize=value=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('pt-BR');
  const list=projects().filter(p=>normalize(p.name).includes(normalize(q))&&
-  (status==='ativas'?!p.paused:status==='pausadas'?p.paused:true));
- const filters=`<form class="admin-filters admin-company-filters" action="/admin/empresas"><label>Buscar por nome<input type="search" name="q" value="${esc(q)}" maxlength="300" placeholder="Digite o nome da empresa"></label>${select('Situação','status',[['','Todas'],['ativas','Ativas'],['pausadas','Pausadas']],status)}<button class="admin-secondary">Aplicar filtros</button></form>`;
+  (status==='ativas'?!p.paused:status==='inativas'?p.paused:true));
+ const filters=`<form class="admin-filters admin-company-filters" action="/admin/empresas"><label>Buscar por nome<input type="search" name="q" value="${esc(q)}" maxlength="300" placeholder="Digite o nome da empresa"></label>${select('Situação','status',[['','Todas'],['ativas','Ativas'],['inativas','Inativas']],status)}<button class="admin-secondary">Aplicar filtros</button></form>`;
  const data=list.map(p=>cells(link(projectUrl(p.id),p.name+' →','admin-action'),esc(p.contacts||'Sem contatos'),companyStatus(p.paused),companyActivity(p.activity)));
  const create=req.query.nova==='1'?`<div id="cadastro">${panel('Nova empresa',res.locals.form('/admin/projetos',input('name','Nome da empresa')+button('Cadastrar empresa'),''),link('/admin/empresas','Cancelar','admin-action'))}</div>`:'';
  page(res,'Empresas',create+filters+table(['Empresa','Contatos','Situação','Última atividade'],data,'Nenhuma empresa encontrada.'),createCompany());

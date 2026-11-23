@@ -207,14 +207,14 @@ function diagnosticResponseRows(labels,values){
 export function operations(router,isAdmin){
  videoRoutes(router,isAdmin);
  router.get('/',(req,res)=>{
-  const {id,name,start,paused,customer,ai_limit}=req.project, root=req.root;
+  const {id,name,start,customer,ai_limit}=req.project, root=req.root;
   const diag=read(id,'diagnostic')?.data;
   const day=start?1+dayDiff(start,today()):null;
   const open=[30,60,90].find(n=>!read(id,'milestone',String(n))?.data.approved);
   const outstanding=openActions(id);
   const priority=read(id,'priority')?.data.values;
   const next=outstanding[0]|| (priority&&{action:priority[0],owner:priority[3],due:priority[4]});
-  const adjustments=isAdmin?'<section id="configuracao"><h2>Configuração</h2><div class="grid two">'+res.locals.form(root+'/config',input('start','Início oficial',start,'date',false)+input('customer','Identificador do cliente Asaas',customer,'text',false)+input('ai_limit','Limite diário de IA (opcional)',ai_limit,'number',false)+`<label class="check"><input type="checkbox" name="paused" ${paused?'checked':''}> Pausar automações do projeto</label>`+button('Salvar configuração')+`<p><a href="${root}/asaas/cliente">Buscar cliente no Asaas Sandbox</a></p>`)+'</div></section>':'';
+  const adjustments=isAdmin?'<section id="configuracao"><h2>Configuração</h2><div class="grid two">'+res.locals.form(root+'/config',input('start','Início oficial',start,'date',false)+input('customer','Identificador do cliente Asaas',customer,'text',false)+input('ai_limit','Limite diário de IA (opcional)',ai_limit,'number',false)+button('Salvar configuração')+`<p><a href="${root}/asaas/cliente">Buscar cliente no Asaas Sandbox</a></p>`)+'</div></section>':'';
   const notifications=all("SELECT data FROM jobs WHERE project=? AND status IN ('done','failed') AND kind IN ('notice','paymentNotice','actionNotice','billNotice','weekNotice','milestoneNotice') ORDER BY rowid DESC LIMIT 8",id);
   const published=read(id,'report');
   const continuity=published?.data.continuity;

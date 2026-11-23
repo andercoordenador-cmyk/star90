@@ -136,7 +136,7 @@ export const currency=value=>Number(value/100).toLocaleString('pt-BR',{style:'cu
 export const statusNames={draft:'Rascunho',sending:'Aguardando conciliação',pending:'Em aberto',overdue:'Vencida',paid:'Paga',cancelled:'Cancelada',refunded:'Estornada'};
 export const billInfo=b=>`<strong>${esc(b.data.service)}</strong> · ${currency(b.data.cents)} · ${localDate(b.data.due)} · ${esc(statusNames[b.status])}${b.data.installment?' · Parcela '+esc(b.data.installment):''}`;
 
-export const companyStatus=paused=>`<span class="admin-badge company-status${paused?'':' company-active'}">${paused?'Pausada':'Ativa'}</span>`;
+export const companyStatus=paused=>`<span class="admin-badge company-status${paused?'':' company-active'}">${paused?'Inativa':'Ativa'}</span>`;
 export function companyActivity(value){
  if(!value)return 'Sem atividade registrada';
  return esc(new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'})
@@ -156,7 +156,10 @@ export function companyPage(req,active,body,action=''){
  const tabs=[['','Resumo'],['/diagnostico','Diagnóstico'],['#contatos','Contatos'],['/reunioes','Reuniões'],['/pendencias','Tarefas'],['/financeiro','Financeiro'],['/documentos','Arquivos'],['/dashboard','Dashboard']];
  return `<section class="admin-content company-workspace"><div class="wrap">
   <div class="admin-heading company-page-heading"><h1>Empresas</h1>
-   <a class="admin-secondary" href="${esc(req.root)}#editar-perfil">Editar perfil</a></div>
+   <div class="client-actions">
+    ${form(req.root+'/situacao',`<button class="admin-secondary" name="status" value="${paused?'ativa':'inativa'}">${paused?'Reativar empresa':'Inativar empresa'}</button>`,req.session.csrf)}
+    <a class="admin-secondary" href="${esc(req.root)}#editar-perfil">Editar perfil</a>
+   </div></div>
   <div class="panel company-hero company-profile">
    <nav class="company-breadcrumb" aria-label="Caminho da página"><a href="/admin/empresas">Voltar para empresas</a></nav>
    <div class="company-profile-row">

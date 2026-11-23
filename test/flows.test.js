@@ -178,7 +178,15 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
   }
  }
  assert.doesNotMatch((await admin('/admin/empresas?q=inexistente')).html,/Ver empresa/);
+ assert.match((await admin(project)).html,/>Inativar empresa<\/button>/);
+ assert.equal((await admin(project+'/situacao',{status:'inativa'})).location,project);
  await admin(project+'/config',{start:'2026-01-01',customer:''});
+ assert.match((await admin('/admin/empresas?status=inativas')).html,/Empresa Teste.*Inativa/s);
+ assert.doesNotMatch((await admin('/admin/empresas?status=ativas')).html,/Empresa Teste/);
+ assert.match((await admin(project)).html,/>Reativar empresa<\/button>/);
+ assert.equal((await admin(project+'/situacao',{status:'ativa'})).location,project);
+ assert.match((await admin('/admin/empresas?status=ativas')).html,/Empresa Teste/);
+
  const sandboxCustomers=await admin(project+'/asaas/cliente',{name:'Cliente teste'});
  assert.match(sandboxCustomers.html,/Cliente teste.*cus_1234/s);
  const linked=await admin(project+'/asaas/cliente/vincular',{customer:'cus_1234'});
