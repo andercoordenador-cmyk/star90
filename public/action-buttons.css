@@ -1,0 +1,43 @@
+:root {
+  --action-fill: #ffc72c;
+  --action-hover: #ffd65e;
+  --action-pressed: #efb819;
+  --action-ink: #171204;
+}
+
+.button,
+[data-theme-area] .admin-shell :is(.button, .admin-secondary, button:not(.admin-toolbar-control)),
+.video-page :is(.button, .video-toolbar button:not(.button), .video-toolbar > a, .video-invite summary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-height: 44px;
+  padding: .55rem .95rem;
+  border: 1px solid var(--action-fill);
+  border-radius: 11px;
+  background: var(--action-fill);
+  color: var(--action-ink);
+  font: 750 .875rem/1.3 system-ui, sans-serif;
+  text-align: center;
+  text-decoration: none;
+}
+
+.button:hover,
+[data-theme-area] .admin-shell :is(.button, .admin-secondary, button:not(.admin-toolbar-control)):hover,
+.video-page :is(.button, .video-toolbar button:not(.button), .video-toolbar > a, .video-invite summary):hover {
+  background: var(--action-hover);
+  border-color: var(--action-hover);
+  color: var(--action-ink);
+}
+
+.button:active,
+[data-theme-area] .admin-shell :is(.button, .admin-secondary, button:not(.admin-toolbar-control)):active,
+.video-page :is(.button, .video-toolbar button:not(.button), .video-toolbar > a, .video-invite summary):active {
+  background: var(--action-pressed);
+}
+
+button:disabled, fieldset:disabled button {
+  opacity: .55;
+  cursor: default;
+}

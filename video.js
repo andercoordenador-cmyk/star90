@@ -79,8 +79,8 @@ export function embeddedActions(req,res,meeting,admin){
 function brandedVideoPage(res,title,content,toolbar=''){
  res.type('html').send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
-  <title>${esc(title)} | AM Consultoria</title><link rel="stylesheet" href="/video-guest.css?v=3"></head>
-  <body><header class="guest-brand"><div class="guest-brand-identity"><img src="/marca-01.png" alt=""><span>AM Consultoria</span></div>${toolbar}</header>
+  <title>${esc(title)} | AM Consultoria</title><link rel="stylesheet" href="/video-guest.css?v=3"><link rel="stylesheet" href="/action-buttons.css?v=1"></head>
+  <body class="video-page"><header class="guest-brand"><div class="guest-brand-identity"><img src="/marca-01.png" alt=""><span>AM Consultoria</span></div>${toolbar}</header>
   <main>${content}</main></body></html>`);
 }
 function renderRoom(res,config,room,jwt,retry,toolbar='',notice='',admin=false,csrf=''){
