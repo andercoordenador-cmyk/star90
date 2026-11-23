@@ -31,3 +31,19 @@ document.querySelector('[data-copy-client-access]')?.addEventListener('click',as
   status.textContent='Link selecionado. Copie para compartilhar.';
  }
 });
+
+for(const toggle of document.querySelectorAll('[data-reset-password-toggle]')){
+ const input=document.getElementById(toggle.getAttribute('aria-controls'));
+ if(!input)continue;
+ const update=()=>{
+  const label=input.type==='password'?'Mostrar':'Ocultar';
+  toggle.textContent=label;
+  toggle.setAttribute('aria-label',label+' '+toggle.dataset.fieldLabel.toLowerCase());
+ };
+ toggle.hidden=false;
+ update();
+ toggle.addEventListener('click',()=>{
+  input.type=input.type==='password'?'text':'password';
+  update();
+ });
+}

@@ -159,8 +159,14 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const link=invite.html.match(/href="(\/senha\/[^"]+)"/)?.[1];
  assert.ok(link,invite.html);
  assert.equal((await manager(manualLink)).status,404);
- assert.equal((await manager(link)).status,200);
- assert.equal((await manager(link,{password:'Estrela-gestor-90!',confirm:'Estrela-gestor-90!'})).status,303);
+ const passwordPage=await manager(link);
+ assert.equal(passwordPage.status,200);
+ assert.equal((passwordPage.html.match(/minlength="12" maxlength="12"/g)||[]).length,2);
+ assert.equal((passwordPage.html.match(/data-reset-password-toggle/g)||[]).length,2);
+ for(const invalid of ['a'.repeat(11),'a'.repeat(13)]){
+  assert.equal((await manager(link,{password:invalid,confirm:invalid})).location,link);
+ }
+ assert.equal((await manager(link,{password:'Estrela-90!a',confirm:'Estrela-90!a'})).location,'/entrar');
  assert.equal((await manager(link)).status,404);
  assert.match((await admin(project)).html,/gestor@example.test.*Acesso ativado/s);
  await manager('/recuperar');
@@ -170,8 +176,8 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  db.close();
  const resetLink=new URL(JSON.parse(reset.data).url).pathname;
  await manager(resetLink);
- await manager(resetLink,{password:'Estrela-nova-90!',confirm:'Estrela-nova-90!'});
- assert.equal(await login(manager,'gestor@example.test','Estrela-nova-90!'),'/cliente');
+ await manager(resetLink,{password:'Estrela-90!b',confirm:'Estrela-90!b'});
+ assert.equal(await login(manager,'gestor@example.test','Estrela-90!b'),'/cliente');
  await login(other,'vereda@example.test','Estrela-demo-90!');
  for(const preview of ['/area-cliente','/visualizar-cliente']){
   for(const section of ['', '/materiais']){

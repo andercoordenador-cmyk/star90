@@ -101,15 +101,27 @@ app.post('/recuperar',throttle(6),(req,res)=>{
  if(user) tx(()=>issue(user.email,user.project,'reset'));
  res.locals.go('/recuperar','Se houver uma conta para este e-mail, enviaremos as instruções.');
 });
+const clientPasswordLength=12;
+const passwordField=(name,label,max)=>`<div class="reset-password-field">
+ <label for="reset-${name}">${label}</label><div class="reset-password-control">
+ <input id="reset-${name}" name="${name}" type="password" autocomplete="new-password" minlength="12" maxlength="${max}" required>
+ <button type="button" class="button" aria-controls="reset-${name}" data-reset-password-toggle data-field-label="${label}" hidden>Mostrar</button></div></div>`;
 app.get('/senha/:token',(req,res)=>{
- const token=get('SELECT kind FROM tokens WHERE hash=? AND expires>?',hash(req.params.token),Date.now());
+ const token=get('SELECT project FROM tokens WHERE hash=? AND expires>?',hash(req.params.token),Date.now());
  if(!token)return res.status(404).send('Link inválido ou expirado.');
- authPage(res,'Definir senha',res.locals.form(req.path,'<p>Use de 12 a 128 caracteres.</p>'+input('password','Nova senha','','password')+input('confirm','Confirme a senha','','password')+button('Salvar senha')));
+ const max=token.project?clientPasswordLength:128;
+ const hint=token.project?`Use uma senha de exatamente ${clientPasswordLength} caracteres.`:'Use de 12 a 128 caracteres.';
+ authPage(res,'Definir senha',res.locals.form(req.path,`<p>${hint}</p>`+passwordField('password','Nova senha',max)+passwordField('confirm','Confirme a senha',max)+button('Salvar senha')));
 });
 app.post('/senha/:token',throttle(10),async(req,res)=>{
- if(!validPassword(req.body.password)||req.body.password!==req.body.confirm)return res.locals.go(req.path,'Confira o comprimento e a confirmação da senha.');
  const digest=hash(req.params.token);
- const encoded=await password(req.body.password);
+ const pending=get('SELECT project FROM tokens WHERE hash=? AND expires>?',digest,Date.now());
+ if(!pending)return res.status(404).send('Link inválido ou expirado.');
+ const value=req.body.password;
+ if(!validPassword(value)||(pending.project&&value.length!==clientPasswordLength)||value!==req.body.confirm){
+  return res.locals.go(req.path,pending.project?`Use exatamente ${clientPasswordLength} caracteres e repita a mesma senha.`:'Confira o comprimento e a confirmação da senha.');
+ }
+ const encoded=await password(value);
  const changed=tx(()=>{
   const token=get('SELECT * FROM tokens WHERE hash=? AND expires>?',digest,Date.now());
   if(!token)return false;
