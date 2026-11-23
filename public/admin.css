@@ -381,3 +381,52 @@
   color: var(--gold);
   font-size: .8rem;
 }
+
+.portal-theme {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  font-size: .9rem;
+}
+.portal-theme[hidden] { display: none; }
+.portal-theme select { width: auto; cursor: pointer; }
+
+[data-portal-theme="light"] { color-scheme: light; background: #f9f6ef; }
+[data-portal-theme="light"] .admin-shell {
+  --navy: #f9f6ef;
+  --night: #f2ede3;
+  --surface: #fff;
+  --cream: #122236;
+  --muted: #46576a;
+  --gold: #835915;
+  --line: #d2c9b9;
+  --portal-selected: #f0e4cc;
+  --portal-subtle: #f6f1e8;
+}
+[data-portal-theme="light"] .admin-shell .button {
+  background: #e8c681;
+  border-color: #b28435;
+  color: #18212a;
+}
+[data-portal-theme="light"] .admin-shell .button:hover { background: #f4d89e; }
+[data-portal-theme="light"] .admin-shell :is(input:not([type="checkbox"]), textarea, select) {
+  background: var(--surface);
+  border-color: #8f887b;
+}
+[data-portal-theme="light"] .admin-shell :is(.admin-sidebar nav a[aria-current], .admin-request:hover, .admin-request[aria-current]) {
+  background: var(--portal-selected);
+  color: var(--cream);
+}
+[data-portal-theme="light"] .admin-shell .admin-table th { background: var(--portal-subtle); }
+[data-portal-theme="light"] .admin-shell .notice { background: #e7f2e9; border-color: #78a18a; }
+[data-portal-theme="light"] .admin-shell .admin-badge:not(.company-active):not(.is-overdue) { color: var(--gold); }
+[data-portal-theme="light"] .admin-shell :is(.company-active, .video-availability.is-ready) { color: #215e40; }
+[data-portal-theme="light"] .admin-shell .company-active { background: #e6f4e8; }
+[data-portal-theme="light"] .admin-shell :is(.overdue, .admin-badge.is-overdue) { color: #9c2929; }
+[data-portal-theme="light"] .admin-agenda,
+[data-portal-theme="light"] .admin-agenda-actions { --gold: #835915; --calendar-line: #d2c9b9; }
+[data-portal-theme="light"] :is(.admin-calendar-grid, .admin-calendar-views nav) { background: var(--surface); }
+[data-portal-theme="light"] :is(.admin-calendar-grid thead th, .admin-calendar-time th[scope="row"]) { background: var(--portal-subtle); }
+[data-portal-theme="light"] :is(.admin-calendar-grid [data-today], .admin-calendar-views nav a:hover, .admin-calendar-control:hover) { background: var(--portal-selected); }
+[data-portal-theme="light"] .admin-calendar-event { background: #e8eef5; }
+[data-portal-theme="light"] .admin-calendar-event .admin-meta { color: var(--muted); }
