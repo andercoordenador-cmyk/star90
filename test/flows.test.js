@@ -60,12 +60,20 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const fields=values=>Object.fromEntries(values.map((v,i)=>['f'+i,v]));
  const version=html=>html.match(/name="version" value="(\d+)"/)?.[1]||'0';
  const publicSite=browser(),admin=browser(),manager=browser(),other=browser();
- const home=await publicSite('/');
+ const entry=await publicSite('/');
+ assert.equal(entry.status,200);
+ assert.match(entry.html,/Acesse seu portal/);
+ assert.match(entry.html,/href="\/metodo">Conheça o Método STAR/);
+ assert.equal(entry.headers.get('cache-control'),'no-store');
+ const home=await publicSite('/metodo');
  assert.match(home.html,/Dia 30.*Dia 60.*Dia 90/s);
  const lead={id:randomUUID(),name:'Pessoa Teste',company:'Empresa Teste',email:'pessoa@example.test',phone:'',challenge:'Propostas sem responsável',website:''};
- assert.equal((await publicSite('/contato',lead)).status,303);
+ const contact=await publicSite('/contato',lead);
+ assert.equal(contact.status,303);
+ assert.equal(contact.location,'/metodo#conteudo');
  assert.equal((await publicSite('/contato',lead)).status,303);
  assert.equal(await login(admin,'admin@example.test','Estrela-admin-90!'),'/admin');
+ assert.equal((await admin('/')).location,'/admin');
  assert.equal(((await admin('/admin/solicitacoes')).html.match(/Pessoa Teste/g)||[]).length,1);
  for(const path of ['/admin','/admin/empresas','/admin/agenda','/admin/financeiro','/admin/solicitacoes']){
   const screen=await admin(path);
@@ -156,6 +164,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await manager(resetLink,{password:'Estrela-nova-90!',confirm:'Estrela-nova-90!'});
  assert.equal(await login(manager,'gestor@example.test','Estrela-nova-90!'),'/cliente');
  await login(other,'vereda@example.test','Estrela-demo-90!');
+ assert.equal((await other('/')).location,'/cliente');
  const support=await manager('/cliente/suporte');
  assert.ok(support.html.includes('href="/cliente/suporte" aria-current="page"'));
  assert.equal((await manager('/cliente/suporte',{subject:'Ajuda com diagnóstico',description:'Preciso de uma orientação.'})).status,303);

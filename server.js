@@ -32,7 +32,7 @@ app.use(express.urlencoded({extended:false,limit:'48kb',parameterLimit:180}));
 app.post('/webhooks/asaas',express.json({limit:'64kb'}),handleWebhook);
 app.use(sessions());
 app.use((req,res,next)=>{
- if(req.path!=='/'){res.set('X-Robots-Tag','noindex, nofollow');res.set('Cache-Control','no-store');}
+ if(req.path!=='/metodo'){res.set('X-Robots-Tag','noindex, nofollow');res.set('Cache-Control','no-store');}
  req.user=req.session.email&&get('SELECT email,project FROM users WHERE email=?',req.session.email);
  // The authenticated document route checks its token after parsing the bounded multipart body.
  const documentUpload=req.path==='/cliente/documentos'&&req.is('multipart/form-data');
@@ -52,7 +52,7 @@ app.use((req,res,next)=>{
 });
 guestVideoRoutes(app);
 const throttle=(limit)=>rateLimit({windowMs:15*60000,limit,message:'Muitas tentativas. Aguarde alguns minutos e tente novamente.'});
-app.get('/',(req,res)=>{res.set('Cache-Control','no-store');res.locals.page('Método STAR Comercial',landing(res.locals.csrf,randomUUID()),{publicPage:true});});
+app.get('/metodo',(req,res)=>{res.set('Cache-Control','no-store');res.locals.page('Método STAR Comercial',landing(res.locals.csrf,randomUUID()),{publicPage:true});});
 const email=z.string().trim().toLowerCase().email().max(254);
 const required=z.string().trim().min(1).max(300);
 const lead=z.object({id:z.uuid(),name:required,company:required,email,phone:z.string().trim().regex(/^[0-9+(). -]{0,30}$/),challenge:z.string().trim().min(8).max(2000),website:z.literal('')});
@@ -61,10 +61,10 @@ app.post('/contato',throttle(8),(req,res)=>{
  if(!parsed.success){res.status(422);return res.locals.page('Revise sua solicitação','<section><div class="wrap"><p>Confira o e-mail, telefone e descreva o desafio em pelo menos oito caracteres.</p>'+landing(res.locals.csrf,randomUUID())+'</div></section>');}
  const {id,website,...data}=parsed.data;
  tx(()=>{if(run('INSERT OR IGNORE INTO leads(id,data) VALUES(?,?)',id,JSON.stringify(data)).changes) enqueue('lead:'+id,null,'lead',{id});});
- res.locals.go('/#conteudo','Solicitação registrada. A consultoria usará seus dados para entrar em contato.');
+ res.locals.go('/metodo#conteudo','Solicitação registrada. A consultoria usará seus dados para entrar em contato.');
 });
 const authPage=(res,title,body)=>res.locals.page(title,`<section><div class="wrap narrow"><h1>${title}</h1>${body}</div></section>`);
-app.get('/entrar',(req,res)=>{
+app.get(['/','/entrar'],(req,res)=>{
  if(req.user)return res.redirect(req.user.project?'/cliente':'/admin');
  const notice=req.session.notice;
  delete req.session.notice;
