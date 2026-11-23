@@ -371,3 +371,22 @@
 
 .document-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .85rem; }
 .document-heading h2 { margin: 0; }
+
+.admin-top { flex-wrap: wrap; }
+.admin-documents-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 44px;
+  color: var(--gold);
+  font-weight: 650;
+}
+.admin-documents-link[aria-current] { text-decoration-thickness: 2px; }
+.admin-documents-link span {
+  display: inline-block;
+  border-radius: 5px;
+  padding: .05rem .42rem;
+  background: var(--gold);
+  color: var(--night);
+  font-size: .8rem;
+}

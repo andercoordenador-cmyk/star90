@@ -1,4 +1,4 @@
-import {documents} from './documents.js';
+import {documents,adminDocumentIndex,pendingDocumentCount} from './documents.js';
 import {adminDashboard} from './admin-dashboard.js';
 import {guestVideoRoutes} from './video.js';
 import {calendarCallback,calendarRoutes} from './calendar.js';
@@ -44,7 +44,7 @@ app.use((req,res,next)=>{
  res.locals.page=(title,body,opts={})=>{
   const notice=req.session.notice;
   delete req.session.notice;
-  res.send(layout(title,body,{user:req.user,csrf:req.session.csrf,notice,adminPath:pagePath,preview:req.clientPreview,...opts}));
+  res.send(layout(title,body,{user:req.user,csrf:req.session.csrf,notice,adminPath:pagePath,preview:req.clientPreview,documentCount:req.user&&!req.user.project&&!req.clientPreview&&/^\/admin(?:\/|$)/.test(pagePath)?pendingDocumentCount():0,...opts}));
  };
  res.locals.go=(url,notice)=>{if(notice)req.session.notice=notice;res.redirect(303,url);};
  next();
@@ -136,6 +136,7 @@ const project=(req,res,next)=>{
 app.use('/admin',auth,admin);
 app.use('/cliente',auth,(req,res,next)=>req.user.project?project(req,res,next):res.redirect('/admin'));
 adminDashboard(app);
+app.get('/admin/documentos',adminDocumentIndex);
 app.post('/admin/projetos',(req,res)=>{
  const parsed=required.safeParse(req.body.name);
  if(!parsed.success)return res.locals.go('/admin/empresas?nova=1#cadastro','Informe o nome da empresa.');

@@ -155,12 +155,20 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const adminDocument=project+documentPath.slice('/cliente'.length);
  assert.match((await admin(adminDocument)).html,/Arquivo para análise/);
  const queue=await admin('/admin');
+ assert.match(queue.html,/class="admin-documents-link" href="\/admin\/documentos">Documentos <span aria-label="1 pendente/);
+ const inbox=await admin('/admin/documentos');
+ assert.match(inbox.html,/Para analisar.*propostas.pdf.*Empresa Teste.*Analisar envio/s);
+ assert.ok(inbox.html.includes('href="'+adminDocument+'">Analisar envio'));
+ assert.equal((await manager('/admin/documentos')).status,403);
  assert.match(queue.html,/Documentos para analisar.*propostas.pdf.*Empresa Teste.*Analisar envio/s);
  assert.ok(queue.html.includes('href="'+adminDocument+'">Analisar envio'));
 
  await admin(adminDocument+'/revisao',{status:'adjustment',note:'Inclua o período.'});
  assert.match((await manager(documentPath)).html,/Ajuste solicitado.*Inclua o período/s);
  assert.doesNotMatch((await admin('/admin')).html,/Documentos para analisar/);
+ assert.match((await admin('/admin/documentos')).html,/Nenhum documento para analisar/);
+ const archive=await admin('/admin/documentos?filtro=todos');
+ assert.match(archive.html,/propostas.pdf.*Ajuste solicitado.*Ver envio/s);
  assert.match((await admin(adminDocument)).html,/Ajuste solicitado/);
  const previewDocuments=await admin(project+'/visualizar-cliente/documentos');
  assert.match(previewDocuments.html,/propostas.pdf/);

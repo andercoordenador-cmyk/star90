@@ -44,6 +44,22 @@ function uploadForm(req,res){
   ${button('Enviar')} <a class="admin-action" href="${esc(index(req))}">Cancelar</a></form>`;
 }
 
+export const pendingDocumentCount=()=>get("SELECT count(*) AS total FROM documents WHERE status='pending'").total;
+export function adminDocumentIndex(req,res){
+ const showAll=req.query.filtro==='todos';
+ const rows=all(`SELECT d.id,d.project,d.title,d.status,d.created,p.name FROM documents d
+  JOIN projects p ON p.id=d.project WHERE (?=1 OR d.status='pending') ORDER BY d.created DESC,d.id DESC`, showAll?1:0);
+ const filters=`<nav class="admin-tabs" aria-label="Filtrar documentos">
+  <a href="/admin/documentos"${showAll?'':' aria-current="page"'}>Para analisar</a>
+  <a href="/admin/documentos?filtro=todos"${showAll?' aria-current="page"':''}>Todos</a></nav>`;
+ const table=rows.length?`<div class="panel admin-table" role="region" aria-label="Documentos de clientes" tabindex="0"><table>
+  <thead><tr><th scope="col">Documento</th><th scope="col">Empresa</th><th scope="col">Enviado em</th><th scope="col">Situação</th><th scope="col">Ação</th></tr></thead>
+  <tbody>${rows.map(row=>`<tr><td>${esc(row.title)}</td><td>${esc(row.name)}</td><td>${companyActivity(row.created)}</td><td>${badge(row.status)}</td>
+   <td><a class="admin-action" href="/admin/projetos/${encodeURIComponent(row.project)}/documentos/${row.id}">${row.status==='pending'?'Analisar envio':'Ver envio'}</a></td></tr>`).join('')}</tbody></table></div>`:
+  `<p>${showAll?'Nenhum documento enviado.':'Nenhum documento para analisar.'}</p>`;
+ res.locals.page('Documentos',plain('Documentos',filters+table));
+}
+
 export function documents(router,admin){
  router.get('/documentos',(req,res)=>{
   const root=index(req);
