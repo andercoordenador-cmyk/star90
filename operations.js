@@ -58,7 +58,9 @@ function companyData(id){
 }
 const profileFields=[
  ['niche','Nicho'],['location','Cidade e estado'],['plan','Plano'],['revenue','Faturamento inicial'],
- ['people','Pessoas na operação','number'],['since','Cliente desde','date'],['renewal','Próxima renovação','date']
+ ['people','Pessoas na operação','number'],['since','Cliente desde','date'],['renewal','Próxima renovação','date'],
+ ['market','Mercado'],['category','Categoria'],['size','Porte'],['financialHealth','Saúde financeira'],
+ ['cnpj','CNPJ'],['fixedSchedule','Agenda fixa'],['nps','NPS médio informado (−100 a 100)']
 ];
 function companyProfile(req,res,outstanding){
  const id=req.project.id;
@@ -71,7 +73,27 @@ function companyProfile(req,res,outstanding){
  ];
  const form=res.locals.form(req.root+'/perfil',profileFields.map(([key,label,type])=>
   input(key,label,profile[key],type,false)).join('')+button('Salvar perfil'),'company-profile-form');
- return {profile:{...profile,metrics},editor:`<section class="panel" id="editar-perfil"><h2>Editar perfil da empresa</h2>${form}</section>`};
+ const details=[
+  ['Nicho',profile.niche],['Programa',profile.plan],
+  ['Mercado',profile.market],['Categoria',profile.category],
+  ['Localização',profile.location],['Pessoas',profile.people],
+  ['Porte',profile.size],['Saúde financeira',profile.financialHealth],
+  ['Cliente desde',profile.since?localDate(profile.since):''],['CNPJ',profile.cnpj],
+  ['Agenda fixa',profile.fixedSchedule]
+ ];
+ const nps=profile.nps?Number(profile.nps):null;
+ const overview=`<div class="company-account-summary">
+  <section class="panel"><h2>Perfil da conta</h2><p>Dados cadastrais da empresa.</p>
+   <dl class="company-account-details">${details.map(([label,value])=>
+    `<div><dt>${esc(label)}</dt><dd>${esc(value||'—')}</dd></div>`).join('')}</dl></section>
+  <section class="panel"><h2>Indicadores</h2>
+   <dl class="company-account-indicators">
+    <div><dt>Faturamento inicial</dt><dd>${esc(profile.revenue||'—')}</dd></div>
+    <div><dt>NPS médio</dt><dd>${nps===null?'—':nps.toLocaleString('pt-BR')}</dd></div>
+   </dl>
+   ${nps===null?'<p class="admin-meta">NPS ainda não informado.</p>':`<meter min="-100" max="100" value="${nps}" aria-label="NPS médio informado"></meter>`}
+  </section></div>`;
+ return {profile:{...profile,metrics},overview,editor:`<section class="panel" id="editar-perfil"><h2>Editar perfil da empresa</h2>${form}</section>`};
 }
 function clientAccess(req,res){
  const project=req.project.id;
@@ -144,11 +166,11 @@ export function operations(router,isAdmin){
     <section class="panel"><h2>Tarefas pendentes</h2><p>${outstanding.length===1?'1 tarefa em aberto':outstanding.length+' tarefas em aberto'}</p>
     ${href(root,'/pendencias','Ver pendências')}</section>
    </div>`;
-   const {profile,editor}=companyProfile(req,res,outstanding);
+   const {profile,overview,editor}=companyProfile(req,res,outstanding);
    const actions=`<div class="client-actions">${instantMeetingPanel(req,res)}
     <a class="admin-secondary" href="${esc(root)}/visualizar-cliente">Visualizar área do cliente</a>
     <a class="admin-secondary" href="#configuracao">Configuração</a></div>`;
-   return res.locals.page(name,companyPage(req,'',companyData(id)+summary+activity+body+clientAccess(req,res)+recognitionCompanyPanel(id)+editor,actions,discCompanyHeader(req),profile));
+   return res.locals.page(name,companyPage(req,'',overview+companyData(id)+summary+activity+body+clientAccess(req,res)+recognitionCompanyPanel(id)+editor,actions,discCompanyHeader(req),profile));
   }
   const meeting=read(id,'videoCall')?.data;
   const {join}=embeddedActions(req,res,meeting,false);
@@ -178,6 +200,10 @@ export function operations(router,isAdmin){
  if(isAdmin){
   router.post('/perfil',(req,res)=>{
    const profile=Object.fromEntries(profileFields.map(([key])=>[key,text(req.body,key).slice(0,300)]));
+   profile.nps=profile.nps.replace(',','.');
+   if(profile.nps&&(!/^-?\d{1,3}(?:\.\d{1,2})?$/.test(profile.nps)||Math.abs(Number(profile.nps))>100)){
+    return res.locals.go(req.root+'#editar-perfil','Informe um NPS entre −100 e 100.');
+   }
    if([profile.since,profile.renewal].some(value=>value&&!dateOK(value))||
     (profile.people&&!/^\d{1,7}$/.test(profile.people))){
     return res.locals.go(req.root+'#editar-perfil','Confira as datas e o número de pessoas.');
