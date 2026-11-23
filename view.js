@@ -86,9 +86,9 @@ export function entryView(){
  <meta name="viewport" content="width=device-width, initial-scale=1">
  <title>Anderson Magalhães | Método STAR Comercial</title>
  <meta name="description" content="Conheça a consultoria Método STAR Comercial ou acesse o portal da sua empresa.">
- <link rel="stylesheet" href="/style.css?v=2"><link rel="stylesheet" href="/entry.css?v=2"><link rel="stylesheet" href="/action-buttons.css?v=5"></head>
+ <link rel="stylesheet" href="/style.css?v=2"><link rel="stylesheet" href="/entry.css?v=3"><link rel="stylesheet" href="/action-buttons.css?v=5"></head>
  <body class="entry-page"><a class="skip" href="#conteudo">Ir ao conteúdo</a>
- <header><div class="wrap"><div class="brand"><img src="/marca-01.png" alt="Anderson Magalhães | Método STAR Comercial"></div></div></header>
+ <header><div class="wrap"><div class="brand"><img src="/marca-01.png" width="850" height="177" alt="Anderson Magalhães | Método STAR Comercial"></div></div></header>
  <main class="wrap entry-content" id="conteudo">
   <div class="entry-intro"><h1>Método STAR Comercial</h1>
   <p>Consultoria para organizar e acompanhar sua operação comercial.</p></div>
