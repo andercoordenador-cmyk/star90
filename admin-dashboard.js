@@ -4,7 +4,7 @@ import {all,get,run} from './db.js';
 import {open,negotiating} from './finance.js';
 import {dateOK,localDate,today} from './method.js';
 import {embeddedEnabled} from './video.js';
-import {button,currency,esc,input,statusNames,companyStatus,companyActivity} from './view.js';
+import {button,currency,esc,input,statusNames,companyStatus,companyActivity,isConsultant} from './view.js';
 
 const projectUrl=id=>'/admin/projetos/'+encodeURIComponent(id);
 const billUrl=b=>projectUrl(b.project)+'/financeiro/'+encodeURIComponent(b.id);
@@ -66,7 +66,7 @@ function documentQueue(pending){
   return detail(d.title,d.name+' · '+date)+link(projectUrl(d.project)+'/documentos/'+d.id,'Analisar envio','admin-action');
  },''),badge);
 }
-function overview(_req,res){
+function overview(req,res){
  const companies=projects();
  const day=today();
  const documents=pendingDocuments();
@@ -92,6 +92,9 @@ function overview(_req,res){
  const automations=rows(attention,j=>detail(j.kind,`${j.status==='failed'?'Falhou':'Aguardando'} · ${j.tries} tentativa(s)`),'Nenhuma pendência de entrega.');
  const date=new Date(day+'T12:00:00Z');
  const fullDate=new Intl.DateTimeFormat('pt-BR',{dateStyle:'full',timeZone:'UTC'}).format(date);
+ const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date()));
+ const greeting=hour<12?'Bom dia':hour<18?'Boa tarde':'Boa noite';
+ const consultant=isConsultant(req.user.email);
  const monthLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(date);
  const metrics=[
   ['Reuniões hoje',current.length,'Ver agenda','/admin/agenda'],
@@ -100,7 +103,8 @@ function overview(_req,res){
   ['Novas solicitações',inbox.length,'Ver solicitações','/admin/solicitacoes']
  ];
  res.locals.page('Início',`<section class="admin-content admin-overview"><div class="wrap">
-  <div class="admin-heading"><div><h1>Início</h1><p class="admin-meta">${esc(fullDate)}</p></div>${actions}</div>
+  <div class="admin-heading"><div class="admin-welcome"><h1>${greeting}${consultant?', Anderson':''}! <span aria-hidden="true">👋</span></h1>
+   <p class="admin-meta"><time datetime="${day}">${esc(fullDate)}</time>${consultant?' · Consultor':''}</p></div>${actions}</div>
   <div class="admin-overview-metrics">${metrics.map(([label,value,action,url])=>
    `<div class="panel admin-stat"><span>${label}</span><strong>${value}</strong>${link(url,action,'admin-action')}</div>`
   ).join('')}</div>
