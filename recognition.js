@@ -121,7 +121,7 @@ const rootPath='/materiais/reconhecimento';
 const testPath='/materiais/testar-reconhecimento';
 const isTest=req=>req.path.startsWith(testPath);
 const back=req=>isTest(req)?req.root+'/area-cliente'+rootPath:req.root+'/materiais';
-const page=(res,body)=>res.locals.page(title,`<section class="admin-content recognition-page"><div class="wrap">${body}</div></section>`);
+const page=(res,body)=>res.locals.page(title,`<section class="admin-content recognition-page"><div class="wrap"><img class="recognition-brand" src="/marca-01.png" alt="Anderson Magalhães | Método STAR Comercial">${body}</div></section>`);
 const answers=req=>isTest(req)?req.session.recognitionTests?.[req.project.id]||[]:req.session.recognitionAnswers||[];
 const testNotice=req=>isTest(req)?'<p class="admin-meta">Modo de teste · Respostas separadas da avaliação do cliente</p>':'';
 const stepPath=(root,step)=>root+'?situacao='+step;
@@ -174,17 +174,28 @@ export function recognitionRoutes(router,admin=false){
   const next=Math.min(saved.length+1,situations.length);
   if(!req.clientPreview&&req.query.resultado==='1'&&saved.length===situations.length)return report(req,res,root);
   const step=Number(req.query.situacao);
-  if(!req.clientPreview&&Number.isInteger(step)&&step>=1&&step<=next)return question(req,res,root,step);
-  const action=req.clientPreview?`<a class="button" href="${esc(req.clientPreview.back+testPath+'?situacao=1')}">Testar avaliação</a>`:`<a class="button" href="${esc(saved.length===situations.length?root+'?resultado=1':stepPath(root,next))}">${saved.length===situations.length?'Ver resultado':saved.length?'Continuar avaliação':'Começar avaliação'}</a>`;
+  if(!req.clientPreview&&(admin||saved.length||req.session.recognitionAuthorized)&&Number.isInteger(step)&&step>=1&&step<=next)return question(req,res,root,step);
+  const start=res.locals.form(root+'/iniciar',`<p id="recognition-authorization">A Consultoria Anderson Magalhães usará suas respostas nesta sessão para calcular e mostrar seu resultado.</p>
+   <label class="recognition-consent"><input type="checkbox" name="authorize" value="yes" aria-describedby="recognition-authorization" required> Autorizo</label>
+   ${button('Começar avaliação')}`,'recognition-start');
+  const action=!admin&&!req.clientPreview&&!saved.length&&!req.session.recognitionAuthorized?start:req.clientPreview?`<a class="button" href="${esc(req.clientPreview.back+testPath+'?situacao=1')}">Testar avaliação</a>`:`<a class="button" href="${esc(saved.length===situations.length?root+'?resultado=1':stepPath(root,next))}">${saved.length===situations.length?'Ver resultado':saved.length?'Continuar avaliação':'Começar avaliação'}</a>`;
   page(res,`<a class="admin-back" href="${esc(back(req))}">← ${isTest(req)?'Voltar à avaliação':'Voltar a Materiais'}</a>${testNotice(req)}<h1>Como você prefere ser reconhecido no trabalho?</h1>
    <div class="panel recognition-intro"><p>Em 15 situações, escolha o gesto que faria mais diferença para você e o que faria menos.</p>
-   <p>Ao final, veja suas preferências e salve um relatório para conversar com sua liderança.</p><div class="recognition-features"><span>Uma situação por tela</span><span>Resultado imediato</span><span>Relatório em PDF</span></div>${action}</div>`);
+   <p>Ao final, veja suas preferências e salve um relatório para conversar com sua liderança.</p><div class="recognition-features"><span>Uma situação por tela</span><span>Resultado imediato</span><span>Relatório em PDF</span></div>${action}<p class="recognition-purpose">Esta avaliação ajuda você a conversar sobre como prefere ser reconhecido no trabalho. Ela não é um teste psicológico, não mede desempenho e todas as preferências são válidas.</p></div>`);
+ });
+ if(!admin)router.post(route+'/iniciar',(req,res)=>{
+  const root=req.root+route;
+  if(req.body.authorize!=='yes')return res.locals.go(root,'Marque “Autorizo” para começar.');
+  req.session.recognitionAuthorized=true;
+  const saved=answers(req);
+  res.locals.go(saved.length===situations.length?root+'?resultado=1':stepPath(root,saved.length+1));
  });
  router.post(route,(req,res)=>{
   const root=req.root+route;
   const saved=answers(req);
   const step=Number(req.body.step);
   if(!Number.isInteger(step)||step<1||step>Math.min(saved.length+1,situations.length))return res.sendStatus(400);
+  if(!admin&&!saved.length&&!req.session.recognitionAuthorized)return res.locals.go(root,'Marque “Autorizo” para começar.');
   const {most,least}=req.body;
   const valid=value=>typeof value==='string'&&/^[0-4]$/.test(value);
   if(!valid(most)||!valid(least)||most===least)return res.locals.go(stepPath(root,step),'Escolha dois gestos diferentes para avançar.');
@@ -197,7 +208,10 @@ export function recognitionRoutes(router,admin=false){
  });
  router.post(route+'/reiniciar',(req,res)=>{
   if(admin)delete req.session.recognitionTests?.[req.project.id];
-  else delete req.session.recognitionAnswers;
+  else {
+   delete req.session.recognitionAnswers;
+   if(!req.session.recognitionAuthorized)return res.locals.go(req.root+route);
+  }
   res.locals.go(stepPath(req.root+route,1));
  });
 }
