@@ -1,3 +1,5 @@
+import {randomUUID} from 'node:crypto';
+import {all,run} from './db.js';
 import {button,esc} from './view.js';
 
 const profiles=[
@@ -140,12 +142,26 @@ function question(req,res,root,step){
   <p>Marque um gesto que faria mais diferença e outro que faria menos.</p>${res.locals.form(root,`<input type="hidden" name="step" value="${step}">${fields}${controls}`)}`);
 }
 
-function report(req,res,root){
- const scores=profiles.map(([name,preference,explanation,example],index)=>{
-  const most=answers(req).filter(answer=>answer.most===index).length;
-  const least=answers(req).filter(answer=>answer.least===index).length;
+function scoreAnswers(saved){
+ return profiles.map(([name,preference,explanation,example],index)=>{
+  const most=saved.filter(answer=>answer.most===index).length;
+  const least=saved.filter(answer=>answer.least===index).length;
   return {name,preference,explanation,example,most,least,score:most-least};
  }).sort((a,b)=>b.score-a.score);
+}
+
+export function recognitionCompanyPanel(project){
+ const submissions=all('SELECT email,result,contact_allowed,completed_at FROM recognition_submissions WHERE project=? ORDER BY completed_at DESC,id DESC',project);
+ const entries=submissions.map(({email,result,contact_allowed,completed_at})=>{
+  const day=completed_at.slice(0,10).split('-').reverse().join('/');
+  const summary=result?JSON.parse(result).join(', '):'Resultado não compartilhado';
+  return `<li><strong>${esc(email)}</strong> · ${day}<br>${esc(summary)} · ${contact_allowed?'Contato autorizado':'Contato não autorizado'}</li>`;
+ }).join('');
+ return `<section class="panel"><h3>Reconhecimento no trabalho</h3>${entries?`<ul class="list">${entries}</ul>`:'<p>Nenhuma autorização registrada.</p>'}</section>`;
+}
+
+function report(req,res,root){
+ const scores=scoreAnswers(answers(req));
  const leaders=scores.filter(item=>item.score===scores[0].score);
  const recommendation=leaders.map(item=>`<section class="panel recognition-summary">
   <h2>Você valoriza ${item.preference}</h2>
@@ -175,19 +191,24 @@ export function recognitionRoutes(router,admin=false){
   if(!req.clientPreview&&req.query.resultado==='1'&&saved.length===situations.length)return report(req,res,root);
   const step=Number(req.query.situacao);
   if(!req.clientPreview&&(admin||saved.length||req.session.recognitionAuthorized)&&Number.isInteger(step)&&step>=1&&step<=next)return question(req,res,root,step);
-  const start=res.locals.form(root+'/iniciar',`<p id="recognition-authorization">A Consultoria Anderson Magalhães usará suas respostas nesta sessão para calcular e mostrar seu resultado.</p>
-   <label class="recognition-consent"><input type="checkbox" name="authorize" value="yes" aria-describedby="recognition-authorization" required> Autorizo</label>
-   ${button('Começar avaliação')}`,'recognition-start');
-  const action=!admin&&!req.clientPreview&&!saved.length&&!req.session.recognitionAuthorized?start:req.clientPreview?`<a class="button" href="${esc(req.clientPreview.back+testPath+'?situacao=1')}">Testar avaliação</a>`:`<a class="button" href="${esc(saved.length===situations.length?root+'?resultado=1':stepPath(root,next))}">${saved.length===situations.length?'Ver resultado':saved.length?'Continuar avaliação':'Começar avaliação'}</a>`;
+  const options=`<p>Autorizações opcionais</p>
+   <label class="recognition-consent"><input type="checkbox" name="shareResult" value="yes"> Autorizo a Consultoria Anderson Magalhães a guardar meu resultado para acompanhar meu desenvolvimento.</label>
+   <label class="recognition-consent"><input type="checkbox" name="allowContact" value="yes"> Aceito receber contato da consultoria sobre esta avaliação.</label>`;
+  const start=res.locals.form(root+'/iniciar',options+button('Começar avaliação'),'recognition-start');
+  const action=req.clientPreview?`<fieldset disabled>${options}</fieldset><a class="button" href="${esc(req.clientPreview.back+testPath+'?situacao=1')}">Testar avaliação</a>`:
+   !admin&&!saved.length&&!req.session.recognitionAuthorized?start:
+   `<a class="button" href="${esc(saved.length===situations.length?root+'?resultado=1':stepPath(root,next))}">${saved.length===situations.length?'Ver resultado':saved.length?'Continuar avaliação':'Começar avaliação'}</a>`;
   page(res,`<a class="admin-back" href="${esc(back(req))}">← ${isTest(req)?'Voltar à avaliação':'Voltar a Materiais'}</a>${testNotice(req)}<h1>Como você prefere ser reconhecido no trabalho?</h1>
    <div class="panel recognition-intro"><p>Em 15 situações, escolha o gesto que faria mais diferença para você e o que faria menos.</p>
    <p>Ao final, veja suas preferências e salve um relatório para conversar com sua liderança.</p><div class="recognition-features"><span>Uma situação por tela</span><span>Resultado imediato</span><span>Relatório em PDF</span></div>${action}<p class="recognition-purpose">Esta avaliação ajuda você a conversar sobre como prefere ser reconhecido no trabalho. Ela não é um teste psicológico, não mede desempenho e todas as preferências são válidas.</p></div>`);
  });
  if(!admin)router.post(route+'/iniciar',(req,res)=>{
   const root=req.root+route;
-  if(req.body.authorize!=='yes')return res.locals.go(root,'Marque “Autorizo” para começar.');
-  req.session.recognitionAuthorized=true;
   const saved=answers(req);
+  if(!saved.length&&!req.session.recognitionAuthorized){
+   req.session.recognitionAuthorized=true;
+   req.session.recognitionSubmission={id:randomUUID(),share:req.body.shareResult==='yes',contact:req.body.allowContact==='yes'};
+  }
   res.locals.go(saved.length===situations.length?root+'?resultado=1':stepPath(root,saved.length+1));
  });
  router.post(route,(req,res)=>{
@@ -195,22 +216,34 @@ export function recognitionRoutes(router,admin=false){
   const saved=answers(req);
   const step=Number(req.body.step);
   if(!Number.isInteger(step)||step<1||step>Math.min(saved.length+1,situations.length))return res.sendStatus(400);
-  if(!admin&&!saved.length&&!req.session.recognitionAuthorized)return res.locals.go(root,'Marque “Autorizo” para começar.');
+  if(!admin&&!saved.length&&!req.session.recognitionAuthorized)return res.locals.go(root,'Comece pela abertura da avaliação.');
   const {most,least}=req.body;
   const valid=value=>typeof value==='string'&&/^[0-4]$/.test(value);
   if(!valid(most)||!valid(least)||most===least)return res.locals.go(stepPath(root,step),'Escolha dois gestos diferentes para avançar.');
-  saved[step-1]={most:Number(most),least:Number(least)};
+  const updated=[...saved];
+  updated[step-1]={most:Number(most),least:Number(least)};
   if(admin){
    req.session.recognitionTests??={};
-   req.session.recognitionTests[req.project.id]=saved;
-  }else req.session.recognitionAnswers=saved;
+   req.session.recognitionTests[req.project.id]=updated;
+  }else{
+   const submission=req.session.recognitionSubmission;
+   if(updated.length===situations.length&&(submission?.share||submission?.contact)){
+    const scores=scoreAnswers(updated);
+    const result=submission.share?JSON.stringify(scores.filter(item=>item.score===scores[0].score).map(item=>item.name)):null;
+    run(`INSERT INTO recognition_submissions(id,project,email,result,contact_allowed) VALUES(?,?,?,?,?)
+     ON CONFLICT(id) DO UPDATE SET result=excluded.result`,submission.id,req.project.id,req.user.email,result,Number(submission.contact));
+   }
+   req.session.recognitionAnswers=updated;
+  }
   res.locals.go(step===situations.length?root+'?resultado=1':stepPath(root,step+1));
  });
  router.post(route+'/reiniciar',(req,res)=>{
   if(admin)delete req.session.recognitionTests?.[req.project.id];
   else {
    delete req.session.recognitionAnswers;
-   if(!req.session.recognitionAuthorized)return res.locals.go(req.root+route);
+   delete req.session.recognitionAuthorized;
+   delete req.session.recognitionSubmission;
+   return res.locals.go(req.root+route);
   }
   res.locals.go(stepPath(req.root+route,1));
  });

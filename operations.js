@@ -1,3 +1,4 @@
+import {recognitionCompanyPanel} from './recognition.js';
 import {embeddedActions,embeddedEnabled,videoRoutes} from './video.js';
 import {calendarMeetingDate,calendarPanel,instantMeetingPanel} from './calendar.js';
 import {randomUUID} from 'node:crypto';
@@ -93,7 +94,7 @@ export function operations(router,isAdmin){
 
    <div class="grid two"><div class="panel"><h3>Diagnóstico e fichas</h3><p>${diagLabels[diag?.status||'draft']}</p>${href(root,'/diagnostico','Abrir diagnóstico')}<ul class="list">${sheets.map((s,i)=>`<li>${href(root,'/fichas/'+(i+1),s[0])}</li>`).join('')}</ul>${href(root,'/financeiro','Financeiro')}${!isAdmin&&!req.clientPreview?' · '+href(root,'/assistente','Assistente STAR 90'):''}</div>
    <div class="panel" id="pendencias"><h3>Marcos e pendências</h3><ul class="list">${[30,60,90].map(n=>`<li>${href(root,'/marcos/'+n,'Dia '+n)} · ${read(id,'milestone',String(n))?.data.approved?'Validado':'Pendente'}</li>`).join('')}</ul>${outstanding.slice(0,6).map(a=>`<p class="${a.due<today()?'overdue':''}">${a.due<today()?'Vencida · ':''}${esc(a.code)} · ${esc(a.action)} · ${localDate(a.due)}</p>`).join('')}${read(id,'report')?href(root,'/relatorio','Consultar relatório final'):''}${continuity?.[1]?`<h3>Compromisso de continuidade</h3><p>${esc(continuity[0])} · ${localDate(continuity[1])} · ${esc(continuity[3])}</p>`:''}<h3>Notificações</h3>${notifications.map(n=>`<p>${esc(JSON.parse(n.data).message)}</p>`).join('')||'<p>Sem notificações.</p>'}</div></div>${materialPanel}${adjustments}`;
-  if(isAdmin)return res.locals.page(name,companyPage(req,'',companyData(id)+body,`<div class="client-actions"><a class="admin-back" href="${esc(root)}/visualizar-cliente">Visualizar área do cliente</a>${instantMeetingPanel(req,res)}</div>`));
+  if(isAdmin)return res.locals.page(name,companyPage(req,'',companyData(id)+recognitionCompanyPanel(id)+body,`<div class="client-actions"><a class="admin-back" href="${esc(root)}/visualizar-cliente">Visualizar área do cliente</a>${instantMeetingPanel(req,res)}</div>`));
   const meeting=read(id,'videoCall')?.data;
   const {join}=embeddedActions(req,res,meeting,false);
   const meetingAction=join|| (meeting?.url?`<a class="button" href="${esc(meeting.url)}" target="_blank" rel="noopener noreferrer">Entrar no Google Meet</a>`:'');
