@@ -51,7 +51,7 @@ function report(project){
 function companyData(id){
  const contacts=all('SELECT email FROM users WHERE project=? ORDER BY email',id).map(user=>user.email);
  const activity=get('SELECT max(at) AS latest FROM history WHERE project=?',id)?.latest;
- return `<dl class="panel company-data"><div><dt>Contatos</dt><dd>${esc(contacts.join(', ')||'Sem contato cadastrado')}</dd></div><div><dt>Última atividade</dt><dd>${companyActivity(activity)}</dd></div></dl>`;
+ return `<dl class="company-data"><div><dt>Contatos</dt><dd>${esc(contacts.join(', ')||'Sem contato cadastrado')}</dd></div><div><dt>Última atividade</dt><dd>${companyActivity(activity)}</dd></div></dl>`;
 }
 function clientAccess(req,res){
  const project=req.project.id;
@@ -88,6 +88,11 @@ function videoPanel(req,res,isAdmin){
    </div>`:
    `<div class="panel video-call" id="videochamada"><h3>Videochamada</h3>${date}${joinMeet}${join}${!meeting?.room&&!meetUrl?'<p>Nenhuma reunião disponível.</p>':''}</div>`;
 }
+function isUpcomingMeeting(meeting){
+ if(!meeting?.start||!meeting.end)return false;
+ const now=new Intl.DateTimeFormat('sv-SE',{dateStyle:'short',timeStyle:'medium',timeZone:'America/Sao_Paulo'}).format(new Date()).replace(' ','T');
+ return meeting.end>now;
+}
 function openActions(id){
  return list(id,'sheet4').flatMap(meeting=>meeting.data.actions||[]).filter(a=>!a.done).sort((a,b)=>a.due.localeCompare(b.due));
 }
@@ -101,18 +106,29 @@ export function operations(router,isAdmin){
   const outstanding=openActions(id);
   const priority=read(id,'priority')?.data.values;
   const next=outstanding[0]|| (priority&&{action:priority[0],owner:priority[3],due:priority[4]});
-  const adjustments=isAdmin?'<h2>Configuração</h2><div class="grid two">'+res.locals.form(root+'/config',input('start','Início oficial',start,'date',false)+input('customer','Identificador do cliente Asaas',customer,'text',false)+input('ai_limit','Limite diário de IA (opcional)',ai_limit,'number',false)+`<label class="check"><input type="checkbox" name="paused" ${paused?'checked':''}> Pausar automações do projeto</label>`+button('Salvar configuração')+`<p><a href="${root}/asaas/cliente">Buscar cliente no Asaas Sandbox</a></p>`)+'</div>':'';
+  const adjustments=isAdmin?'<section id="configuracao"><h2>Configuração</h2><div class="grid two">'+res.locals.form(root+'/config',input('start','Início oficial',start,'date',false)+input('customer','Identificador do cliente Asaas',customer,'text',false)+input('ai_limit','Limite diário de IA (opcional)',ai_limit,'number',false)+`<label class="check"><input type="checkbox" name="paused" ${paused?'checked':''}> Pausar automações do projeto</label>`+button('Salvar configuração')+`<p><a href="${root}/asaas/cliente">Buscar cliente no Asaas Sandbox</a></p>`)+'</div></section>':'';
   const notifications=all("SELECT data FROM jobs WHERE project=? AND status IN ('done','failed') AND kind IN ('notice','paymentNotice','actionNotice','billNotice','weekNotice','milestoneNotice') ORDER BY rowid DESC LIMIT 8",id);
   const published=read(id,'report');
   const continuity=published?.data.continuity;
   const material=read(id,'material')?.data.released;
   const materialPanel=(material?'<p>'+href(root,'/materiais/apostila','Baixar apostila STAR 90')+'</p>':'')+(isAdmin?res.locals.form(root+'/materiais',button(material?'Recolher apostila':'Liberar apostila'),''):'');
-  const body=`
-   <div class="grid three"><div class="panel"><h3>Ciclo atual</h3><p>${day==null?'Aguardando início oficial':day<1?'Início programado para '+localDate(start):day<=30?'Implantar o piloto':day<=60?'Ajustar a rotina':day<=90?'Consolidar e transferir':'Calendário de 90 dias concluído'}</p><p>Dias decorridos ${day==null?'—':Math.max(0,day-1)}</p></div><div class="panel"><h3>Próximo passo</h3><p>${next?esc(next.action)+' · '+esc(next.owner)+' · '+localDate(next.due):diag?.status==='submitted'?'Aguardar revisão da consultoria':diag?.status==='validated'?'Registrar a prioridade acordada':'Preencher o diagnóstico'}</p></div><div class="panel"><h3>Próximo marco</h3><p>${open?'Dia '+open+' · '+(start?localDate(milestone(start,open)):'A definir'):'Marcos validados'}</p><p>Entregas aprovadas ${[30,60,90].filter(n=>read(id,'milestone',String(n))?.data.approved).length}/3</p></div></div>
-
-   <div class="grid two"><div class="panel"><h3>Diagnóstico e fichas</h3><p>${diagLabels[diag?.status||'draft']}</p>${href(root,'/diagnostico','Abrir diagnóstico')}<ul class="list">${sheets.map((s,i)=>`<li>${href(root,'/fichas/'+(i+1),s[0])}</li>`).join('')}</ul>${href(root,'/financeiro','Financeiro')}${!isAdmin&&!req.clientPreview?' · '+href(root,'/assistente','Assistente STAR 90'):''}</div>
+  const summary=`<div class="grid three company-summary"><div class="panel"><h3>Ciclo atual</h3><p>${day==null?'Aguardando início oficial':day<1?'Início programado para '+localDate(start):day<=30?'Implantar o piloto':day<=60?'Ajustar a rotina':day<=90?'Consolidar e transferir':'Calendário de 90 dias concluído'}</p><p>Dias decorridos ${day==null?'—':Math.max(0,day-1)}</p></div><div class="panel"><h3>Próximo passo</h3><p>${next?esc(next.action)+' · '+esc(next.owner)+' · '+localDate(next.due):diag?.status==='submitted'?'Aguardar revisão da consultoria':diag?.status==='validated'?'Registrar a prioridade acordada':'Preencher o diagnóstico'}</p></div><div class="panel"><h3>Próximo marco</h3><p>${open?'Dia '+open+' · '+(start?localDate(milestone(start,open)):'A definir'):'Marcos validados'}</p><p>Entregas aprovadas ${[30,60,90].filter(n=>read(id,'milestone',String(n))?.data.approved).length}/3</p></div></div>`;
+  const body=`<div class="grid two"><div class="panel"><h3>Diagnóstico e fichas</h3><p>${diagLabels[diag?.status||'draft']}</p>${href(root,'/diagnostico','Abrir diagnóstico')}<ul class="list">${sheets.map((s,i)=>`<li>${href(root,'/fichas/'+(i+1),s[0])}</li>`).join('')}</ul>${href(root,'/financeiro','Financeiro')}${!isAdmin&&!req.clientPreview?' · '+href(root,'/assistente','Assistente STAR 90'):''}</div>
    <div class="panel" id="pendencias"><h3>Marcos e pendências</h3><ul class="list">${[30,60,90].map(n=>`<li>${href(root,'/marcos/'+n,'Dia '+n)} · ${read(id,'milestone',String(n))?.data.approved?'Validado':'Pendente'}</li>`).join('')}</ul>${outstanding.slice(0,6).map(a=>`<p class="${a.due<today()?'overdue':''}">${a.due<today()?'Vencida · ':''}${esc(a.code)} · ${esc(a.action)} · ${localDate(a.due)}</p>`).join('')}${read(id,'report')?href(root,'/relatorio','Consultar relatório final'):''}${continuity?.[1]?`<h3>Compromisso de continuidade</h3><p>${esc(continuity[0])} · ${localDate(continuity[1])} · ${esc(continuity[3])}</p>`:''}<h3>Notificações</h3>${notifications.map(n=>`<p>${esc(JSON.parse(n.data).message)}</p>`).join('')||'<p>Sem notificações.</p>'}</div></div>${materialPanel}${adjustments}`;
-  if(isAdmin)return res.locals.page(name,companyPage(req,'',clientAccess(req,res)+companyData(id)+recognitionCompanyPanel(id)+body,`<div class="client-actions"><a class="admin-back" href="${esc(root)}/visualizar-cliente">Visualizar área do cliente</a>${instantMeetingPanel(req,res)}</div>`,discCompanyHeader(req)));
+  if(isAdmin){
+   const meeting=read(id,'videoCall')?.data;
+   const upcoming=isUpcomingMeeting(meeting);
+   const activity=`<div class="grid two company-summary">
+    <section class="panel"><h2>Próxima reunião</h2>${upcoming?calendarMeetingDate(meeting):'<p>Nenhuma reunião agendada.</p>'}
+    ${href(root,'/reunioes','Ver reuniões')}</section>
+    <section class="panel"><h2>Tarefas pendentes</h2><p>${outstanding.length===1?'1 tarefa em aberto':outstanding.length+' tarefas em aberto'}</p>
+    ${href(root,'/pendencias','Ver pendências')}</section>
+   </div>`;
+   const actions=`<div class="client-actions">${instantMeetingPanel(req,res)}
+    <a class="admin-secondary" href="${esc(root)}/visualizar-cliente">Visualizar área do cliente</a>
+    <a class="admin-secondary" href="#configuracao">Configuração</a></div>`;
+   return res.locals.page(name,companyPage(req,'',summary+activity+body+clientAccess(req,res)+recognitionCompanyPanel(id),actions,discCompanyHeader(req),companyData(id)));
+  }
   const meeting=read(id,'videoCall')?.data;
   const {join}=embeddedActions(req,res,meeting,false);
   const meetingAction=join|| (meeting?.url?`<a class="button" href="${esc(meeting.url)}" target="_blank" rel="noopener noreferrer">Entrar no Google Meet</a>`:'');
@@ -136,12 +152,12 @@ export function operations(router,isAdmin){
     <div class="panel"><h2>Seu ciclo de 90 dias</h2><ol class="client-milestones">${cycle}</ol></div>
     <div class="panel"><h2>Financeiro</h2><p>${openBills.length===0?'Nenhuma cobrança em aberto.':openBills.length===1?'1 cobrança em aberto.':openBills.length+' cobranças em aberto.'}</p>
      ${openBills[0]?`<p>${billInfo(openBills[0])}</p>`:''}${href(root,'/financeiro','Ver cobranças')}</div>
-   </div><details><summary>Detalhes do projeto</summary>${body}</details></div></section>`);
+   </div><details><summary>Detalhes do projeto</summary>${summary}${body}</details></div></section>`);
  });
  if(isAdmin){
   router.get('/reunioes',(req,res)=>{
    const meeting=read(req.project.id,'videoCall')?.data;
-   const upcoming=meeting?.start&&meeting.end&&meeting.end>new Intl.DateTimeFormat('sv-SE',{dateStyle:'short',timeStyle:'medium',timeZone:'America/Sao_Paulo'}).format(new Date()).replace(' ','T');
+   const upcoming=isUpcomingMeeting(meeting);
    const content=`<h2>Reuniões</h2><div class="panel"><h3>Próxima reunião</h3>${upcoming?calendarMeetingDate(meeting):'<p>Nenhuma reunião agendada.</p>'}</div>`;
    res.locals.page('Reuniões',companyPage(req,'/reunioes',content+videoPanel(req,res,true),instantMeetingPanel(req,res)));
   });
