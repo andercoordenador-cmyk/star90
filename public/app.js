@@ -47,3 +47,10 @@ for(const toggle of document.querySelectorAll('[data-reset-password-toggle]')){
   update();
  });
 }
+
+const sidebarToggle = document.querySelector('[data-admin-sidebar-toggle]');
+sidebarToggle?.addEventListener('click', () => {
+  const shell = sidebarToggle.closest('.admin-shell');
+  const collapsed = shell.classList.toggle('admin-sidebar-collapsed');
+  sidebarToggle.setAttribute('aria-expanded', String(!collapsed));
+});

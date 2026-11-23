@@ -81,6 +81,9 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
   assert.equal(screen.status,200);
   assert.ok(screen.html.includes('href="'+path+'" aria-current="page"'));
   assert.match(screen.html,/marca-01\.png/);
+  assert.match(screen.html,/data-admin-sidebar-toggle[^>]*aria-controls="admin-sidebar"/);
+  assert.match(screen.html,/<details class="admin-account-menu">/);
+
   assert.notEqual((await publicSite(path)).status,200);
  }
  const started=await admin('/admin/solicitacoes/'+lead.id,{action:'start'});
@@ -156,7 +159,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  for(const [suffix,active] of [['','empresas'],['/diagnostico','empresas'],['/reunioes','empresas'],['/financeiro','financeiro'],['/pendencias','empresas']]){
   const screen=await admin(project+suffix);
   assert.equal(screen.status,200);
-  assert.match(screen.html,/<aside class="admin-sidebar">/);
+  assert.match(screen.html,/<aside class="admin-sidebar" id="admin-sidebar">/);
   assert.ok(screen.html.includes('href="'+project+suffix+'" aria-current="page"'));
   assert.match(screen.html,/href="\/admin\.css\?v=/);
   assert.ok(screen.html.includes('href="/admin/'+active+'" aria-current="page"'));
@@ -338,7 +341,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match((await admin(adminDocument)).html,/Arquivo para análise/);
  const queue=await admin('/admin');
  assert.match(queue.html,/<div class="admin-heading">.*>Documentos .*\+ Nova empresa/s);
- assert.doesNotMatch(queue.html.match(/<header class="admin-top">.*?<\/header>/s)[0],/Documentos/);
+ assert.doesNotMatch(queue.html.match(/<header class="admin-top admin-toolbar">.*?<\/header>/s)[0],/Documentos/);
  assert.match(queue.html,/class="button admin-documents-link" href="\/admin\/documentos">Documentos <span aria-label="1 pendente/);
  const inbox=await admin('/admin/documentos');
  assert.match(inbox.html,/Para analisar.*propostas.pdf.*Empresa Teste.*Analisar envio/s);
