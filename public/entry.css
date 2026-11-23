@@ -1,0 +1,35 @@
+.entry-page {
+  min-height: 100dvh;
+  background: radial-gradient(ellipse at 70% 100%, #132338, transparent 56%), #0a1525;
+}
+.entry-page header { background: transparent; border-color: #ffffff13; }
+.entry-page header .wrap { display: flex; align-items: center; min-height: 84px; }
+.entry-page .brand { width: min(100%, 250px); margin: 0; }
+.entry-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  padding-block: clamp(2rem, 9vw, 7rem);
+}
+.entry-card {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: start;
+  gap: .8rem;
+  padding: clamp(1.4rem, 4vw, 3rem);
+  background: #101e30;
+  border: 1px solid #5b503d;
+  border-radius: 12px;
+}
+.entry-card h2 {
+  font-size: clamp(1.8rem, 3.4vw, 2.8rem);
+  margin: 0;
+}
+.entry-card p { margin: 0 0 .5rem; color: var(--muted); }
+.entry-card .button { min-width: min(100%, 12rem); }
+.entry-card .entry-secondary { color: var(--gold); background: transparent; }
+.entry-card .entry-secondary:hover { background: #221f1b; }
+@media (max-width: 680px) {
+  .entry-options { grid-template-columns: minmax(0, 1fr); }
+  .entry-card .button { width: 100%; }
+}

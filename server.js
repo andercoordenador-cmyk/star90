@@ -11,7 +11,7 @@ import {parseArgs} from 'node:util';
 import {z} from 'zod';
 import {get,all,run,tx,save,list,enqueue} from './db.js';
 import {secret,hash,same,password,verify,validPassword,sessions,recoverAdmin} from './auth.js';
-import {esc,input,area,button,form,layout,landing,loginView,billInfo,clientSections} from './view.js';
+import {esc,input,area,button,form,layout,landing,entryView,loginView,billInfo,clientSections} from './view.js';
 import {dateOK} from './method.js';
 import {operations} from './operations.js';
 import {startWorker} from './worker.js';
@@ -32,7 +32,8 @@ app.use(express.urlencoded({extended:false,limit:'48kb',parameterLimit:180}));
 app.post('/webhooks/asaas',express.json({limit:'64kb'}),handleWebhook);
 app.use(sessions());
 app.use((req,res,next)=>{
- if(req.path!=='/metodo'){res.set('X-Robots-Tag','noindex, nofollow');res.set('Cache-Control','no-store');}
+ res.set('Cache-Control','no-store');
+ if(!['/','/metodo'].includes(req.path))res.set('X-Robots-Tag','noindex, nofollow');
  req.user=req.session.email&&get('SELECT email,project FROM users WHERE email=?',req.session.email);
  // The authenticated document route checks its token after parsing the bounded multipart body.
  const documentUpload=req.path==='/cliente/documentos'&&req.is('multipart/form-data');
@@ -64,7 +65,8 @@ app.post('/contato',throttle(8),(req,res)=>{
  res.locals.go('/metodo#conteudo','Solicitação registrada. A consultoria usará seus dados para entrar em contato.');
 });
 const authPage=(res,title,body)=>res.locals.page(title,`<section><div class="wrap narrow"><h1>${title}</h1>${body}</div></section>`);
-app.get(['/','/entrar'],(req,res)=>{
+app.get('/',(_req,res)=>res.send(entryView()));
+app.get('/entrar',(req,res)=>{
  if(req.user)return res.redirect(req.user.project?'/cliente':'/admin');
  const notice=req.session.notice;
  delete req.session.notice;
