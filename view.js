@@ -7,14 +7,21 @@ export function form(action,body,token,cls=''){
  return `<form class="${cls}" method="post" action="${esc(action)}"><input type="hidden" name="_csrf" value="${esc(token)}">${body}</form>`;
 }
 const brand='<a href="/" class="brand"><img src="/marca-01.png" alt="Anderson Magalhães | Método STAR Comercial"></a>';
+const adminIcons={
+ home:'<path d="M3 10 12 3l9 7v10h-6v-6H9v6H3z"/>',
+ building:'<path d="M5 21V4h11v17M16 10h3v11M3 21h18M9 8h3m-3 4h3m-3 4h3"/>',
+ calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
+ wallet:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+ document:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>'
+};
 export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath,preview}={}){
  const isAdmin=!preview&&user&&!user.project&&/^\/admin(?:\/|$)/.test(adminPath||'');
  const clientRoot=preview?.root||'/cliente';
  const isClient=preview||user?.project&&/^\/cliente(?:\/|$)/.test(adminPath||'');
  if(isAdmin||isClient){
   const items=isAdmin?[
-   ['/admin','Visão geral'],['/admin/empresas','Empresas'],['/admin/agenda','Agenda'],
-   ['/admin/financeiro','Financeiro'],['/admin/solicitacoes','Solicitações']
+   ['/admin','Visão geral','home'],['/admin/empresas','Empresas','building'],['/admin/agenda','Agenda','calendar'],
+   ['/admin/financeiro','Financeiro','wallet'],['/admin/solicitacoes','Solicitações','document']
   ]:[
    [clientRoot,'Visão geral'],[clientRoot+'/diagnostico','Diagnóstico'],[clientRoot+'/reunioes','Reuniões'],
    [clientRoot+'/financeiro','Financeiro'],[clientRoot+'/materiais','Materiais'],[clientRoot+'/documentos','Documentos']
@@ -22,8 +29,11 @@ export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath,p
   const section=adminPath.slice(clientRoot.length).split('/')[1];
   const active=isClient?(section?clientRoot+'/'+(section==='videochamada'?'reunioes':section):clientRoot):adminPath.startsWith('/admin/projetos/')?
    (adminPath.includes('/financeiro')?'/admin/financeiro':'/admin/empresas'):adminPath.replace(/\/$/,'');
-  const nav=items.map(([path,label])=>`<a href="${esc(path)}"${active===path?' aria-current="page"':''}>${label}</a>`).join('');
-  return `<!doctype html><html lang="pt-BR" data-theme-area="${isAdmin?'admin':'cliente'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(title)} | Anderson Magalhães</title><script src="/portal-theme.js"></script><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/admin.css?v=15"><script src="/app.js" defer></script></head><body class="admin-shell${isClient?' client-shell':''}"><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside class="admin-sidebar"><a class="brand" href="${isAdmin?'/admin':esc(clientRoot)}"><img src="/marca-01.png" alt="Anderson Magalhães | Método Star Comercial"></a><nav aria-label="${isAdmin?'Administração':'Área do cliente'}">${nav}</nav></aside><div class="admin-workspace"><header class="admin-top"><label class="portal-theme" hidden>Tema<select id="portal-theme"><option value="light">☀ Claro</option><option value="dark" selected>☾ Escuro</option></select></label>${isAdmin?`<span>${esc(user.email)}</span>`: ''}${form('/sair','<button class="link">Sair</button>',csrf)}</header><main id="conteudo">${preview?`<div class="wrap notice client-preview"><strong>Área do cliente · Modo de consulta</strong><a href="${esc(preview.back)}">← Voltar à ficha da empresa</a></div>`:''}${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main></div></body></html>`;
+  const nav=items.map(([path,label,icon])=>{
+   const graphic=icon?`<svg class="admin-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${adminIcons[icon]}</svg>`:'';
+   return `<a href="${esc(path)}"${active===path?' aria-current="page"':''}>${graphic}${label}</a>`;
+  }).join('');
+  return `<!doctype html><html lang="pt-BR" data-theme-area="${isAdmin?'admin':'cliente'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(title)} | Anderson Magalhães</title><script src="/portal-theme.js"></script><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/admin.css?v=16"><script src="/app.js" defer></script></head><body class="admin-shell${isClient?' client-shell':''}"><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside class="admin-sidebar"><a class="brand" href="${isAdmin?'/admin':esc(clientRoot)}"><img src="/marca-01.png" alt="Anderson Magalhães | Método Star Comercial"></a><nav aria-label="${isAdmin?'Administração':'Área do cliente'}">${nav}</nav></aside><div class="admin-workspace"><header class="admin-top"><label class="portal-theme" hidden>Tema<select id="portal-theme"><option value="light">☀ Claro</option><option value="dark" selected>☾ Escuro</option></select></label>${isAdmin?`<span>${esc(user.email)}</span>`: ''}${form('/sair','<button class="link">Sair</button>',csrf)}</header><main id="conteudo">${preview?`<div class="wrap notice client-preview"><strong>Área do cliente · Modo de consulta</strong><a href="${esc(preview.back)}">← Voltar à ficha da empresa</a></div>`:''}${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main></div></body></html>`;
  }
  const desc='Implante uma rotina de acompanhamento de propostas B2B e compare a evolução do Dia 1 ao Dia 90.';
  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} | STAR 90</title><meta name="description" content="${desc}"><meta property="og:title" content="${esc(title)} | STAR 90"><meta property="og:description" content="${desc}">${publicPage?'':'<meta name="robots" content="noindex,nofollow">'}<link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><header><div class="wrap nav">${brand}<nav aria-label="Principal">${user?`<a href="${user.project?'/cliente':'/admin'}">Visão geral</a>${user.project?'<a href="/cliente/financeiro">Financeiro</a>':''}${form('/sair','<button class="link">Sair</button>',csrf)}`:'<a href="/entrar">Área do cliente</a><a class="button top-cta" href="/#diagnostico">Solicitar diagnóstico comercial</a>'}</nav></div></header><main id="conteudo">${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main><footer><div class="wrap footer">${brand}<a href="/assistente">Assistente STAR 90</a><a href="/entrar">Área do cliente</a></div></footer></body></html>`;
