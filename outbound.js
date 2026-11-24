@@ -9,6 +9,14 @@ const path='/admin/prospeccao';
 const optOut='/prospeccao/descadastro/';
 const field=z.string().trim().min(2).max(100);
 const profile=z.object({segment:field,region:field,size:field,role:field});
+const manualProspect=z.object({
+ name:field,industry:field,site:z.string().trim().max(300).refine(value=>Boolean(safeUrl(value))),
+ email:z.string().trim().max(254).email().refine(value=>publicEmail.test(value)),
+ source:z.string().trim().max(300).refine(value=>Boolean(safeUrl(value))),
+ fact:z.string().trim().min(8).max(300),
+ fit:z.string().regex(/^(?:[0-9]|10)$/).transform(Number),
+ justification:z.string().trim().min(4).max(300)
+});
 const configured=()=>Boolean(process.env.BRAVE_SEARCH_API_KEY?.trim()&&process.env.HUNTER_API_KEY?.trim());
 const searchLimit=rateLimit({windowMs:15*60_000,limit:6});
 const optOutLimit=rateLimit({windowMs:15*60_000,limit:15});
@@ -110,9 +118,9 @@ function saveProspects(prospects){
    const key=companyKey(prospect.name);
    if(existing.names.has(key)||existing.domains.has(prospect.domain))continue;
    const id=randomUUID();
-   const fact=prospect.pageTitle
+   const fact=prospect.fact|| (prospect.pageTitle
     ? `Encontrei a página “${prospect.pageTitle}” em ${prospect.domain}.`
-    : `Encontrei a ${prospect.name} pelo site ${prospect.domain}.`;
+    : `Encontrei a ${prospect.name} pelo site ${prospect.domain}.`);
    const draft=`Olá, equipe da ${prospect.name}. ${fact} Sou da AM Consultoria e ajudo equipes B2B a organizar o funil e o acompanhamento de propostas. Faz sentido conversar sobre como vocês acompanham as negociações hoje?\n\nSe preferirem não receber contatos comerciais da AM Consultoria, solicitem o descadastro em ${siteBase()}${optOut}${id}.`;
    run('INSERT INTO outbound_prospects(id,domain,company_key,data,day) VALUES(?,?,?,?,?)',id,prospect.domain,key,JSON.stringify({...prospect,draft}),day);
    existing.names.add(key);
@@ -154,7 +162,26 @@ export function outboundAdmin(app){
    input('size','Porte')+input('role','Cargo-alvo')+button('Buscar empresas')):'<p class="notice">Configure BRAVE_SEARCH_API_KEY e HUNTER_API_KEY no Render para buscar empresas.</p>';
   res.locals.page('Prospecção ativa',`<section class="admin-content"><div class="wrap"><h1>Prospecção ativa</h1>
    <p>Limites diários de ${leadLimit()} novas empresas e ${approvalLimit()} aprovações para envio manual.</p>${form}
+   <h2>Cadastro gratuito</h2>
+   <p>Encontre uma empresa em uma fonte pública e informe os dados abaixo. O painel prepara o rascunho e verifica duplicatas.</p>
+   ${res.locals.form(path+'/cadastrar',input('name','Empresa')+input('industry','Segmento')+input('site','Site da empresa','','url')+
+    input('email','E-mail corporativo público, como comercial@empresa.com.br','','email')+
+    input('source','Link da página pública que confirma o contato e o detalhe informado','','url')+
+    input('fact','Frase sobre a empresa com base na fonte pública')+input('fit','Nota de aderência de 0 a 10','','number')+
+    input('justification','Por que a empresa se encaixa no perfil?')+button('Cadastrar e gerar rascunho'))}
    <h2>Empresas encontradas</h2>${items.map(row=>prospectCard(res,row)).join('')||'<p>Nenhuma empresa cadastrada pela prospecção.</p>'}</div></section>`);
+ });
+ app.post(path+'/cadastrar',(req,res)=>{
+  const parsed=manualProspect.safeParse(req.body);
+  if(!parsed.success)return res.locals.go(path,'Confira o site, a fonte pública, o e-mail corporativo e a nota de 0 a 10.');
+  const {site,email,source,...data}=parsed.data;
+  const domain=domainOf(site);
+  if(ignoredDomains.test(domain)||email.split('@')[1].toLowerCase()!==domain)
+   return res.locals.go(path,'Use um e-mail corporativo genérico do mesmo domínio do site da empresa.');
+  const publicSource=safeUrl(source).href;
+  const added=saveProspects([{...data,domain,site:safeUrl(site).origin,email,discoverySource:publicSource,contactSource:publicSource}]);
+  res.locals.go(path,added?'Empresa cadastrada. Rascunho aguardando aprovação humana.':
+   'O limite diário foi atingido ou a empresa já consta na base ou na lista de descadastro.');
  });
  app.post(path,searchLimit,async(req,res)=>{
   const parsed=profile.safeParse(req.body);

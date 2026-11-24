@@ -97,6 +97,11 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const removed=await admin(prospectsPath);
  assert.match(removed.html,/Descadastrado/);
  assert.doesNotMatch(removed.html,/comercial@prospect.example/);
+ const manual={name:'Empresa Gratuita',industry:'Manutenção',site:'https://manual.example',email:'contato@manual.example',source:'https://manual.example/contato',fact:'Vi que vocês atuam com manutenção industrial.',fit:'8',justification:'Atua no segmento escolhido.'};
+ assert.equal((await admin(prospectsPath+'/cadastrar',manual)).status,303);
+ const manualPage=await admin(prospectsPath);
+ assert.match(manualPage.html,/Empresa Gratuita · 8\/10/);
+ assert.match(manualPage.html,/Vi que vocês atuam com manutenção industrial/);
  const commercial=await admin('/admin/agente-comercial');
  assert.equal(commercial.status,200);
  assert.match(commercial.html,/Plano de hoje/);
