@@ -66,7 +66,7 @@ function page(req,res,{regime='regular',raw='',notice='',result,analysis=''}={})
   <p>Totais consideram apenas os itens calculados. Confira o estado de cada item antes de usar o resultado.</p>
   <ul>${Object.entries(data.estados).map(([label,count])=>`<li>${label}: ${count}</li>`).join('')}</ul>
   <details><summary>Ver memória de cálculo e ocorrências</summary><pre class="admin-message">${esc(JSON.stringify(result,null,2))}</pre></details></div>`:'';
- res.locals.page('Análise tributária',`<section class="admin-content"><div class="wrap"><a href="${esc(req.root?req.root+'/financeiro':'/admin/financeiro')}">← Voltar ao Financeiro</a><h1>Análise tributária</h1><script src="/tax-analysis.js" defer></script>
+ res.locals.page('Análise tributária',`<section class="admin-content"><div class="wrap"><a href="${esc(req.root?req.root+'/financeiro':'/admin/financeiro')}">← Voltar ao Financeiro</a><h1>Análise tributária</h1>${req.clientPreview?'':'<script src="/tax-analysis.js" defer></script>'}
   <p>Simulação da Reforma Tributária do Consumo. Use o exemplo JSON do repositório referente ao seu regime.</p><p>${sources}</p>
   ${notice?`<p class="notice" role="status">${esc(notice)}</p>`:''}${form}${output}
   ${analysis?`<div class="panel admin-panel"><h2>Explicação da IA</h2><p class="admin-message">${esc(analysis)}</p></div>`:''}</div></section>`);
