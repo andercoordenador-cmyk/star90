@@ -21,6 +21,20 @@ const hasContact=/[\w.+-]+@[\w.-]+|(?:\d[\s()+.-]*){8,}/;
 const limiter=(limit)=>rateLimit({windowMs:15*60_000,limit,message:{error:'Muitas tentativas. Aguarde alguns minutos.'}});
 const handoffText='Posso encaminhar sua dúvida para um consultor. Se quiser, escolha “Falar com uma pessoa”.';
 
+// These approved answers keep the public chat useful during a provider outage.
+function offlineReply(message){
+ const query=message.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+ if(/\b(preco|precos|valor|custa|custo|investimento|garantia)\b/.test(query))
+  return 'Um consultor pode conversar sobre escopo e investimento. Quer deixar seu contato em “Falar com uma pessoa”?';
+ if(/\b(crm|planilha)\b/.test(query))
+  return 'A implantação pode começar com os dados do CRM ou da planilha que sua equipe já usa. Quer solicitar um diagnóstico?';
+ if(/\bdiagnostico\b/.test(query))
+  return 'O diagnóstico ajuda a identificar onde as negociações travam e o que priorizar. Quer começar em “Quero um diagnóstico”?';
+ if(/\b(star|implantacao|consultoria|90 dias)\b/.test(query))
+  return 'O STAR 90 ajuda equipes B2B a organizar o funil e acompanhar propostas em três ciclos. Quer conhecer seu ponto de partida com um diagnóstico?';
+ return handoffText;
+}
+
 function track(event){
  run(`INSERT INTO sales_chat_events(day,event,count) VALUES(?,?,1)
   ON CONFLICT(day,event) DO UPDATE SET count=count+1`,today(),event);
@@ -42,12 +56,12 @@ async function streamReply(res,message){
  const disconnect=()=>abort.abort();
  res.once('close',disconnect);
  try{
-  if(!process.env.OPENAI_API_KEY)return res.json({text:handoffText});
+  if(!process.env.OPENAI_API_KEY)return res.json({text:offlineReply(message)});
   const configuredLimit=Number(process.env.SALES_CHAT_DAILY_LIMIT||100);
   const limit=Number.isSafeInteger(configuredLimit)&&configuredLimit>=0?configuredLimit:100;
   const usage=run(`INSERT INTO ai_usage(id,count) SELECT ?,1 WHERE ?>0
    ON CONFLICT(id) DO UPDATE SET count=count+1 WHERE count<?`,'sales-chat:'+today(),limit,limit);
-  if(!usage.changes)return res.json({text:handoffText});
+  if(!usage.changes)return res.json({text:offlineReply(message)});
   const upstream=await fetch('https://api.openai.com/v1/responses',{
    method:'POST',
    signal:AbortSignal.any([abort.signal,AbortSignal.timeout(25_000)]),
@@ -88,7 +102,7 @@ async function streamReply(res,message){
   res.end();
  }catch{
   if(abort.signal.aborted)return;
-  if(!res.headersSent)return res.json({text:handoffText});
+  if(!res.headersSent)return res.json({text:offlineReply(message)});
   res.end(JSON.stringify({error:handoffText})+'\n');
  }finally{
   res.off('close',disconnect);
