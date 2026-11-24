@@ -132,3 +132,11 @@ O widget está em `/` e `/metodo`. Edite `knowledge/comercial.md` com informaç�
 1. Com Node.js 24, use `npm ci`, copie `.env.example` para `.env` e configure `OPENAI_API_KEY`. Rode `npm run dev` e abra `http://localhost:3000/`. Use `npm test` para validar o fluxo com API simulada.
 2. Opcionalmente escolha `SALES_CHAT_MODEL` (ou use o modelo compartilhado / `gpt-4.1-mini`), `SALES_CHAT_DAILY_LIMIT` (100 por padrão), `SALES_CHAT_BOOKING_URL` (HTTPS) e `SALES_CHAT_WHATSAPP` (DDI + DDD + telefone, só dígitos).
 3. No Render, adicione as variáveis em **star90 → Environment**. O Docker inclui a base e aplica a migração ao iniciar. O widget usa o mesmo domínio do site. A fila interna dispensa webhook. Se a chave estiver ausente ou o provedor falhar, o chat orienta a solicitar um retorno humano, e a captura de contato continua disponível.
+
+### Prospecção ativa
+
+Em **Operacional → Prospecção**, informe segmento, região, porte e cargo-alvo e clique em **Buscar empresas**. A busca roda sob demanda. Configure `BRAVE_SEARCH_API_KEY` e `HUNTER_API_KEY` em **Environment** no Render ou no `.env` local. As consultas usam as APIs oficiais. Confira as permissões de armazenamento e uso dos dados no plano contratado para cada serviço.
+
+O módulo compara nomes e domínios com as empresas e solicitações da STAR 90, registra as fontes e aceita apenas caixas corporativas genéricas com uma fonte pública. A nota é baseada em indícios textuais da busca, sem estimar porte ou titular do cargo na ausência de evidência. O descadastro remove o e-mail e o rascunho e mantém o domínio bloqueado para nova captação. Configure `APP_URL` se o site usar um domínio público diferente do Render.
+
+`OUTBOUND_DAILY_LEADS` limita novos registros e `OUTBOUND_DAILY_SENDS` limita aprovações para envio manual. O módulo não tem transporte de mensagens, então o limite de aprovação não controla envios feitos fora do painel. O CRM adotado é a fila interna. Use `npm test` para testar com Brave e Hunter simulados.

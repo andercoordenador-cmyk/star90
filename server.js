@@ -22,6 +22,7 @@ import {finance,handleWebhook} from './finance.js';
 import {assistant} from './assistant.js';
 import {commercialAgent,startCommercialPlans} from './commercial-agent.js';
 import {salesChat,salesChatDiagnostics} from './sales-chat.js';
+import {outbound,outboundAdmin} from './outbound.js';
 
 const app=express();
 const base=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000';
@@ -59,6 +60,7 @@ app.use((req,res,next)=>{
 });
 guestVideoRoutes(app);
 salesChat(app);
+outbound(app);
 const throttle=(limit)=>rateLimit({windowMs:15*60000,limit,message:'Muitas tentativas. Aguarde alguns minutos e tente novamente.'});
 app.get('/metodo',(req,res)=>{res.set('Cache-Control','no-store');res.locals.page('Método STAR Comercial',landing(res.locals.csrf,randomUUID()),{publicPage:true});});
 const email=z.string().trim().toLowerCase().email().max(254);
@@ -159,6 +161,7 @@ app.use('/admin',auth,admin);
 app.use('/cliente',auth,(req,res,next)=>req.user.project?project(req,res,next):res.redirect('/admin'));
 adminDashboard(app);
 commercialAgent(app);
+outboundAdmin(app);
 salesChatDiagnostics(app);
 app.get('/admin/documentos',adminDocumentIndex);
 app.post('/admin/projetos',(req,res)=>{

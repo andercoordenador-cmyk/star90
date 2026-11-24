@@ -25,6 +25,21 @@ globalThis.fetch=async (resource,options={})=>{
   const event=meetings.get(url.pathname.split('/').at(-1));
   return event?json(event):json({},404);
  }
+ if(url.hostname==='api.search.brave.com'){
+  return json({web:{results:[
+   {url:'https://prospect.example/servicos',title:'Manutenção industrial em Curitiba',description:'Empresa de médio porte'},
+   {url:'https://prospect.example/outra',title:'Duplicata'},
+   {url:'https://already.example/servicos',title:'Empresa da fila'}
+  ]}});
+ }
+ if(url.hostname==='api.hunter.io'){
+  const domain=url.searchParams.get('domain');
+  const organization=domain==='already.example'?'Empresa Teste':'Indústria Exemplo';
+  return json({data:{organization,industry:'Manutenção industrial',emails:[
+   {type:'personal',value:'fulano@'+domain,sources:[{uri:'https://'+domain+'/sobre'}]},
+   {type:'generic',value:'comercial@'+domain,sources:[{uri:'https://'+domain+'/contato'}]}
+  ]}});
+ }
  if(url.hostname==='api.openai.com'){
   const params=JSON.parse(options.body);
   if(params.stream===false&&params.input==='Simule uma interrupção no streaming.'){
