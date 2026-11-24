@@ -129,6 +129,9 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const humanLead={...chatLead,id:randomUUID(),human:true,consent:true,company:'',phone:'',timeframe:''};
  assert.equal((await chat(api+'lead',humanLead)).status,200);
  assert.match((await admin('/admin/solicitacoes?id='+humanLead.id)).html,/Atendimento humano solicitado/);
+ const chatDiagnostic=await admin('/admin/agente-comercial/testar-chat',{});
+ assert.equal(chatDiagnostic.status,303);
+ assert.match((await admin(chatDiagnostic.location)).html,/Conexão confirmada/);
  const started=await admin('/admin/solicitacoes/'+lead.id,{action:'start'});
  assert.match((await admin(started.location)).html,/Concluir acompanhamento/);
  const closed=await admin('/admin/solicitacoes/'+lead.id,{action:'finish'});

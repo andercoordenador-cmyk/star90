@@ -62,6 +62,7 @@ function page(res,data,{mode='vendas',goal='',answer='',notice=''}={}){
   <a class="button" href="/admin/solicitacoes">Abrir solicitações</a></div>
   <div class="grid four">${summary}</div>
   <p class="muted">Os totais consideram as solicitações do site. Atendimentos concluídos podem incluir contatos que não viraram vendas.</p>
+  ${res.locals.form(path+'/testar-chat',`<h2>Conexão do chat público</h2><p>Envia uma pergunta de teste e mostra o resultado sem exibir a chave.</p>${button('Testar conexão com a OpenAI')}`,'panel admin-panel')}
   <h2>Plano de hoje</h2>
   <div class="admin-stats">${automaticPlans(data)}</div>
   ${notice?`<p class="notice" role="status">${esc(notice)}</p>`:''}${form}${result}

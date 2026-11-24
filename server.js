@@ -21,7 +21,7 @@ import {startWorker} from './worker.js';
 import {finance,handleWebhook} from './finance.js';
 import {assistant} from './assistant.js';
 import {commercialAgent,startCommercialPlans} from './commercial-agent.js';
-import {salesChat} from './sales-chat.js';
+import {salesChat,salesChatDiagnostics} from './sales-chat.js';
 
 const app=express();
 const base=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000';
@@ -159,6 +159,7 @@ app.use('/admin',auth,admin);
 app.use('/cliente',auth,(req,res,next)=>req.user.project?project(req,res,next):res.redirect('/admin'));
 adminDashboard(app);
 commercialAgent(app);
+salesChatDiagnostics(app);
 app.get('/admin/documentos',adminDocumentIndex);
 app.post('/admin/projetos',(req,res)=>{
  const parsed=required.safeParse(req.body.name);
