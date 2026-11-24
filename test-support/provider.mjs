@@ -34,7 +34,7 @@ globalThis.fetch=async (resource,options={})=>{
     {type:'response.output_text.delta',delta:'organiza sua rotina. Quer conhecer o diagnóstico?'},
     {type:'response.completed'}
    ];
-   return new Response(events.map(event=>'data: '+JSON.stringify(event)+'\n\n').join(''),{headers:{'Content-Type':'text/event-stream'}});
+   return new Response(events.map(event=>'data: '+JSON.stringify(event)).join('\n\n'),{headers:{'Content-Type':'text/event-stream'}});
   }
   const input=JSON.parse(params.input);
   if(input.totais){
