@@ -19,6 +19,7 @@ const manualProspect=z.object({
 });
 const configured=()=>Boolean(process.env.BRAVE_SEARCH_API_KEY?.trim()&&process.env.HUNTER_API_KEY?.trim());
 const searchLimit=rateLimit({windowMs:15*60_000,limit:6});
+const cnpjLimit=rateLimit({windowMs:15*60_000,limit:10});
 const optOutLimit=rateLimit({windowMs:15*60_000,limit:15});
 const limits=(value,defaultValue)=>{
  if(value===undefined||value==='')return defaultValue;
@@ -156,20 +157,46 @@ export function outbound(app){
 }
 
 export function outboundAdmin(app){
- app.get(path,(_req,res)=>{
+ app.get(path,(req,res)=>{
+  const company=req.session.outboundCompany||{};
+  delete req.session.outboundCompany;
   const items=all('SELECT * FROM outbound_prospects ORDER BY day DESC,rowid DESC LIMIT 100');
   const form=configured()?res.locals.form(path,input('segment','Segmento')+input('region','Região')+
    input('size','Porte')+input('role','Cargo-alvo')+button('Buscar empresas')):'<p class="notice">Configure BRAVE_SEARCH_API_KEY e HUNTER_API_KEY no Render para buscar empresas.</p>';
   res.locals.page('Prospecção ativa',`<section class="admin-content"><div class="wrap"><h1>Prospecção ativa</h1>
    <p>Limites diários de ${leadLimit()} novas empresas e ${approvalLimit()} aprovações para envio manual.</p>${form}
+   <h2>Consultar empresa por CNPJ</h2>
+   <p>A consulta gratuita preenche nome e atividade com dados cadastrais públicos da BrasilAPI.</p>
+   ${res.locals.form(path+'/cnpj',input('cnpj','CNPJ da empresa')+button('Consultar CNPJ'))}
+   ${company.source?`<p>${esc(company.location)} · <a href="${esc(company.source)}">Fonte cadastral</a></p>`:''}
    <h2>Cadastro gratuito</h2>
    <p>Encontre uma empresa em uma fonte pública e informe os dados abaixo. O painel prepara o rascunho e verifica duplicatas.</p>
-   ${res.locals.form(path+'/cadastrar',input('name','Empresa')+input('industry','Segmento')+input('site','Site da empresa','','url')+
+   ${res.locals.form(path+'/cadastrar',input('name','Empresa',company.name)+input('industry','Segmento',company.industry)+input('site','Site da empresa','','url')+
     input('email','E-mail corporativo público, como comercial@empresa.com.br','','email')+
     input('source','Link da página pública que confirma o contato e o detalhe informado','','url')+
-    input('fact','Frase sobre a empresa com base na fonte pública')+input('fit','Nota de aderência de 0 a 10','','number')+
+    input('fact','Frase que pode ser usada na primeira mensagem',company.fact)+input('fit','Nota de aderência de 0 a 10','','number')+
     input('justification','Por que a empresa se encaixa no perfil?')+button('Cadastrar e gerar rascunho'))}
    <h2>Empresas encontradas</h2>${items.map(row=>prospectCard(res,row)).join('')||'<p>Nenhuma empresa cadastrada pela prospecção.</p>'}</div></section>`);
+ });
+ app.post(path+'/cnpj',cnpjLimit,async(req,res)=>{
+  const cnpj=typeof req.body.cnpj==='string'?req.body.cnpj.trim().replace(/[.\/\s-]/g,''):'';
+  if(!/^\d{14}$/.test(cnpj))return res.locals.go(path,'Informe um CNPJ com 14 dígitos.');
+  const url='https://brasilapi.com.br/api/cnpj/v1/'+cnpj;
+  try{
+   const response=await fetch(url,{signal:AbortSignal.timeout(8_000)});
+   if(response.status===404)return res.locals.go(path,'CNPJ não encontrado. Confira o número.');
+   if(!response.ok)throw Error('BrasilAPI indisponível');
+   const data=await response.json();
+   const name=(data.nome_fantasia||data.razao_social||'').trim().slice(0,100);
+   const industry=(data.cnae_fiscal_descricao||'').trim().slice(0,100);
+   const location=[data.municipio,data.uf].filter(Boolean).join(' / ');
+   if(!name)return res.locals.go(path,'A consulta não retornou um nome para esse CNPJ.');
+   req.session.outboundCompany={name,industry,location,source:url,
+    fact:location?`Vi que a ${name} está cadastrada em ${location}.`:''};
+   return res.locals.go(path,'Dados preenchidos. Confira o cadastro e acrescente o site e o contato comercial.');
+  }catch{
+   return res.locals.go(path,'A consulta de CNPJ está indisponível. Tente novamente ou use o cadastro gratuito.');
+  }
  });
  app.post(path+'/cadastrar',(req,res)=>{
   const parsed=manualProspect.safeParse(req.body);
