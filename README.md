@@ -142,3 +142,9 @@ O módulo compara nomes e domínios com as empresas e solicitações da STAR 90,
 `OUTBOUND_DAILY_LEADS` limita novos registros e `OUTBOUND_DAILY_SENDS` limita aprovações para envio manual. O módulo não tem transporte de mensagens, então o limite de aprovação não controla envios feitos fora do painel. O CRM adotado é a fila interna. Use `npm test` para testar com Brave e Hunter simulados.
 
 O **Cadastro gratuito** funciona sem chaves de API. Informe o site, um e-mail corporativo genérico, o link da fonte pública, um detalhe para personalizar e a nota de aderência. O mesmo fluxo de deduplicação, aprovação e descadastro vale para esses registros.
+
+### Análise tributária
+
+No painel do consultor, abra **Financeiro → Análise tributária**. Disponibilize os motores oficiais da Receita Federal em infraestrutura confiável, de preferência por rede privada. Os projetos MIT incluem instruções para preparar o banco de regras e iniciar o serviço offline com Java 25. Mantenha a versão do código e da base de regras atualizadas. Use os endereços das instâncias em `RTC_REGULAR_URL` e `RTC_SIMPLES_URL` no Render. A STAR 90 chama os endpoints de observabilidade do regime escolhido.
+
+Cole uma operação JSON conforme o exemplo do repositório. O painel mostra os totais retornados pelo motor e o estado de cada item, incluindo inconsistências. A análise opcional usa a chave OpenAI existente e envia apenas totais e a contagem de itens por estado. A operação não é gravada pela STAR 90. Em 2027, as alíquotas nominais informadas no regime regular caracterizam simulação no motor.

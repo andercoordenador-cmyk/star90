@@ -23,6 +23,7 @@ import {assistant} from './assistant.js';
 import {commercialAgent,startCommercialPlans} from './commercial-agent.js';
 import {salesChat,salesChatDiagnostics} from './sales-chat.js';
 import {outbound,outboundAdmin} from './outbound.js';
+import {taxAnalysis} from './tax-analysis.js';
 
 const app=express();
 const base=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000';
@@ -162,6 +163,7 @@ app.use('/cliente',auth,(req,res,next)=>req.user.project?project(req,res,next):r
 adminDashboard(app);
 commercialAgent(app);
 outboundAdmin(app);
+taxAnalysis(app);
 salesChatDiagnostics(app);
 app.get('/admin/documentos',adminDocumentIndex);
 app.post('/admin/projetos',(req,res)=>{

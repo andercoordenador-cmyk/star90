@@ -28,7 +28,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const base='http://127.0.0.1:'+port;
  const state=join(folder,'provider.json');
  const keys=generateKeyPairSync('rsa',{modulusLength:2048});
- const child=spawn(process.execPath,['--import','./test-support/provider.mjs','server.js'],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',APP_URL:base,DATABASE_PATH:database,TURSO_DATABASE_URL:remote||'',TURSO_AUTH_TOKEN:'',REQUIRE_TURSO:'0',BREVO_API_KEY:'',NODE_ENV:'test',JAAS_APP_ID:'vpaas-magic-cookie-test',JAAS_KEY_ID:'test-key',JAAS_PRIVATE_KEY:keys.privateKey.export({type:'pkcs8',format:'pem'}),GOOGLE_CALENDAR_CLIENT_ID:'test-id',GOOGLE_CALENDAR_CLIENT_SECRET:'test-secret',SESSION_SECRET:'test-session-key',DEMO:'1',ADMIN_EMAIL:'admin@example.test',ADMIN_PASSWORD:'Estrela-admin-90!',SMTP_URL:'',ASAAS_KEY:'test-provider-key',TEST_PROVIDER_STATE:state,BRAVE_SEARCH_API_KEY:'test-search',HUNTER_API_KEY:'test-hunter',OUTBOUND_DAILY_LEADS:'2',OUTBOUND_DAILY_SENDS:'1',OPENAI_API_KEY:'test-ai-key',OPENAI_MODEL:'test-model',ASAAS_WEBHOOK_TOKEN:'test-webhook-secret'},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['--import','./test-support/provider.mjs','server.js'],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',APP_URL:base,DATABASE_PATH:database,TURSO_DATABASE_URL:remote||'',TURSO_AUTH_TOKEN:'',REQUIRE_TURSO:'0',BREVO_API_KEY:'',NODE_ENV:'test',JAAS_APP_ID:'vpaas-magic-cookie-test',JAAS_KEY_ID:'test-key',JAAS_PRIVATE_KEY:keys.privateKey.export({type:'pkcs8',format:'pem'}),GOOGLE_CALENDAR_CLIENT_ID:'test-id',GOOGLE_CALENDAR_CLIENT_SECRET:'test-secret',SESSION_SECRET:'test-session-key',DEMO:'1',ADMIN_EMAIL:'admin@example.test',ADMIN_PASSWORD:'Estrela-admin-90!',SMTP_URL:'',ASAAS_KEY:'test-provider-key',TEST_PROVIDER_STATE:state,BRAVE_SEARCH_API_KEY:'test-search',HUNTER_API_KEY:'test-hunter',OUTBOUND_DAILY_LEADS:'2',OUTBOUND_DAILY_SENDS:'1',RTC_REGULAR_URL:'https://rtc.example.test',OPENAI_API_KEY:'test-ai-key',OPENAI_MODEL:'test-model',ASAAS_WEBHOOK_TOKEN:'test-webhook-secret'},stdio:['ignore','pipe','pipe']});
  let logs='';
  child.stdout.on('data',x=>logs+=x);
  child.stderr.on('data',x=>logs+=x);
@@ -102,6 +102,14 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const manualPage=await admin(prospectsPath);
  assert.match(manualPage.html,/Empresa Gratuita · 8\/10/);
  assert.match(manualPage.html,/Vi que vocês atuam com manutenção industrial/);
+ const taxPath='/admin/financeiro/tributos';
+ assert.equal((await publicSite(taxPath)).location,'/entrar');
+ assert.equal((await admin(taxPath)).status,200);
+ assert.equal((await admin(taxPath,{regime:'regular',operation:'invalid'})).status,422);
+ const calculated=await admin(taxPath,{regime:'regular',operation:'{"itens":[]}'});
+ assert.equal(calculated.status,200);
+ assert.match(calculated.html,/CBS: 42\.24 · IBS: 0\.48/);
+ assert.match(calculated.html,/INCONSISTENCIA_ENTRADA/);
  const commercial=await admin('/admin/agente-comercial');
  assert.equal(commercial.status,200);
  assert.match(commercial.html,/Plano de hoje/);
