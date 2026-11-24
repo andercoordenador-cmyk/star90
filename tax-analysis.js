@@ -1,7 +1,8 @@
 import {rateLimit} from 'express-rate-limit';
 import {esc,button} from './view.js';
 
-const path='/admin/financeiro/tributos';
+const clientRoute='/financeiro/tributos';
+const adminRoute='/admin'+clientRoute;
 const regimes={
  regular:{label:'Regime regular',env:'RTC_REGULAR_URL',endpoint:'/api/calculadora/observabilidade/regime-geral',repo:'regime-regular'},
  simples:{label:'Simples Nacional',env:'RTC_SIMPLES_URL',endpoint:'/api/calculadora/observabilidade/simples-nacional',repo:'simples-nacional'}
@@ -43,10 +44,10 @@ async function explain(data){
  return result.output?.flatMap(item=>item.content||[]).filter(item=>item.type==='output_text').map(item=>item.text).join('\n').slice(0,5000)||'';
 }
 
-function page(res,{regime='regular',raw='',notice='',result,analysis=''}={}){
+function page(req,res,{regime='regular',raw='',notice='',result,analysis=''}={}){
  const options=Object.entries(regimes).map(([key,value])=>`<option value="${key}" data-configured="${Boolean(process.env[value.env]?.trim())}"${regime===key?' selected':''}>${value.label}</option>`).join('');
  const sources=Object.values(regimes).map(value=>`<a href="https://github.com/ReceitaFederal/calculadora-rtc-${value.repo}">${value.label}</a>`).join(' · ');
- const form=res.locals.form(path,`<label>Regime<select name="regime">${options}</select></label>
+ const form=res.locals.form(req.root?req.root+clientRoute:adminRoute,`<label>Regime<select name="regime">${options}</select></label>
   <div id="tax-import" hidden>
    <div class="client-actions"><button type="button" class="button" id="tax-example">Preencher exemplo do Regime Regular</button></div>
    <label for="tax-file">Carregar arquivo JSON</label><input id="tax-file" type="file" accept=".json,application/json">
@@ -65,39 +66,40 @@ function page(res,{regime='regular',raw='',notice='',result,analysis=''}={}){
   <p>Totais consideram apenas os itens calculados. Confira o estado de cada item antes de usar o resultado.</p>
   <ul>${Object.entries(data.estados).map(([label,count])=>`<li>${label}: ${count}</li>`).join('')}</ul>
   <details><summary>Ver memória de cálculo e ocorrências</summary><pre class="admin-message">${esc(JSON.stringify(result,null,2))}</pre></details></div>`:'';
- res.locals.page('Análise tributária',`<section class="admin-content"><div class="wrap"><h1>Análise tributária</h1><script src="/tax-analysis.js" defer></script>
+ res.locals.page('Análise tributária',`<section class="admin-content"><div class="wrap"><a href="${esc(req.root?req.root+'/financeiro':'/admin/financeiro')}">← Voltar ao Financeiro</a><h1>Análise tributária</h1><script src="/tax-analysis.js" defer></script>
   <p>Simulação da Reforma Tributária do Consumo. Use o exemplo JSON do repositório referente ao seu regime.</p><p>${sources}</p>
   ${notice?`<p class="notice" role="status">${esc(notice)}</p>`:''}${form}${output}
   ${analysis?`<div class="panel admin-panel"><h2>Explicação da IA</h2><p class="admin-message">${esc(analysis)}</p></div>`:''}</div></section>`);
 }
 
-export function taxAnalysis(app){
- app.get(path,(_req,res)=>page(res));
- app.post(path,rate,async(req,res)=>{
+export function taxAnalysis(router,client=false){
+ const path=client?clientRoute:adminRoute;
+ router.get(path,(req,res)=>page(req,res));
+ router.post(path,rate,async(req,res)=>{
   const {regime,operation:raw}=req.body;
   if(typeof regime!=='string'||!Object.hasOwn(regimes,regime)||typeof raw!=='string'||raw.length>32000)
-   return page(res.status(422),{notice:'Selecione o regime e informe um JSON de até 32 mil caracteres.'});
+   return page(req,res.status(422),{notice:'Selecione o regime e informe um JSON de até 32 mil caracteres.'});
   const redisplay={regime,raw};
   let operation;
   try{operation=JSON.parse(raw);}catch{
-   return page(res.status(422),{...redisplay,notice:'O JSON está inválido. Confira o exemplo no repositório oficial.'});
+   return page(req,res.status(422),{...redisplay,notice:'O JSON está inválido. Confira o exemplo no repositório oficial.'});
   }
   if(!operation||typeof operation!=='object'||Array.isArray(operation))
-   return page(res.status(422),{...redisplay,notice:'Informe um objeto JSON no formato do motor da Receita.'});
+   return page(req,res.status(422),{...redisplay,notice:'Informe um objeto JSON no formato do motor da Receita.'});
   const config=regimes[regime];
-  const base=process.env[config.env];
-  if(!base)return page(res.status(503),{...redisplay,notice:`O motor deste regime ainda não foi conectado. Configure ${config.env} com o endereço da instância oficial.`});
+  const base=process.env[config.env]?.trim();
+  if(!base)return page(req,res.status(503),{...redisplay,notice:client?'O cálculo deste regime ainda está indisponível. Entre em contato com a consultoria.':`O motor deste regime ainda não foi conectado. Configure ${config.env} com o endereço da instância oficial.`});
   try{
    const url=new URL(config.endpoint,base);
    const response=await fetch(url,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},
     body:raw,signal:AbortSignal.timeout(15_000)});
-   if(!response.ok)return page(res.status(502),{...redisplay,notice:`O motor respondeu com HTTP ${response.status}. Confira os campos exigidos no exemplo do regime escolhido.`});
+   if(!response.ok)return page(req,res.status(502),{...redisplay,notice:`O motor respondeu com HTTP ${response.status}. Confira os campos exigidos no exemplo do regime escolhido.`});
    const result=await response.json();
    if(!result||!Array.isArray(result.objetos))throw Error('Resposta inesperada');
    const analysis=req.body.explain==='1'?await explain(summary(result)).catch(()=>''):'';
-   return page(res,{...redisplay,result,analysis,notice:req.body.explain==='1'&&!analysis?'A explicação por IA está indisponível. O resultado do motor foi mantido.':''});
+   return page(req,res,{...redisplay,result,analysis,notice:req.body.explain==='1'&&!analysis?'A explicação por IA está indisponível. O resultado do motor foi mantido.':''});
   }catch{
-   return page(res.status(502),{...redisplay,notice:'Não foi possível receber o cálculo. Confira se a instância da Receita está ativa.'});
+   return page(req,res.status(502),{...redisplay,notice:'Não foi possível receber o cálculo. Confira se a instância da Receita está ativa.'});
   }
  });
 }

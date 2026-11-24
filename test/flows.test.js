@@ -304,6 +304,12 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await manager(resetLink,{password:'Estrela-90!b',confirm:'Estrela-90!b'});
  assert.equal(await login(manager,'gestor@example.test','Estrela-90!b'),'/cliente');
  assert.equal((await manager('/admin/agente-comercial')).status,403);
+ const customerTax='/cliente/financeiro/tributos';
+ assert.equal((await publicSite(customerTax)).location,'/entrar');
+ assert.match((await manager('/cliente/financeiro')).html,/href="\/cliente\/financeiro\/tributos"/);
+ assert.match((await manager(customerTax)).html,/action="\/cliente\/financeiro\/tributos"/);
+ assert.match((await manager(customerTax,{regime:'regular',operation:'{"itens":[]}'})).html,/CBS: 42\.24 · IBS: 0\.48/);
+ assert.equal((await manager(taxPath)).status,403);
  const customerHome=await manager('/cliente');
  assert.match(customerHome.html,/aria-current="page">Início/);
  assert.match(customerHome.html,/<h1>(Bom dia|Boa tarde|Boa noite), Mariana!/);
