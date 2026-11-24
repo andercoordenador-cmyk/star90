@@ -117,6 +117,8 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const reply=await chat(api+'mensagem',{message:'Como funciona o STAR 90?'});
  assert.equal(reply.headers.get('content-type'),'application/x-ndjson; charset=utf-8');
  assert.match(reply.html,/A implantação .*organiza sua rotina/s);
+ const recovered=await chat(api+'mensagem',{message:'Simule uma interrupção no streaming.'});
+ assert.equal(JSON.parse(recovered.html).text,'Resposta recuperada da OpenAI.');
  const chatLead={id:randomUUID(),human:false,name:'Visitante Comercial',company:'Empresa do Chat',email:'visitante@example.test',phone:'11987654321',challenge:'Organizar o funil de vendas',timeframe:'Em dois meses'};
  assert.equal((await chat(api+'lead',{...chatLead,consent:false})).status,422);
  assert.equal((await chat(api+'lead',{...chatLead,consent:true,phone:''})).status,422);

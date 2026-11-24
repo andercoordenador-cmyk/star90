@@ -27,8 +27,13 @@ globalThis.fetch=async (resource,options={})=>{
  }
  if(url.hostname==='api.openai.com'){
   const params=JSON.parse(options.body);
+  if(params.stream===false&&params.input==='Simule uma interrupção no streaming.'){
+   return json({status:'completed',output:[{content:[{type:'output_text',text:'Resposta recuperada da OpenAI.'}]}]});
+  }
   if(params.stream){
    if(params.store!==false||!params.instructions.includes('AM Consultoria'))return json({},400);
+   if(params.input==='Simule uma interrupção no streaming.')
+    return new Response('data: {"type":"response.failed","response":{"error":{"code":"server_error"}}}\n\n',{headers:{'Content-Type':'text/event-stream'}});
    const events=[
     {type:'response.output_text.delta',delta:'A implantação '},
     {type:'response.output_text.delta',delta:'organiza sua rotina. Quer conhecer o diagnóstico?'},
