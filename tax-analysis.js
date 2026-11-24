@@ -6,6 +6,13 @@ const regimes={
  regular:{label:'Regime regular',env:'RTC_REGULAR_URL',endpoint:'/api/calculadora/observabilidade/regime-geral',repo:'regime-regular'},
  simples:{label:'Simples Nacional',env:'RTC_SIMPLES_URL',endpoint:'/api/calculadora/observabilidade/simples-nacional',repo:'simples-nacional'}
 };
+// One item adapted from the Receita Federal's regular-regime observability example.
+const example=JSON.stringify({
+ id:'6194602ea71cbf9431c236de4409d920',versao:'1.0.0',
+ dhFatoGerador:'2027-03-10T10:00:00-03:00',municipio:4314902,uf:'RS',
+ itens:[{numero:1,nbs:'122011200',cst:'200',cClassTrib:'200028',baseCalculo:1200,
+  aliquotasNominais:{cbs:8.8,ibsEstadual:0.05,ibsMunicipal:0.05}}]
+},null,2);
 const rate=rateLimit({windowMs:15*60_000,limit:12});
 const numeric=value=>(typeof value==='string'&&/^-?\d+(?:\.\d+)?$/.test(value)&&value.length<30)||Number.isFinite(value)?value:null;
 
@@ -37,10 +44,19 @@ async function explain(data){
 }
 
 function page(res,{regime='regular',raw='',notice='',result,analysis=''}={}){
- const options=Object.entries(regimes).map(([key,value])=>`<option value="${key}"${regime===key?' selected':''}>${value.label}</option>`).join('');
+ const options=Object.entries(regimes).map(([key,value])=>`<option value="${key}" data-configured="${Boolean(process.env[value.env]?.trim())}"${regime===key?' selected':''}>${value.label}</option>`).join('');
  const sources=Object.values(regimes).map(value=>`<a href="https://github.com/ReceitaFederal/calculadora-rtc-${value.repo}">${value.label}</a>`).join(' · ');
  const form=res.locals.form(path,`<label>Regime<select name="regime">${options}</select></label>
-  <label>Operação fiscal no formato JSON da calculadora<textarea name="operation" rows="10" maxlength="32000" required>${esc(raw)}</textarea></label>
+  <div id="tax-import" hidden>
+   <div class="client-actions"><button type="button" class="button" id="tax-example">Preencher exemplo do Regime Regular</button></div>
+   <label for="tax-file">Carregar arquivo JSON</label><input id="tax-file" type="file" accept=".json,application/json">
+   <p id="tax-import-status" role="status"></p>
+  </div>
+  <label for="tax-operation">Operação fiscal em JSON</label>
+  <p id="tax-operation-help">Carregue um arquivo ou cole o JSON da operação. Use o exemplo apenas para demonstração.</p>
+  <textarea id="tax-operation" name="operation" aria-describedby="tax-operation-help" rows="10" maxlength="32000" required>${esc(raw)}</textarea>
+  <template id="tax-example-json">${esc(example)}</template>
+  <p id="tax-engine-status" class="notice"${process.env[regimes[regime].env]?.trim()?' hidden':''}>O motor deste regime ainda precisa ser conectado para calcular.</p>
   <label><input type="checkbox" name="explain" value="1"> Explicar com IA usando apenas totais e contagem de itens por estado</label>
   ${button('Calcular tributos')}`);
  const data=result?summary(result):null;
@@ -49,7 +65,7 @@ function page(res,{regime='regular',raw='',notice='',result,analysis=''}={}){
   <p>Totais consideram apenas os itens calculados. Confira o estado de cada item antes de usar o resultado.</p>
   <ul>${Object.entries(data.estados).map(([label,count])=>`<li>${label}: ${count}</li>`).join('')}</ul>
   <details><summary>Ver memória de cálculo e ocorrências</summary><pre class="admin-message">${esc(JSON.stringify(result,null,2))}</pre></details></div>`:'';
- res.locals.page('Análise tributária',`<section class="admin-content"><div class="wrap"><h1>Análise tributária</h1>
+ res.locals.page('Análise tributária',`<section class="admin-content"><div class="wrap"><h1>Análise tributária</h1><script src="/tax-analysis.js" defer></script>
   <p>Simulação da Reforma Tributária do Consumo. Use o exemplo JSON do repositório referente ao seu regime.</p><p>${sources}</p>
   ${notice?`<p class="notice" role="status">${esc(notice)}</p>`:''}${form}${output}
   ${analysis?`<div class="panel admin-panel"><h2>Explicação da IA</h2><p class="admin-message">${esc(analysis)}</p></div>`:''}</div></section>`);
