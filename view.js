@@ -44,6 +44,33 @@ export const clientSections=[
  ['/financeiro','Financeiro','wallet'],['/materiais','Materiais','document'],['/documentos','Documentos','document'],
  ['/suporte','Suporte','document']
 ];
+function salesChatWidget(csrf){
+ return `<div class="sales-chat" data-sales-chat data-csrf="${esc(csrf)}" hidden>
+  <button class="button" type="button" data-chat-open aria-expanded="false" aria-controls="sales-chat-panel">Conversar com a AM</button>
+  <section id="sales-chat-panel" class="sales-chat-panel" aria-labelledby="sales-chat-title" hidden>
+   <div class="sales-chat-header"><h2 id="sales-chat-title">Chat comercial</h2><button type="button" data-chat-close aria-label="Fechar chat">×</button></div>
+   <div class="sales-chat-log" role="log" aria-label="Conversa" tabindex="0">
+    <p>Olá! Sou o assistente comercial da AM Consultoria. Como posso ajudar sua empresa a organizar as vendas?</p>
+    <p>Perguntas gerais podem ser processadas pela OpenAI. Para deixar seu contato, escolha uma opção abaixo. Evite enviar documentos ou dados sensíveis.</p>
+   </div>
+   <div class="sales-chat-actions">
+    <button type="button" data-chat-handoff>Falar com uma pessoa</button>
+    <button type="button" data-chat-qualify>Quero um diagnóstico</button>
+   </div>
+   <div class="sales-chat-consent" data-chat-consent hidden>
+    <p>Se você autorizar, a AM Consultoria guardará seus dados nesta solicitação para avaliar seu interesse e entrar em contato. Os dados de contato são coletados em etapas e ficam na fila interna da equipe. Perguntas gerais podem ser processadas pela OpenAI.</p>
+    <button type="button" data-chat-accept>Autorizo o contato</button>
+    <button type="button" data-chat-cancel>Agora não</button>
+   </div>
+   <div class="sales-chat-status" role="status" data-chat-status></div>
+   <div class="sales-chat-compose"><label for="sales-chat-message">Sua mensagem</label>
+    <div><input id="sales-chat-message" maxlength="600" autocomplete="off"><button class="button" type="button" data-chat-send>Enviar</button></div>
+   </div>
+  </section>
+ </div>`;
+}
+const salesChatAssets='<link rel="stylesheet" href="/sales-chat.css"><script src="/sales-chat.js" defer></script>';
+
 export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath,preview}={}){
  const isAdmin=(!preview||preview.admin)&&user&&!user.project&&/^\/admin(?:\/|$)/.test(adminPath||'');
  const clientRoot=preview?.root||'/cliente';
@@ -79,14 +106,14 @@ export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath,p
   return `<!doctype html><html lang="pt-BR" data-theme-area="${isAdmin?'admin':'cliente'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(title)} | Anderson Magalhães</title><script src="/portal-theme.js"></script><link rel="stylesheet" href="/style.css?v=2"><link rel="stylesheet" href="/admin.css?v=49"><link rel="stylesheet" href="/action-buttons.css?v=5"><script src="/app.js?v=3" defer></script></head><body class="admin-shell${isClient?' client-shell':''}"><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside class="admin-sidebar" id="admin-sidebar"><a class="brand" href="${isAdmin?'/admin':esc(clientRoot)}"><img src="/marca-01.png" alt="Anderson Magalhães | Método Star Comercial"></a><nav aria-label="${isAdmin?'Administração':'Área do cliente'}">${nav}</nav>${clientMenu}</aside><div class="admin-workspace">${portalHeader(isAdmin,user,csrf)}<main id="conteudo">${preview?`<div class="wrap notice client-preview"><div><strong>${preview.admin?'Empresa: '+esc(preview.name):'Área do cliente'}</strong> · Modo de consulta</div><div class="client-actions">${preview.admin?`<a href="${esc(preview.switchUrl)}">Trocar empresa</a>`:''}<a href="${esc(preview.back)}">← Voltar à ficha da empresa</a></div></div>`:''}${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main></div></body></html>`;
  }
  const desc='Implante uma rotina de acompanhamento de propostas B2B e compare a evolução do Dia 1 ao Dia 90.';
- return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} | STAR 90</title><meta name="description" content="${desc}"><meta property="og:title" content="${esc(title)} | STAR 90"><meta property="og:description" content="${desc}">${publicPage?'':'<meta name="robots" content="noindex,nofollow">'}<link rel="stylesheet" href="/style.css?v=2"><link rel="stylesheet" href="/action-buttons.css?v=5"><script src="/app.js?v=2" defer></script></head><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><header><div class="wrap nav">${brand}<nav aria-label="Principal">${user?`<a href="${user.project?'/cliente':'/admin'}">Início</a>${user.project?'<a href="/cliente/financeiro">Financeiro</a>':''}${form('/sair','<button class="link">Sair</button>',csrf)}`:'<a href="/entrar">Área do cliente</a><a class="button top-cta" href="/metodo#diagnostico">Solicitar diagnóstico comercial</a>'}</nav></div></header><main id="conteudo">${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main><footer><div class="wrap footer">${brand}<a href="/assistente">Assistente STAR 90</a><a href="/entrar">Área do cliente</a></div></footer></body></html>`;
+ return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} | STAR 90</title><meta name="description" content="${desc}"><meta property="og:title" content="${esc(title)} | STAR 90"><meta property="og:description" content="${desc}">${publicPage?'':'<meta name="robots" content="noindex,nofollow">'}<link rel="stylesheet" href="/style.css?v=2"><link rel="stylesheet" href="/action-buttons.css?v=5"><script src="/app.js?v=2" defer></script>${publicPage?salesChatAssets:''}</head><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><header><div class="wrap nav">${brand}<nav aria-label="Principal">${user?`<a href="${user.project?'/cliente':'/admin'}">Início</a>${user.project?'<a href="/cliente/financeiro">Financeiro</a>':''}${form('/sair','<button class="link">Sair</button>',csrf)}`:'<a href="/entrar">Área do cliente</a><a class="button top-cta" href="/metodo#diagnostico">Solicitar diagnóstico comercial</a>'}</nav></div></header><main id="conteudo">${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main><footer><div class="wrap footer">${brand}<a href="/assistente">Assistente STAR 90</a><a href="/entrar">Área do cliente</a></div></footer>${publicPage?salesChatWidget(csrf):''}</body></html>`;
 }
-export function entryView(){
+export function entryView(csrf=''){
  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
  <title>Anderson Magalhães | Método STAR Comercial</title>
  <meta name="description" content="Conheça a consultoria Método STAR Comercial ou acesse o portal da sua empresa.">
- <link rel="stylesheet" href="/style.css?v=2"><link rel="stylesheet" href="/entry.css?v=7"><link rel="stylesheet" href="/action-buttons.css?v=5"></head>
+ <link rel="stylesheet" href="/style.css?v=2"><link rel="stylesheet" href="/entry.css?v=7"><link rel="stylesheet" href="/action-buttons.css?v=5">${salesChatAssets}</head>
  <body class="entry-page"><a class="skip" href="#conteudo">Ir ao conteúdo</a>
  <header><div class="wrap"><div class="brand"><img src="/marca-01.png" width="850" height="177" alt="Anderson Magalhães | Método STAR Comercial"></div></div></header>
  <main class="wrap entry-content" id="conteudo">
@@ -98,7 +125,7 @@ export function entryView(){
   <article class="entry-card" aria-labelledby="entry-client"><h2 id="entry-client">Área do Cliente</h2>
   <p>Já recebeu seu convite? Entre para acompanhar seu projeto.</p><a class="button entry-secondary" href="/entrar">Entrar no portal</a></article>
   </div>
- </main></body></html>`;
+ </main>${salesChatWidget(csrf)}</body></html>`;
 }
 export function loginView(csrf,notice){
  const fields=`<label for="login-email">E-mail</label><input id="login-email" name="email" type="email" autocomplete="username" maxlength="254" placeholder="voce@empresa.com.br" required>

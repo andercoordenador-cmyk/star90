@@ -43,10 +43,10 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
   return async function request(path,data){
    const multipart=data instanceof FormData;
    if(multipart&&!data.has('_csrf'))data.set('_csrf',csrf);
-   const res=await fetch(base+path,{redirect:'manual',headers:{cookie,...(data&&!multipart?{'Content-Type':'application/x-www-form-urlencoded'}:{})},method:data?'POST':'GET',body:multipart?data:data?new URLSearchParams({_csrf:csrf,...data}):undefined});
+   const res=await fetch(base+path,{redirect:'manual',headers:{cookie,...(data&&!multipart?{'Content-Type':path.startsWith('/api/chat-comercial/')?'application/json':'application/x-www-form-urlencoded'}:{})},method:data?'POST':'GET',body:multipart?data:data?(path.startsWith('/api/chat-comercial/')?JSON.stringify({_csrf:csrf,...data}):new URLSearchParams({_csrf:csrf,...data})):undefined});
    if(res.headers.get('set-cookie'))cookie=res.headers.get('set-cookie').split(';')[0];
    const html=await res.text();
-   csrf=html.match(/name="_csrf" value="([^"]+)/)?.[1]||csrf;
+   csrf=html.match(/(?:name="_csrf" value|data-csrf)="([^"]+)/)?.[1]||csrf;
    return {status:res.status,location:res.headers.get('location'),html,headers:res.headers};
   };
  }
@@ -105,6 +105,30 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
 
   assert.notEqual((await publicSite(path)).status,200);
  }
+ const chat=browser();
+ const root=await chat('/');
+ assert.match(root.html,/Falar com uma pessoa/);
+ const api='/api/chat-comercial/';
+ const noToken=await fetch(base+api+'mensagem',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"message":"Como funciona?"}'});
+ assert.equal(noToken.status,403);
+ assert.equal((await chat(api+'eventos',{event:'chat_aberto'})).status,200);
+ assert.equal((await chat(api+'eventos',{event:'handoff_humano'})).status,200);
+ assert.equal((await chat(api+'mensagem',{message:'E-mail: pessoa@example.test'})).status,422);
+ const reply=await chat(api+'mensagem',{message:'Como funciona o STAR 90?'});
+ assert.equal(reply.headers.get('content-type'),'application/x-ndjson; charset=utf-8');
+ assert.match(reply.html,/A implantação .*organiza sua rotina/s);
+ const chatLead={id:randomUUID(),human:false,name:'Visitante Comercial',company:'Empresa do Chat',email:'visitante@example.test',phone:'11987654321',challenge:'Organizar o funil de vendas',timeframe:'Em dois meses'};
+ assert.equal((await chat(api+'lead',{...chatLead,consent:false})).status,422);
+ assert.equal((await chat(api+'lead',{...chatLead,consent:true,phone:''})).status,422);
+ assert.equal((await chat(api+'lead',{...chatLead,consent:true})).status,200);
+ assert.equal((await chat(api+'lead',{...chatLead,consent:true})).status,200);
+ const captured=await admin('/admin/solicitacoes?id='+chatLead.id);
+ assert.match(captured.html,/Visitante Comercial/);
+ assert.match(captured.html,/Prazo informado: Em dois meses/);
+ assert.match(captured.html,/Lead qualificado/);
+ const humanLead={...chatLead,id:randomUUID(),human:true,consent:true,company:'',phone:'',timeframe:''};
+ assert.equal((await chat(api+'lead',humanLead)).status,200);
+ assert.match((await admin('/admin/solicitacoes?id='+humanLead.id)).html,/Atendimento humano solicitado/);
  const started=await admin('/admin/solicitacoes/'+lead.id,{action:'start'});
  assert.match((await admin(started.location)).html,/Concluir acompanhamento/);
  const closed=await admin('/admin/solicitacoes/'+lead.id,{action:'finish'});

@@ -27,6 +27,15 @@ globalThis.fetch=async (resource,options={})=>{
  }
  if(url.hostname==='api.openai.com'){
   const params=JSON.parse(options.body);
+  if(params.stream){
+   if(params.store!==false||!params.instructions.includes('AM Consultoria'))return json({},400);
+   const events=[
+    {type:'response.output_text.delta',delta:'A implantação '},
+    {type:'response.output_text.delta',delta:'organiza sua rotina. Quer conhecer o diagnóstico?'},
+    {type:'response.completed'}
+   ];
+   return new Response(events.map(event=>'data: '+JSON.stringify(event)+'\n\n').join(''),{headers:{'Content-Type':'text/event-stream'}});
+  }
   const input=JSON.parse(params.input);
   if(input.totais){
    if(input.objetivo==='Falha simulada')return json({},503);

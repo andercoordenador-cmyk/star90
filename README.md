@@ -124,3 +124,11 @@ Para convidar alguém sem cadastro, abra a sala da empresa como administrador, c
 ### Recuperar administrador sem e-mail
 
 Use a opção de recuperação do Render se o envio de e-mail estiver indisponível. Configure `ADMIN_EMAIL` com o endereço administrativo existente e adicione temporariamente `ADMIN_RECOVERY_PASSWORD` com uma senha inédita de 12 a 128 caracteres. Após implantar, aguarde no log **Recuperação administrativa concluída**, entre com a nova senha e remova a variável temporária. O processo altera apenas contas administrativas existentes e invalida as sessões e os links de recuperação anteriores. A mesma solicitação é aplicada uma vez. Mantenha `SESSION_SECRET` estável.
+
+### Chat comercial público da AM Consultoria
+
+O widget está em `/` e `/metodo`. Edite `knowledge/comercial.md` com informações comerciais aprovadas. O atendimento geral usa a API Responses da OpenAI em streaming. A coleta conversacional ocorre separadamente, após o visitante autorizar contato, e entra em **Operacional → Solicitações**. A API do modelo recebe a pergunta geral, sem receber os campos do cadastro. Oriente os visitantes a deixar dados pessoais apenas nas etapas de contato. O chat não grava a conversa. As métricas agregadas diárias ficam em `sales_chat_events` com os eventos `chat_aberto`, `lead_qualificado` e `handoff_humano`.
+
+1. Com Node.js 24, use `npm ci`, copie `.env.example` para `.env` e configure `OPENAI_API_KEY`. Rode `npm run dev` e abra `http://localhost:3000/`. Use `npm test` para validar o fluxo com API simulada.
+2. Opcionalmente escolha `SALES_CHAT_MODEL` (ou use o modelo compartilhado / `gpt-4.1-mini`), `SALES_CHAT_DAILY_LIMIT` (100 por padrão), `SALES_CHAT_BOOKING_URL` (HTTPS) e `SALES_CHAT_WHATSAPP` (DDI + DDD + telefone, só dígitos).
+3. No Render, adicione as variáveis em **star90 → Environment**. O Docker inclui a base e aplica a migração ao iniciar. O widget usa o mesmo domínio do site. A fila interna dispensa webhook. Se a chave estiver ausente ou o provedor falhar, o chat orienta a solicitar um retorno humano, e a captura de contato continua disponível.

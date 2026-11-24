@@ -10,6 +10,7 @@ COPY --chown=node:node *.js ./
 COPY --chown=node:node migrations ./migrations
 COPY --chown=node:node public ./public
 COPY --chown=node:node materials ./materials
+COPY --chown=node:node knowledge ./knowledge
 USER node
 EXPOSE 3000
 VOLUME ["/data"]

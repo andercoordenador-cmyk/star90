@@ -21,6 +21,7 @@ import {startWorker} from './worker.js';
 import {finance,handleWebhook} from './finance.js';
 import {assistant} from './assistant.js';
 import {commercialAgent,startCommercialPlans} from './commercial-agent.js';
+import {salesChat} from './sales-chat.js';
 
 const app=express();
 const base=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000';
@@ -34,6 +35,7 @@ app.get('/healthz',(_req,res)=>{
 app.use(express.static('public',{index:false}));
 app.use(express.urlencoded({extended:false,limit:'48kb',parameterLimit:180}));
 app.post('/webhooks/asaas',express.json({limit:'64kb'}),handleWebhook);
+app.use('/api/chat-comercial',express.json({limit:'8kb'}));
 app.use(sessions());
 app.use((req,res,next)=>{
  res.set('Cache-Control','no-store');
@@ -56,6 +58,7 @@ app.use((req,res,next)=>{
  next();
 });
 guestVideoRoutes(app);
+salesChat(app);
 const throttle=(limit)=>rateLimit({windowMs:15*60000,limit,message:'Muitas tentativas. Aguarde alguns minutos e tente novamente.'});
 app.get('/metodo',(req,res)=>{res.set('Cache-Control','no-store');res.locals.page('Método STAR Comercial',landing(res.locals.csrf,randomUUID()),{publicPage:true});});
 const email=z.string().trim().toLowerCase().email().max(254);
@@ -69,7 +72,7 @@ app.post('/contato',throttle(8),(req,res)=>{
  res.locals.go('/metodo#conteudo','Solicitação registrada. A consultoria usará seus dados para entrar em contato.');
 });
 const authPage=(res,title,body)=>res.locals.page(title,`<section><div class="wrap narrow"><h1>${title}</h1>${body}</div></section>`);
-app.get('/',(_req,res)=>res.send(entryView()));
+app.get('/',(_req,res)=>res.send(entryView(res.locals.csrf)));
 app.get('/entrar',(req,res)=>{
  if(req.user)return res.redirect(req.user.project?'/cliente':'/admin');
  const notice=req.session.notice;
