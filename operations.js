@@ -1,7 +1,7 @@
 import {discClientCard} from './disc.js';
 import {recognitionCompanyPanel} from './recognition.js';
 import {embeddedActions,embeddedEnabled,videoRoutes} from './video.js';
-import {calendarMeetingDate,calendarPanel,instantMeetingLink} from './calendar.js';
+import {calendarMeetingDate,calendarPanel,instantMeetingLink,tactiqMeetingPanel} from './calendar.js';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {get,all,tx,save,read,list,enqueue} from './db.js';
@@ -306,7 +306,7 @@ export function operations(router,isAdmin){
    const meeting=read(req.project.id,'videoCall')?.data;
    const upcoming=isUpcomingMeeting(meeting);
    const content=`<h2>Reuniões</h2><div class="panel"><h3>Próxima reunião</h3>${upcoming?calendarMeetingDate(meeting):'<p>Nenhuma reunião agendada.</p>'}</div>`;
-   res.locals.page('Reuniões',companyPage(req,'/reunioes',content+videoPanel(req,res,true),instantMeetingLink(req)));
+   res.locals.page('Reuniões',companyPage(req,'/reunioes',content+videoPanel(req,res,true)+tactiqMeetingPanel(req.root),instantMeetingLink(req)));
   });
   router.get('/pendencias',(req,res)=>{
    const day=today();
