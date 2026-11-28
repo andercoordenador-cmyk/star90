@@ -25,6 +25,7 @@ import {salesChat,salesChatDiagnostics} from './sales-chat.js';
 import {outbound,outboundAdmin} from './outbound.js';
 import {taxAnalysis} from './tax-analysis.js';
 import {cnpjMessages,normalizeCnpj} from './cnpj-lookup.js';
+import {monthlyDeliveries} from './monthly-deliveries.js';
 
 const app=express();
 const base=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000';
@@ -164,6 +165,7 @@ const project=(req,res,next)=>{
 app.use('/admin',auth,admin);
 app.use('/cliente',auth,(req,res,next)=>req.user.project?project(req,res,next):res.redirect('/admin'));
 adminDashboard(app);
+monthlyDeliveries(app);
 commercialAgent(app);
 outboundAdmin(app);
 taxAnalysis(app);
