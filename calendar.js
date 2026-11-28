@@ -3,6 +3,7 @@ import {createCipheriv,createDecipheriv,createHash,randomBytes,randomUUID} from 
 import {get,run,read,save,tx} from './db.js';
 import {dateOK,localDate} from './method.js';
 import {input,button,esc,isConsultant} from './view.js';
+import {fathomAvailableFor,fathomMeetingPanel} from './fathom.js';
 
 const zone='America/Sao_Paulo';
 const tokenUrl='https://oauth2.googleapis.com/token';
@@ -28,9 +29,9 @@ function decrypt(value,email){
  aes.setAuthTag(tag);
  return Buffer.concat([aes.update(cipher),aes.final()]).toString('utf8');
 }
-async function google(url,{access,form,body}={}){
+async function google(url,{access,form,body,method=form||body?'POST':'GET'}={}){
  const response=await fetch(url,{
-  method:form||body?'POST':'GET',
+  method,
   headers:{...(access?{Authorization:'Bearer '+access}:{}),...(form?{'Content-Type':'application/x-www-form-urlencoded'}:body?{'Content-Type':'application/json'}:{})},
   body:form?new URLSearchParams(form):body?JSON.stringify(body):undefined,
   signal:AbortSignal.timeout(9000)
@@ -57,6 +58,10 @@ async function calendarEvent(credentials,integration,email,meeting,title,root){
    event=await google(eventUrl,{access});
   }
  }
+ const meet=meeting.fathom&&meetLink(event);
+ if(meet&&event.location!==meet){
+  await google(eventUrl,{access,method:'PATCH',body:{location:meet}});
+ }
  return event;
 }
 const meetLink=event=>{
@@ -64,17 +69,6 @@ const meetLink=event=>{
  return /^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(url||'')?url:'';
 };
 const meetRejected=event=>event.conferenceData?.createRequest?.status?.statusCode==='failure';
-const tactiqSetup='https://help.tactiq.io/en/articles/10066236-how-to-install-the-tactiq-extension';
-const tactiqMeetings='https://app.tactiq.io/';
-export function tactiqMeetingPanel(root){
- return `<section class="panel admin-panel"><h2>Tactiq para Google Meet</h2>
- <p>Entre no Google Meet em um computador com o Tactiq instalado e conectado no Chrome ou Edge. Avise os participantes antes de usar a transcrição.</p>
- <div class="client-actions">
-  <a class="admin-action" href="${tactiqSetup}" target="_blank" rel="noopener noreferrer">Configurar extensão Tactiq</a>
-  <a class="admin-action" href="${tactiqMeetings}" target="_blank" rel="noopener noreferrer">Abrir minhas transcrições</a>
-  <a class="admin-action" href="${esc(root)}/fichas/4">Registrar decisões no STAR 90</a>
- </div></section>`;
-}
 const instantRecord=(project,email)=>read(project,'instantMeet',email)?.data;
 const instantPath='/reunioes/avulsa';
 export const instantMeetingLink=req=>`<a class="button" href="${esc(req.root+instantPath)}">+ Reunião avulsa</a>`;
@@ -136,7 +130,7 @@ function instantMeetingPage(req,res){
    <div class="panel"><span>Duração prevista</span><strong>${active?`${Math.round((Date.parse(meeting.end+'Z')-Date.parse(meeting.start+'Z'))/60000)} min`:'—'}</strong></div>
    <div class="panel"><span>Plataforma</span><strong>${ready||!embedded?'Google Meet':'Sala STAR 90 ou Google Meet'}</strong></div>
   </div>
-  ${tactiqMeetingPanel(root)}
+  ${fathomMeetingPanel(req)}
  </div></section>`);
 }
 function guestDate(meeting){
@@ -155,7 +149,8 @@ export function calendarPanel(req,res){
  const current=`<div>${heading}<span class="admin-meta">Conectado · ${esc(integration.google_email)}</span></div>`;
  const options='<label>Duração<select name="duration"><option value="30">30 minutos</option><option value="60">60 minutos</option><option value="90">90 minutos</option></select></label>';
  const embedded=embeddedEnabled();
- const platform=embedded?'<label>Plataforma<select name="platform"><option value="room">Sala STAR 90</option><option value="meet">Google Meet · usar com Tactiq</option></select></label>':'';
+ const platform='<label>Plataforma<select name="platform">'+(embedded?'<option value="room">Sala STAR 90</option>':'')+
+  '<option value="meet">Google Meet</option>'+(fathomAvailableFor(req)?'<option value="fathom">Google Meet · usar com Fathom</option>':'')+'</select></label>';
  const action=busy?
   (pending.owner===email?res.locals.form(req.root+'/agenda/criar',`<p>Reunião em criação. ${localDate(pending.start.slice(0,10))}, às ${esc(pending.start.slice(11,16))}.</p>`+button('Concluir geração do link'),''):'<p>O administrador que iniciou a reunião precisa concluir a geração do link.</p>'):
   res.locals.form(req.root+'/agenda/criar','<div class="grid three">'+input('date','Data da reunião','','date')+input('time','Horário de Brasília','','time')+options+platform+'</div>'+button(embedded?'Agendar reunião':'Agendar e gerar link do Meet'),'');
@@ -228,14 +223,15 @@ export function calendarRoutes(router){
   let meeting=read(project,'calendarPending')?.data;
   if(!meeting?.id||meeting.completed){
    const {date,time,duration,platform}=req.body;
-   if(platform!==undefined&&!['room','meet'].includes(platform))return res.locals.go(req.root+'/reunioes','Escolha uma plataforma válida.');
+   if(platform!==undefined&&!['room','meet','fathom'].includes(platform))return res.locals.go(req.root+'/reunioes','Escolha uma plataforma válida.');
+   if(platform==='fathom'&&!fathomAvailableFor(req))return res.sendStatus(403);
    if(typeof date!=='string'||!dateOK(date)||typeof time!=='string'||!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)||!['30','60','90'].includes(duration))return res.locals.go(req.root+'/reunioes','Informe uma data, horário e duração válidos.');
    const start=date+'T'+time+':00';
    const now=new Intl.DateTimeFormat('sv-SE',{dateStyle:'short',timeStyle:'medium',timeZone:zone}).format(new Date()).replace(' ','T');
    if(start<=now)return res.locals.go(req.root+'/reunioes','Escolha um horário futuro.');
    const end=new Date(Date.parse(start+'Z')+Number(duration)*60000).toISOString().slice(0,19);
-   const useRoom=embeddedEnabled()&&platform!=='meet';
-   meeting={id:randomUUID().replace(/-/g,''),owner:email,google:integration.google_email,start,end,...(useRoom?{room:newRoom()}:{})};
+   const useRoom=embeddedEnabled()&&(platform===undefined||platform==='room');
+   meeting={id:randomUUID().replace(/-/g,''),owner:email,google:integration.google_email,start,end,...(useRoom?{room:newRoom()}:{}),...(platform==='fathom'?{fathom:true}:{})};
    tx(()=>save(project,'calendarPending','main',meeting,email));
   }
   if(meeting.owner!==email||meeting.google!==integration.google_email)return res.locals.go(req.root+'/reunioes','Use a conta Google que iniciou a reunião.');

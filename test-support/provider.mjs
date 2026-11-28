@@ -6,6 +6,15 @@ const upstream=globalThis.fetch;
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
 globalThis.fetch=async (resource,options={})=>{
  const url=new URL(resource);
+ if(url.hostname==='api.fathom.ai'){
+  if(options.headers['X-Api-Key']!=='test-fathom-key')return json({},401);
+  if(url.pathname==='/external/v1/meetings'&&url.searchParams.get('include_action_items')==='true')return json({items:[
+   {recording_id:12345,meeting_title:'Reunião exemplo',recording_start_time:'2099-05-05T17:00:00Z',action_items:[{description:'Revisar a proposta',assignee:{name:'Anderson'}}]}
+  ],next_cursor:null});
+  if(url.pathname==='/external/v1/recordings/12345/summary')return json({summary:{markdown_formatted:'Resumo de teste <script>texto</script>'}});
+  if(url.pathname==='/external/v1/recordings/12345/transcript')return json({transcript:[{speaker:{display_name:'Anderson'},text:'Oi, reunião de teste',timestamp:'00:00:01'}]});
+  return json({},404);
+ }
  if(url.hostname==='oauth2.googleapis.com')return json({access_token:'test-calendar-access',refresh_token:'test-calendar-refresh',scope:'openid email https://www.googleapis.com/auth/calendar.events.owned'});
  if(url.hostname==='openidconnect.googleapis.com')return json({email:'agenda@example.test',email_verified:true});
  if(url.hostname==='www.googleapis.com'){
@@ -23,6 +32,11 @@ globalThis.fetch=async (resource,options={})=>{
    return json({conferenceData:{createRequest:{status:{statusCode:'pending'}}}});
   }
   const event=meetings.get(url.pathname.split('/').at(-1));
+  if(options.method==='PATCH'&&event){
+   const {location}=JSON.parse(options.body);
+   if(location!==event.hangoutLink)return json({},400);
+   event.location=location;
+  }
   return event?json(event):json({},404);
  }
  if(url.hostname==='api.search.brave.com'){
