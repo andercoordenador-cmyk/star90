@@ -807,41 +807,64 @@
   padding: clamp(.8rem, 2vw, 1.35rem);
 }
 /* Give today's commitments priority while keeping the time grid available below. */
-.agenda-workspace[data-agenda-view="dia"] .admin-agenda-layout {
+.agenda-workspace[data-agenda-list-first] .admin-agenda-layout {
   grid-template-columns: minmax(0, 1fr);
 }
-.agenda-workspace[data-agenda-view="dia"] .admin-agenda-cards {
+.agenda-workspace[data-agenda-list-first] .admin-agenda-cards {
   border-top: 0;
   padding-top: 0;
 }
-.agenda-workspace[data-agenda-view="dia"] .admin-agenda-card {
+.agenda-workspace[data-agenda-list-first] .admin-agenda-card {
   padding: 1rem clamp(.9rem, 2vw, 1.4rem);
 }
-.agenda-workspace[data-agenda-view="dia"] article.admin-agenda-card {
+.agenda-workspace[data-agenda-list-first] article.admin-agenda-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: .3rem .9rem;
 }
-.agenda-workspace[data-agenda-view="dia"] article.admin-agenda-card :is(h3, .admin-meta) {
+.agenda-workspace[data-agenda-list-first] article.admin-agenda-card :is(h3, .admin-meta) {
   grid-column: 1;
   margin: 0;
   overflow-wrap: anywhere;
 }
-.agenda-workspace[data-agenda-view="dia"] article.admin-agenda-card .admin-action {
+.agenda-workspace[data-agenda-list-first] article.admin-agenda-card .admin-action {
   grid-column: 2;
   grid-row: 1 / span 2;
 }
 @media (max-width: 520px) {
-  .agenda-workspace[data-agenda-view="dia"] article.admin-agenda-card {
+  .agenda-workspace[data-agenda-list-first] article.admin-agenda-card {
     grid-template-columns: minmax(0, 1fr);
   }
-  .agenda-workspace[data-agenda-view="dia"] article.admin-agenda-card .admin-action {
+  .agenda-workspace[data-agenda-list-first] article.admin-agenda-card .admin-action {
     grid-column: 1;
     grid-row: auto;
     justify-self: start;
   }
 }
+.agenda-workspace .agenda-period h2 {
+  font-size: clamp(1.45rem, 2.7vw, 2.15rem);
+  line-height: 1.14;
+}
+.agenda-workspace .agenda-day-heading h2 {
+  font-size: clamp(1.3rem, 2.25vw, 1.8rem);
+}
+.agenda-workspace .agenda-search .admin-secondary {
+  background: var(--agenda-card);
+  color: var(--agenda-ink);
+}
+.agenda-calendar-disclosure {
+  border: 1px solid var(--calendar-line);
+  border-radius: 12px;
+  min-width: 0;
+  background: var(--agenda-card);
+}
+.agenda-calendar-disclosure > summary {
+  padding: .8rem 1rem;
+  cursor: pointer;
+  font-weight: 650;
+}
+.agenda-calendar-disclosure[open] > summary { border-bottom: 1px solid var(--calendar-line); }
 .agenda-workspace .admin-calendar-grid {
   margin: 0;
   align-self: start;
