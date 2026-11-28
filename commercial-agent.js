@@ -46,23 +46,48 @@ function automaticPlans(data){
 
 const paragraphs=text=>text.split(/\n+/).filter(Boolean).map(line=>`<p>${esc(line)}</p>`).join('');
 
-function followupPanel(day=today()){
- const rows=all(`SELECT p.id,p.name,r.data FROM projects p
+function activeFollowups(){
+ return all(`SELECT p.id,p.name,r.data FROM projects p
   LEFT JOIN records r ON r.project=p.id AND r.kind='companyFollowup' AND r.key='main'
   WHERE coalesce(p.paused,0)=0
-  ORDER BY json_extract(r.data,'$.due'),p.name COLLATE NOCASE`);
+  ORDER BY json_extract(r.data,'$.due'),p.name COLLATE NOCASE`)
+  .map(({id,name,data})=>({id,name,...(data?JSON.parse(data):{})}));
+}
+
+function whatsappDraft({name,nextAction,due},day){
+ const intro=`Olá, tudo bem? Aqui é o Anderson, do STAR 90. Queria retomar o acompanhamento da ${name}.`;
+ const action=nextAction?`Próxima ação registrada: ${nextAction}`:'Vamos combinar o próximo passo?';
+ const timing=dateOK(due)
+  ? (due<day?`O prazo registrado era ${localDate(due)}. Qual nova data funciona para vocês?`:
+   `O prazo registrado é ${localDate(due)}. Conseguimos alinhar o próximo passo até lá?`)
+  : 'Qual seria um bom dia para conversarmos?';
+ return [intro,action,timing].join('\n\n');
+}
+
+function whatsappPanel(rows,companyId,day){
+ const options=[...rows].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map(({id,name})=>
+  `<option value="${esc(id)}"${id===companyId?' selected':''}>${esc(name)}</option>`).join('');
+ const company=rows.find(row=>row.id===companyId);
+ const form=`<form action="${path}#mensagem-whatsapp" method="get">
+  <label>Empresa ativa<select name="empresaWhatsApp" required>
+  <option value="">Selecione a empresa</option>${options}</select></label>
+  ${button('Gerar mensagem para WhatsApp')}</form>`;
+ const result=company?area('whatsappDraft','Mensagem para revisar e copiar',whatsappDraft(company,day),false):
+  companyId?'<p role="status">Selecione uma empresa ativa para gerar a mensagem.</p>':'';
+ return `<section class="panel admin-panel" id="mensagem-whatsapp"><h2>Mensagem para WhatsApp</h2>
+  ${rows.length?form+result:'<p>Nenhuma empresa ativa disponível.</p>'}</section>`;
+}
+
+function followupPanel(rows,day){
  const groups={
   overdue:{title:'Prazos vencidos',empty:'Nenhum prazo vencido.',items:[]},
   upcoming:{title:'Hoje e próximos 7 dias',empty:'Nenhuma ação com prazo nesse período.',items:[]},
   incomplete:{title:'Acompanhamento incompleto',empty:'Todas as empresas ativas têm ação e prazo.',items:[]}
  };
- for(const {id,name,data} of rows){
-  const {stage,nextAction,due}=data?JSON.parse(data):{};
+ for(const {id,name,stage,nextAction,due} of rows){
   const hasDue=dateOK(due);
   const details=[stage,nextAction||'Próxima ação a definir',hasDue?localDate(due):'Prazo a definir'].filter(Boolean).join(' · ');
-  const draft=nextAction
-   ? `Olá! Estou acompanhando o atendimento da ${name} no STAR 90. O próximo passo registrado é: ${nextAction}. Podemos alinhar quando avançamos?`
-   : `Olá! Estou acompanhando o atendimento da ${name} no STAR 90. Podemos combinar o próximo passo e uma data para avançar?`;
+  const draft=whatsappDraft({name,nextAction,due},day);
   const item=`<li><h4>${esc(name)}</h4><p class="muted">${esc(details)}</p>
    <a class="admin-action" href="/admin/projetos/${encodeURIComponent(id)}#acompanhamento">Abrir acompanhamento</a>
    <details><summary>Rascunho de mensagem</summary>${area('draft','Mensagem para revisar e copiar',draft,false)}</details></li>`;
@@ -77,7 +102,9 @@ function followupPanel(day=today()){
    '<p>Nenhuma empresa ativa cadastrada.</p>'}</section>`;
 }
 
-function page(res,data,{mode='vendas',goal='',answer='',notice=''}={}){
+function page(res,data,{mode='vendas',goal='',answer='',notice='',companyId=''}={}){
+ const companies=activeFollowups();
+ const day=today();
  const options=Object.entries(modes).map(([key,{label}])=>`<option value="${key}"${key===mode?' selected':''}>${label}</option>`).join('');
  const stats=[
   ['Solicitações novas',data.novas],['Em atendimento',data.emAtendimento],
@@ -93,7 +120,8 @@ function page(res,data,{mode='vendas',goal='',answer='',notice=''}={}){
   <a class="button" href="/admin/solicitacoes">Abrir solicitações</a></div>
   <div class="grid four">${summary}</div>
   <p class="muted">Os totais consideram as solicitações do site. Atendimentos concluídos podem incluir contatos que não viraram vendas.</p>
-  ${followupPanel()}
+  ${whatsappPanel(companies,companyId,day)}
+  ${followupPanel(companies,day)}
   ${res.locals.form(path+'/testar-chat',`<h2>Conexão do chat público</h2><p>Envia uma pergunta de teste e mostra o resultado sem exibir a chave.</p>${button('Testar conexão com a OpenAI')}`,'panel admin-panel')}
   <h2>Plano de hoje</h2>
   <div class="admin-stats">${automaticPlans(data)}</div>
@@ -156,7 +184,9 @@ export function startCommercialPlans(){
 }
 
 export function commercialAgent(app){
- app.get(path,(_req,res)=>page(res,snapshot()));
+ app.get(path,(req,res)=>page(res,snapshot(),{
+  companyId:typeof req.query.empresaWhatsApp==='string'?req.query.empresaWhatsApp:''
+ }));
  app.post(path,throttle,(req,res)=>{
   const data=snapshot();
   const parsed=input.safeParse(req.body);
