@@ -1,7 +1,7 @@
 import {rateLimit} from 'express-rate-limit';
 import {z} from 'zod';
 import {all,get,run} from './db.js';
-import {today} from './method.js';
+import {dateOK,dayDiff,localDate,today} from './method.js';
 import {area,button,esc} from './view.js';
 
 const path='/admin/agente-comercial';
@@ -46,6 +46,37 @@ function automaticPlans(data){
 
 const paragraphs=text=>text.split(/\n+/).filter(Boolean).map(line=>`<p>${esc(line)}</p>`).join('');
 
+function followupPanel(day=today()){
+ const rows=all(`SELECT p.id,p.name,r.data FROM projects p
+  LEFT JOIN records r ON r.project=p.id AND r.kind='companyFollowup' AND r.key='main'
+  WHERE coalesce(p.paused,0)=0
+  ORDER BY json_extract(r.data,'$.due'),p.name COLLATE NOCASE`);
+ const groups={
+  overdue:{title:'Prazos vencidos',empty:'Nenhum prazo vencido.',items:[]},
+  upcoming:{title:'Hoje e próximos 7 dias',empty:'Nenhuma ação com prazo nesse período.',items:[]},
+  incomplete:{title:'Acompanhamento incompleto',empty:'Todas as empresas ativas têm ação e prazo.',items:[]}
+ };
+ for(const {id,name,data} of rows){
+  const {stage,nextAction,due}=data?JSON.parse(data):{};
+  const hasDue=dateOK(due);
+  const details=[stage,nextAction||'Próxima ação a definir',hasDue?localDate(due):'Prazo a definir'].filter(Boolean).join(' · ');
+  const draft=nextAction
+   ? `Olá! Estou acompanhando o atendimento da ${name} no STAR 90. O próximo passo registrado é: ${nextAction}. Podemos alinhar quando avançamos?`
+   : `Olá! Estou acompanhando o atendimento da ${name} no STAR 90. Podemos combinar o próximo passo e uma data para avançar?`;
+  const item=`<li><h4>${esc(name)}</h4><p class="muted">${esc(details)}</p>
+   <a class="admin-action" href="/admin/projetos/${encodeURIComponent(id)}#acompanhamento">Abrir acompanhamento</a>
+   <details><summary>Rascunho de mensagem</summary>${area('draft','Mensagem para revisar e copiar',draft,false)}</details></li>`;
+  if(hasDue&&due<day)groups.overdue.items.push(item);
+  else if(!nextAction||!hasDue)groups.incomplete.items.push(item);
+  else if(dayDiff(day,due)<=7)groups.upcoming.items.push(item);
+ }
+ return `<section class="panel admin-panel"><h2>Acompanhamento de empresas</h2>
+  <p class="muted">Prioridades e rascunhos gerados a partir dos cadastros, sem usar a API. Revise a mensagem antes de enviar.</p>
+  ${rows.length?Object.values(groups).map(({title,empty,items})=>`<h3>${title} · ${items.length}</h3>
+   ${items.length?`<ul class="list">${items.join('')}</ul>`:`<p class="muted">${empty}</p>`}`).join(''):
+   '<p>Nenhuma empresa ativa cadastrada.</p>'}</section>`;
+}
+
 function page(res,data,{mode='vendas',goal='',answer='',notice=''}={}){
  const options=Object.entries(modes).map(([key,{label}])=>`<option value="${key}"${key===mode?' selected':''}>${label}</option>`).join('');
  const stats=[
@@ -62,6 +93,7 @@ function page(res,data,{mode='vendas',goal='',answer='',notice=''}={}){
   <a class="button" href="/admin/solicitacoes">Abrir solicitações</a></div>
   <div class="grid four">${summary}</div>
   <p class="muted">Os totais consideram as solicitações do site. Atendimentos concluídos podem incluir contatos que não viraram vendas.</p>
+  ${followupPanel()}
   ${res.locals.form(path+'/testar-chat',`<h2>Conexão do chat público</h2><p>Envia uma pergunta de teste e mostra o resultado sem exibir a chave.</p>${button('Testar conexão com a OpenAI')}`,'panel admin-panel')}
   <h2>Plano de hoje</h2>
   <div class="admin-stats">${automaticPlans(data)}</div>
