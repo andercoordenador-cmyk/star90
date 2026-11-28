@@ -95,7 +95,8 @@ function companyFollowup(req,res){
  const fields=input('stage','Etapa do atendimento',data.stage,'text',false)
   +input('nextAction','Próxima ação',data.nextAction,'text',false)
   +input('due','Prazo',data.due,'date',false);
- return `<section class="panel" id="acompanhamento"><h2>Acompanhamento do atendimento</h2>${res.locals.form(req.root+'/acompanhamento',fields+button('Salvar acompanhamento'),'company-profile-form')}</section>`;
+ const deliveries='/admin/entregas?'+new URLSearchParams({empresa:req.project.id});
+ return `<section class="panel" id="acompanhamento"><h2>Acompanhamento do atendimento</h2>${res.locals.form(req.root+'/acompanhamento',fields+button('Salvar acompanhamento'),'company-profile-form')}<a class="admin-action" href="${esc(deliveries)}">Ver entregas da empresa</a></section>`;
 }
 function clientAccess(req,res){
  const project=req.project.id;
