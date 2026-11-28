@@ -1,8 +1,8 @@
 import {rateLimit} from 'express-rate-limit';
 import {z} from 'zod';
-import {all,get,run} from './db.js';
+import {all,get,read,run,save,tx} from './db.js';
 import {dateOK,dayDiff,localDate,today} from './method.js';
-import {area,button,esc} from './view.js';
+import {area,button,esc,input as field} from './view.js';
 
 const path='/admin/agente-comercial';
 const title='Agente comercial';
@@ -14,6 +14,15 @@ const modes={
 const input=z.object({
  mode:z.enum(Object.keys(modes)),
  goal:z.string().trim().max(2000).optional().default('')
+});
+const contactOutcomes={
+ contacted:'Contato realizado',waiting:'Aguardando retorno',meeting:'Reunião combinada'
+};
+const contactInput=z.object({
+ company:z.string().min(1).max(120),
+ outcome:z.enum(Object.keys(contactOutcomes)),
+ nextAction:z.string().trim().min(1).max(300),
+ due:z.string().refine(dateOK)
 });
 const throttle=rateLimit({windowMs:15*60_000,limit:12,message:'Muitas consultas. Aguarde alguns minutos.'});
 const configured=()=>Boolean(process.env.OPENAI_API_KEY);
@@ -47,11 +56,12 @@ function automaticPlans(data){
 const paragraphs=text=>text.split(/\n+/).filter(Boolean).map(line=>`<p>${esc(line)}</p>`).join('');
 
 function activeFollowups(){
- return all(`SELECT p.id,p.name,r.data FROM projects p
+ return all(`SELECT p.id,p.name,r.data,c.data AS contact FROM projects p
   LEFT JOIN records r ON r.project=p.id AND r.kind='companyFollowup' AND r.key='main'
+  LEFT JOIN records c ON c.project=p.id AND c.kind='commercialContact' AND c.key='main'
   WHERE coalesce(p.paused,0)=0
   ORDER BY json_extract(r.data,'$.due'),p.name COLLATE NOCASE`)
-  .map(({id,name,data})=>({id,name,...(data?JSON.parse(data):{})}));
+  .map(({id,name,data,contact})=>({...(data?JSON.parse(data):{}),id,name,contact:contact?JSON.parse(contact):null}));
 }
 
 function whatsappDraft({name,nextAction,due},day){
@@ -64,7 +74,7 @@ function whatsappDraft({name,nextAction,due},day){
  return [intro,action,timing].join('\n\n');
 }
 
-function whatsappPanel(rows,companyId,day){
+function whatsappPanel(res,rows,companyId,day){
  const options=[...rows].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map(({id,name})=>
   `<option value="${esc(id)}"${id===companyId?' selected':''}>${esc(name)}</option>`).join('');
  const company=rows.find(row=>row.id===companyId);
@@ -74,8 +84,17 @@ function whatsappPanel(rows,companyId,day){
   ${button('Gerar mensagem para WhatsApp')}</form>`;
  const result=company?area('whatsappDraft','Mensagem para revisar e copiar',whatsappDraft(company,day),false):
   companyId?'<p role="status">Selecione uma empresa ativa para gerar a mensagem.</p>':'';
+ const contactForm=company?res.locals.form(path+'/registrar-contato',`
+  <h3>Registrar resultado do contato</h3>
+  ${company.contact?`<p class="muted">Último registro · ${esc(localDate(company.contact.day))} · ${esc(contactOutcomes[company.contact.outcome])}</p>`:''}
+  <input type="hidden" name="company" value="${esc(company.id)}">
+  <label>Resultado<select name="outcome" required><option value="">Selecione o resultado</option>
+  ${Object.entries(contactOutcomes).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label>
+  ${field('nextAction','Nova próxima ação')}
+  ${field('due','Novo prazo','','date')}
+  ${button('Salvar resultado e próxima ação')}`):'';
  return `<section class="panel admin-panel" id="mensagem-whatsapp"><h2>Mensagem para WhatsApp</h2>
-  ${rows.length?form+result:'<p>Nenhuma empresa ativa disponível.</p>'}</section>`;
+  ${rows.length?form+result+contactForm:'<p>Nenhuma empresa ativa disponível.</p>'}</section>`;
 }
 
 function followupPanel(rows,day){
@@ -90,7 +109,8 @@ function followupPanel(rows,day){
   const draft=whatsappDraft({name,nextAction,due},day);
   const item=`<li><h4>${esc(name)}</h4><p class="muted">${esc(details)}</p>
    <a class="admin-action" href="/admin/projetos/${encodeURIComponent(id)}#acompanhamento">Abrir acompanhamento</a>
-   <details><summary>Rascunho de mensagem</summary>${area('draft','Mensagem para revisar e copiar',draft,false)}</details></li>`;
+   <details><summary>Rascunho de mensagem</summary>${area('draft','Mensagem para revisar e copiar',draft,false)}</details>
+   <a class="admin-action" href="${path}?empresaWhatsApp=${encodeURIComponent(id)}#mensagem-whatsapp">Preparar ou registrar contato</a></li>`;
   if(hasDue&&due<day)groups.overdue.items.push(item);
   else if(!nextAction||!hasDue)groups.incomplete.items.push(item);
   else if(dayDiff(day,due)<=7)groups.upcoming.items.push(item);
@@ -120,8 +140,8 @@ function page(res,data,{mode='vendas',goal='',answer='',notice='',companyId=''}=
   <a class="button" href="/admin/solicitacoes">Abrir solicitações</a></div>
   <div class="grid four">${summary}</div>
   <p class="muted">Os totais consideram as solicitações do site. Atendimentos concluídos podem incluir contatos que não viraram vendas.</p>
-  ${whatsappPanel(companies,companyId,day)}
   ${followupPanel(companies,day)}
+  ${whatsappPanel(res,companies,companyId,day)}
   ${res.locals.form(path+'/testar-chat',`<h2>Conexão do chat público</h2><p>Envia uma pergunta de teste e mostra o resultado sem exibir a chave.</p>${button('Testar conexão com a OpenAI')}`,'panel admin-panel')}
   <h2>Plano de hoje</h2>
   <div class="admin-stats">${automaticPlans(data)}</div>
@@ -187,6 +207,32 @@ export function commercialAgent(app){
  app.get(path,(req,res)=>page(res,snapshot(),{
   companyId:typeof req.query.empresaWhatsApp==='string'?req.query.empresaWhatsApp:''
  }));
+ app.post(path+'/registrar-contato',(req,res)=>{
+  const parsed=contactInput.safeParse(req.body);
+  if(!parsed.success){
+   const company=typeof req.body.company==='string'?req.body.company.slice(0,120):'';
+   const back=path+'?empresaWhatsApp='+encodeURIComponent(company)+'#mensagem-whatsapp';
+   return res.locals.go(back,'Informe o resultado, a próxima ação e um prazo válido.');
+  }
+  const {company,outcome,nextAction,due}=parsed.data;
+  const day=today();
+  const back=path+'?empresaWhatsApp='+encodeURIComponent(company)+'#mensagem-whatsapp';
+  if(due<day)return res.locals.go(back,'Escolha um prazo a partir de hoje.');
+  const saved=tx(()=>{
+   if(!get('SELECT id FROM projects WHERE id=? AND coalesce(paused,0)=0',company))return false;
+   const followup=read(company,'companyFollowup')?.data;
+   const previous=read(company,'commercialContact')?.data;
+   const actor=req.user.email;
+   if(previous?.day!==day||previous.outcome!==outcome||previous.nextAction!==nextAction||previous.due!==due){
+    save(company,'commercialContact','main',{day,outcome,nextAction,due},actor);
+   }
+   if(followup?.nextAction!==nextAction||followup?.due!==due){
+    save(company,'companyFollowup','main',{...followup,nextAction,due},actor);
+   }
+   return true;
+  });
+  return res.locals.go(back,saved?'Contato registrado e próxima ação atualizada.':'Selecione uma empresa ativa.');
+ });
  app.post(path,throttle,(req,res)=>{
   const data=snapshot();
   const parsed=input.safeParse(req.body);
