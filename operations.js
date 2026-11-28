@@ -88,6 +88,13 @@ function companyProfile(req,res){
   </section></div>`;
  return {overview,editor:`<section class="panel" id="editar-perfil"><h2>Editar perfil da empresa</h2>${form}</section>`};
 }
+function companyFollowup(req,res){
+ const data=read(req.project.id,'companyFollowup')?.data||{};
+ const fields=input('stage','Etapa do atendimento',data.stage,'text',false)
+  +input('nextAction','Próxima ação',data.nextAction,'text',false)
+  +input('due','Prazo',data.due,'date',false);
+ return `<section class="panel" id="acompanhamento"><h2>Acompanhamento do atendimento</h2>${res.locals.form(req.root+'/acompanhamento',fields+button('Salvar acompanhamento'),'company-profile-form')}</section>`;
+}
 function clientAccess(req,res){
  const project=req.project.id;
  const recent=read(project,'clientInvite')?.data;
@@ -236,7 +243,7 @@ export function operations(router,isAdmin){
    const actions=`<div class="client-actions">${instantMeetingLink(req)}
     <a class="admin-secondary" href="${esc(root)}/visualizar-cliente">Visualizar área do cliente</a>
     <a class="admin-secondary" href="#configuracao">Configuração</a></div>`;
-   return res.locals.page(name,companyPage(req,'',overview+companyData(id)+summary+activity+body+clientAccess(req,res)+recognitionCompanyPanel(id)+editor,actions));
+   return res.locals.page(name,companyPage(req,'',overview+companyData(id)+companyFollowup(req,res)+summary+activity+body+clientAccess(req,res)+recognitionCompanyPanel(id)+editor,actions));
   }
   const meeting=read(id,'videoCall')?.data;
   const {join}=embeddedActions(req,res,meeting,false);
@@ -270,6 +277,15 @@ export function operations(router,isAdmin){
    <details><summary>Detalhes do projeto</summary>${summary}${body}</details></div></section>`);
  });
  if(isAdmin){
+  router.post('/acompanhamento',(req,res)=>{
+   const stage=text(req.body,'stage').slice(0,120);
+   const nextAction=text(req.body,'nextAction').slice(0,300);
+   const due=text(req.body,'due');
+   const back=req.root+'#acompanhamento';
+   if(due&&!dateOK(due))return res.locals.go(back,'Informe um prazo válido.');
+   save(req.project.id,'companyFollowup','main',{stage,nextAction,due},by(req));
+   return res.locals.go(back,'Acompanhamento atualizado.');
+  });
   router.post('/perfil',(req,res)=>{
    const profile=Object.fromEntries(profileFields.map(([key])=>[key,text(req.body,key).slice(0,300)]));
    profile.nps=profile.nps.replace(',','.');
