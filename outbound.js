@@ -4,6 +4,7 @@ import {z} from 'zod';
 import {all,get,run,tx} from './db.js';
 import {today} from './method.js';
 import {button,esc,input} from './view.js';
+import {cnpjMessages,lookupCnpj} from './cnpj-lookup.js';
 
 const path='/admin/prospeccao';
 const optOut='/prospeccao/descadastro/';
@@ -179,24 +180,13 @@ export function outboundAdmin(app){
    <h2>Empresas encontradas</h2>${items.map(row=>prospectCard(res,row)).join('')||'<p>Nenhuma empresa cadastrada pela prospecção.</p>'}</div></section>`);
  });
  app.post(path+'/cnpj',cnpjLimit,async(req,res)=>{
-  const cnpj=typeof req.body.cnpj==='string'?req.body.cnpj.trim().replace(/[.\/\s-]/g,''):'';
-  if(!/^\d{14}$/.test(cnpj))return res.locals.go(path,'Informe um CNPJ com 14 dígitos.');
-  const url='https://brasilapi.com.br/api/cnpj/v1/'+cnpj;
-  try{
-   const response=await fetch(url,{signal:AbortSignal.timeout(8_000)});
-   if(response.status===404)return res.locals.go(path,'CNPJ não encontrado. Confira o número.');
-   if(!response.ok)throw Error('BrasilAPI indisponível');
-   const data=await response.json();
-   const name=(data.nome_fantasia||data.razao_social||'').trim().slice(0,100);
-   const industry=(data.cnae_fiscal_descricao||'').trim().slice(0,100);
-   const location=[data.municipio,data.uf].filter(Boolean).join(' / ');
-   if(!name)return res.locals.go(path,'A consulta não retornou um nome para esse CNPJ.');
-   req.session.outboundCompany={name,industry,location,source:url,
-    fact:location?`Vi que a ${name} está cadastrada em ${location}.`:''};
-   return res.locals.go(path,'Dados preenchidos. Confira o cadastro e acrescente o site e o contato comercial.');
-  }catch{
-   return res.locals.go(path,'A consulta de CNPJ está indisponível. Tente novamente ou use o cadastro gratuito.');
-  }
+  const found=await lookupCnpj(req.body.cnpj);
+  if(found.status!=='found')return res.locals.go(path,cnpjMessages[found.status]);
+  const {location,source}=found;
+  const name=found.name.slice(0,100),industry=found.industry.slice(0,100);
+  req.session.outboundCompany={name,industry,location,source,
+   fact:location?`Vi que a ${name} está cadastrada em ${location}.`:''};
+  return res.locals.go(path,'Dados preenchidos. Confira o cadastro e acrescente o site e o contato comercial.');
  });
  app.post(path+'/cadastrar',(req,res)=>{
   const parsed=manualProspect.safeParse(req.body);
