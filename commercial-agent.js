@@ -105,21 +105,24 @@ function followupPanel(rows,day){
  };
  for(const {id,name,stage,nextAction,due} of rows){
   const hasDue=dateOK(due);
-  const details=[stage,nextAction||'Próxima ação a definir',hasDue?localDate(due):'Prazo a definir'].filter(Boolean).join(' · ');
-  const draft=whatsappDraft({name,nextAction,due},day);
-  const item=`<li><h4>${esc(name)}</h4><p class="muted">${esc(details)}</p>
-   <a class="admin-action" href="/admin/projetos/${encodeURIComponent(id)}#acompanhamento">Abrir acompanhamento</a>
-   <details><summary>Rascunho de mensagem</summary>${area('draft','Mensagem para revisar e copiar',draft,false)}</details>
-   <a class="admin-action" href="${path}?empresaWhatsApp=${encodeURIComponent(id)}#mensagem-whatsapp">Preparar ou registrar contato</a></li>`;
+  const item=`<li class="commercial-company"><div><h4>${esc(name)}</h4>
+   ${stage?`<p class="muted">${esc(stage)}</p>`:''}
+   <p>${esc(nextAction||'Próxima ação a definir')}</p>
+   <p class="muted">Prazo: ${hasDue?`<time datetime="${esc(due)}">${localDate(due)}</time>`:'a definir'}</p></div>
+   <div class="commercial-company-links">
+    <a class="admin-action" href="${path}?empresaWhatsApp=${encodeURIComponent(id)}#mensagem-whatsapp">Preparar ou registrar contato</a>
+    <a class="admin-action" href="/admin/projetos/${encodeURIComponent(id)}#acompanhamento">Ver ficha da empresa</a>
+   </div></li>`;
   if(hasDue&&due<day)groups.overdue.items.push(item);
   else if(!nextAction||!hasDue)groups.incomplete.items.push(item);
   else if(dayDiff(day,due)<=7)groups.upcoming.items.push(item);
  }
- return `<section class="panel admin-panel"><h2>Acompanhamento de empresas</h2>
-  <p class="muted">Prioridades e rascunhos gerados a partir dos cadastros, sem usar a API. Revise a mensagem antes de enviar.</p>
-  ${rows.length?Object.values(groups).map(({title,empty,items})=>`<h3>${title} · ${items.length}</h3>
-   ${items.length?`<ul class="list">${items.join('')}</ul>`:`<p class="muted">${empty}</p>`}`).join(''):
-   '<p>Nenhuma empresa ativa cadastrada.</p>'}</section>`;
+ return `<section class="panel commercial-priorities" id="prioridades" aria-labelledby="prioridades-titulo">
+  <h2 id="prioridades-titulo">Acompanhamento de empresas</h2>
+  ${rows.length?Object.entries(groups).map(([key,{title,empty,items}])=>`<section class="commercial-priority" data-priority="${key}">
+   <h3>${title} <span>${items.length}</span></h3>
+   ${items.length?`<ul>${items.join('')}</ul>`:`<p class="muted">${empty}</p>`}</section>`).join(''):
+   '<p class="muted">Nenhuma empresa ativa cadastrada.</p>'}</section>`;
 }
 
 function page(res,data,{mode='vendas',goal='',steps=[],notice='',companyId=''}={}){
@@ -140,20 +143,29 @@ function page(res,data,{mode='vendas',goal='',steps=[],notice='',companyId=''}={
   ${goal?`<p class="commercial-plan-goal">Objetivo informado: ${esc(goal)}</p>`:''}
   <ol class="commercial-plan-steps">${steps.map(step=>`<li>${esc(step)}</li>`).join('')}</ol>`:
   '<h2>Plano sugerido</h2><p class="muted">Escolha uma área e gere o plano para ver as ações aqui.</p>';
- res.locals.page(title,`<section class="admin-content"><div class="wrap"><div class="admin-heading"><h1>${title}</h1>
-  <a class="button" href="/admin/solicitacoes">Abrir solicitações</a></div>
-  <div class="grid four">${summary}</div>
-  <p class="muted">Os totais consideram as solicitações do site. Atendimentos concluídos podem incluir contatos que não viraram vendas.</p>
+ res.locals.page(title,`<section class="admin-content commercial-workspace"><div class="wrap">
+  <div class="admin-heading"><h1>${title}</h1><a class="button" href="/admin/solicitacoes">Abrir solicitações</a></div>
+  <nav class="commercial-section-links" aria-label="Seções do Agente comercial">
+   <a href="#indicadores">Indicadores</a><a href="#prioridades">Empresas e prazos</a>
+   <a href="#mensagem-whatsapp">Contato</a><a href="#plano-comercial">Plano de ação</a>
+  </nav>
+  <section id="indicadores" aria-labelledby="indicadores-titulo">
+   <h2 id="indicadores-titulo">Indicadores da operação</h2>
+   <div class="grid four">${summary}</div>
+   <p class="muted">Os totais consideram as solicitações do site. Atendimentos concluídos podem incluir contatos que não viraram vendas.</p>
+  </section>
   ${followupPanel(companies,day)}
   ${whatsappPanel(res,companies,companyId,day)}
-  ${res.locals.form(path+'/testar-chat',`<h2>Conexão do chat público</h2><p>Envia uma pergunta de teste e mostra o resultado sem exibir a chave.</p>${button('Testar conexão com a OpenAI')}`,'panel admin-panel')}
-  <h2>Plano de hoje</h2>
-  <div class="admin-stats">${automaticPlans(data)}</div>
   <section class="commercial-plan-layout" id="plano-comercial" aria-labelledby="plano-comercial-titulo">
    <div class="panel commercial-plan-editor">${notice?`<p class="notice" role="status">${esc(notice)}</p>`:''}${form}</div>
    <div class="panel commercial-plan-result"${steps.length?' role="status"':''}>${result}</div>
   </section>
-  <div class="panel admin-panel"><h2>Rotina comercial</h2>${Object.values(modes).map(({label,tip})=>`<p><strong>${label}</strong> · ${tip}</p>`).join('')}</div>
+  <details class="panel commercial-support"><summary>Plano de hoje</summary>
+   <div class="admin-stats">${automaticPlans(data)}</div>
+  </details>
+  <details class="panel commercial-support"><summary>Conexão do chat público</summary>
+   ${res.locals.form(path+'/testar-chat',`<p>Envia uma pergunta de teste e mostra o resultado sem exibir a chave.</p>${button('Testar conexão com a OpenAI')}`,'')}
+  </details>
   </div></section>`);
 }
 
