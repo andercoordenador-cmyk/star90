@@ -17,7 +17,9 @@ export function tx(fn){
  try { const result=fn(); db.exec('COMMIT'); return result; }
  catch(error){db.exec('ROLLBACK'); throw error;}
 }
+const appliedMigrations=new Set(all('SELECT name FROM migrations').map(row=>row.name));
 for(const name of readdirSync(new URL('./migrations/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort()){
+ if(appliedMigrations.has(name))continue;
  tx(()=>{
   if(get('SELECT name FROM migrations WHERE name=?',name)) return;
   db.exec(readFileSync(new URL('./migrations/'+name,import.meta.url),'utf8'));

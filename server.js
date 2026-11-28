@@ -34,7 +34,9 @@ app.get('/healthz',(_req,res)=>{
  get('SELECT 1');
  res.set('Cache-Control','no-store').sendStatus(200);
 });
-app.use(express.static('public',{index:false}));
+app.use(express.static('public',{index:false,setHeaders(res,file){
+ if(file.endsWith('/marca-01.webp'))res.setHeader('Cache-Control','public, max-age=86400');
+}}));
 app.use(express.urlencoded({extended:false,limit:'48kb',parameterLimit:180}));
 app.post('/webhooks/asaas',express.json({limit:'64kb'}),handleWebhook);
 app.use('/api/chat-comercial',express.json({limit:'8kb'}));
@@ -301,5 +303,9 @@ if(demo){
 const {values:args}=parseArgs({options:{port:{type:'string'},host:{type:'string'},strictPort:{type:'boolean'}}});
 const port=Number(args.port||process.env.PORT||3000);
 app.listen(port,args.host||process.env.HOST||'127.0.0.1',()=>console.log('STAR 90 disponível na porta '+port));
-startWorker();
-startCommercialPlans();
+function startBackgroundWork(){
+ startWorker();
+ startCommercialPlans();
+}
+if(process.env.NODE_ENV==='production')setTimeout(startBackgroundWork,5000).unref();
+else startBackgroundWork();

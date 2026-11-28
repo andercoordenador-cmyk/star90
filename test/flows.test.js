@@ -133,7 +133,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
   const screen=await admin(path);
   assert.equal(screen.status,200);
   assert.ok(screen.html.includes('href="'+path+'" aria-current="page"'));
-  assert.match(screen.html,/marca-01\.png/);
+  assert.match(screen.html,/marca-01\.webp/);
   assert.match(screen.html,/data-admin-sidebar-toggle[^>]*aria-controls="admin-sidebar"/);
   assert.match(screen.html,/<details class="admin-account-menu">/);
 
