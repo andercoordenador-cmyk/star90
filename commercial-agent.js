@@ -122,7 +122,7 @@ function followupPanel(rows,day){
    '<p>Nenhuma empresa ativa cadastrada.</p>'}</section>`;
 }
 
-function page(res,data,{mode='vendas',goal='',answer='',notice='',companyId=''}={}){
+function page(res,data,{mode='vendas',goal='',steps=[],notice='',companyId=''}={}){
  const companies=activeFollowups();
  const day=today();
  const options=Object.entries(modes).map(([key,{label}])=>`<option value="${key}"${key===mode?' selected':''}>${label}</option>`).join('');
@@ -131,11 +131,15 @@ function page(res,data,{mode='vendas',goal='',answer='',notice='',companyId=''}=
   ['Atendimentos concluídos',data.concluidas],['Empresas ativas',data.empresasAtivas]
  ];
  const summary=stats.map(([label,value])=>`<div class="panel admin-stat"><span>${label}</span><strong>${value}</strong></div>`).join('');
- const form=res.locals.form(path,`<label>Área<select name="mode">${options}</select></label>
-  ${area('goal','Objetivo para registrar no plano (opcional)',goal,false)}
-  <p class="muted">O plano usa os totais do painel e orientações por área. Funciona sem API.</p>
-  ${button('Gerar plano de ação')}`);
- const result=answer?`<div class="panel admin-panel"><h2>Plano sugerido · ${modes[mode].label}</h2><p class="muted">Revise as sugestões antes de executar.</p>${paragraphs(answer)}</div>`:'';
+ const form=res.locals.form(path+'#plano-comercial',`<h2 id="plano-comercial-titulo">Montar plano de ação</h2>
+  <label>Área<select name="mode">${options}</select></label>
+  ${area('goal','Objetivo (opcional)',goal,false)}
+  <p class="muted commercial-plan-hint">O plano usa os dados do painel e funciona sem API.</p>
+  ${button('Gerar plano de ação')}`,'commercial-plan-form');
+ const result=steps.length?`<h2>Plano sugerido · ${modes[mode].label}</h2>
+  ${goal?`<p class="commercial-plan-goal">Objetivo informado: ${esc(goal)}</p>`:''}
+  <ol class="commercial-plan-steps">${steps.map(step=>`<li>${esc(step)}</li>`).join('')}</ol>`:
+  '<h2>Plano sugerido</h2><p class="muted">Escolha uma área e gere o plano para ver as ações aqui.</p>';
  res.locals.page(title,`<section class="admin-content"><div class="wrap"><div class="admin-heading"><h1>${title}</h1>
   <a class="button" href="/admin/solicitacoes">Abrir solicitações</a></div>
   <div class="grid four">${summary}</div>
@@ -145,7 +149,10 @@ function page(res,data,{mode='vendas',goal='',answer='',notice='',companyId=''}=
   ${res.locals.form(path+'/testar-chat',`<h2>Conexão do chat público</h2><p>Envia uma pergunta de teste e mostra o resultado sem exibir a chave.</p>${button('Testar conexão com a OpenAI')}`,'panel admin-panel')}
   <h2>Plano de hoje</h2>
   <div class="admin-stats">${automaticPlans(data)}</div>
-  ${notice?`<p class="notice" role="status">${esc(notice)}</p>`:''}${form}${result}
+  <section class="commercial-plan-layout" id="plano-comercial" aria-labelledby="plano-comercial-titulo">
+   <div class="panel commercial-plan-editor">${notice?`<p class="notice" role="status">${esc(notice)}</p>`:''}${form}</div>
+   <div class="panel commercial-plan-result"${steps.length?' role="status"':''}>${result}</div>
+  </section>
   <div class="panel admin-panel"><h2>Rotina comercial</h2>${Object.values(modes).map(({label,tip})=>`<p><strong>${label}</strong> · ${tip}</p>`).join('')}</div>
   </div></section>`);
 }
@@ -254,7 +261,6 @@ export function commercialAgent(app){
     'Prepare uma mensagem curta com uma pergunta de qualificação e uma sugestão de próximo passo.'
    ]
   };
-  const answer=[goal&&'Objetivo informado: '+goal,...steps[mode]].filter(Boolean).join('\n');
-  page(res,data,{mode,goal,answer});
+  page(res,data,{mode,goal,steps:steps[mode]});
  });
 }

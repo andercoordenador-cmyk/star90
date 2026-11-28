@@ -1260,3 +1260,49 @@
 .instant-meeting-tabs a { border: 0; border-radius: 9px 9px 0 0; }
 .instant-meeting-tabs a[aria-current] { color: var(--cream); background: var(--surface); }
 .admin-shell .instant-meeting-overview > .panel { display: grid; gap: .2rem; padding: .75rem 1rem; border-radius: 12px; margin: 0; }
+
+.commercial-plan-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 1rem;
+  margin: 1.4rem 0 1rem;
+  scroll-margin-top: 5rem;
+}
+.commercial-plan-layout > .panel {
+  min-width: 0;
+  margin: 0;
+}
+.commercial-plan-layout h2 { margin: 0 0 .85rem; }
+.commercial-plan-layout .commercial-plan-form {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.commercial-plan-form textarea { min-height: 5rem; }
+.commercial-plan-form .commercial-plan-hint { margin: 0; }
+.commercial-plan-layout .commercial-plan-result {
+  border-block-start: 3px solid var(--gold);
+  overflow-wrap: anywhere;
+}
+.commercial-plan-goal {
+  padding: .65rem .8rem;
+  border-inline-start: 2px solid var(--gold);
+  background: var(--night);
+  white-space: pre-wrap;
+}
+.commercial-plan-steps {
+  display: grid;
+  gap: .55rem;
+  margin: 0;
+  padding-inline-start: 1.45rem;
+}
+.commercial-plan-steps li {
+  padding: .55rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.commercial-plan-steps li::marker { font-weight: 700; }
+@media (max-width: 960px) {
+  .commercial-plan-layout { grid-template-columns: minmax(0, 1fr); }
+}
