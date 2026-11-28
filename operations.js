@@ -60,7 +60,8 @@ const profileFields=[
  ['niche','Nicho'],['location','Cidade e estado'],['plan','Plano'],['revenue','Faturamento inicial'],
  ['people','Pessoas na operação','number'],['since','Cliente desde','date'],['renewal','Próxima renovação','date'],
  ['market','Mercado'],['category','Categoria'],['size','Porte'],['financialHealth','Saúde financeira'],
- ['cnpj','CNPJ'],['fixedSchedule','Agenda fixa'],['nps','NPS médio informado (−100 a 100)']
+ ['cnpj','CNPJ'],['legalName','Razão social'],['primaryActivity','Atividade principal'],
+ ['fixedSchedule','Agenda fixa'],['nps','NPS médio informado (−100 a 100)']
 ];
 function companyProfile(req,res){
  const profile=read(req.project.id,'companyProfile')?.data||{};
@@ -72,6 +73,7 @@ function companyProfile(req,res){
   ['Localização',profile.location],['Pessoas',profile.people],
   ['Porte',profile.size],['Saúde financeira',profile.financialHealth],
   ['Cliente desde',profile.since?localDate(profile.since):''],['CNPJ',profile.cnpj],
+  ['Razão social',profile.legalName],['Atividade principal',profile.primaryActivity],
   ['Agenda fixa',profile.fixedSchedule]
  ];
  const nps=profile.nps?Number(profile.nps):null;

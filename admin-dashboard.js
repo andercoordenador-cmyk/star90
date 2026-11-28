@@ -1,10 +1,12 @@
 import {randomUUID} from 'node:crypto';
+import {rateLimit} from 'express-rate-limit';
 import {supportInbox,updateSupportRequest} from './support.js';
 import {all,get,run} from './db.js';
 import {open,negotiating} from './finance.js';
 import {dateOK,localDate,today,timeGreeting} from './method.js';
 import {embeddedEnabled} from './video.js';
 import {button,currency,esc,input,statusNames,companyStatus,companyActivity,isConsultant} from './view.js';
+import {cnpjMessages,lookupCnpj} from './cnpj-lookup.js';
 
 const projectUrl=id=>'/admin/projetos/'+encodeURIComponent(id);
 const billUrl=b=>projectUrl(b.project)+'/financeiro/'+encodeURIComponent(b.id);
@@ -43,7 +45,30 @@ const meetings=(includePending=false)=>all(`SELECT r.project,r.data,p.name,r.kin
  WHERE r.key='main' AND json_extract(r.data,'$.start') IS NOT NULL AND
  (r.kind='videoCall' OR (?=1 AND r.kind='calendarPending' AND coalesce(json_extract(r.data,'$.completed'),0)=0))
  ORDER BY json_extract(r.data,'$.start'),p.name`,includePending?1:0).map(r=>({...r,...JSON.parse(r.data)})).filter(m=>typeof m.start==='string'&&dateOK(m.start.slice(0,10)));
-const createCompany=()=>link('/admin/empresas?nova=1#cadastro','+ Nova empresa','button');
+const companyCreatePath='/admin/empresas?nova=1#cadastro';
+const companyLookupPath='/admin/empresas/cnpj';
+const companyLookupLimit=rateLimit({windowMs:15*60_000,limit:10,handler:(_req,res)=>res.locals.go(companyCreatePath,'Limite de consultas atingido. Você ainda pode cadastrar a empresa manualmente.')});
+const createCompany=()=>link(companyCreatePath,'+ Nova empresa','button');
+
+async function lookupCompany(req,res){
+ const raw=text(req.body.cnpj).trim().slice(0,300);
+ const result=await lookupCnpj(raw);
+ req.session.newCompany=result.status==='found'?result:{cnpj:raw};
+ res.locals.go(companyCreatePath,cnpjMessages[result.status]||'Confira os dados da BrasilAPI antes de cadastrar a empresa.');
+}
+
+function companyRegistration(req,res){
+ const company=req.session.newCompany||{};
+ delete req.session.newCompany;
+ const lookup=res.locals.form(companyLookupPath,input('cnpj','CNPJ para consultar',company.cnpj)+button('Consultar CNPJ'),'');
+ const registration=res.locals.form('/admin/projetos',
+  input('name','Nome da empresa',company.name)+
+  input('legalName','Razão social',company.legalName,'text',false)+
+  input('cnpj','CNPJ',company.cnpj,'text',false)+
+  input('location','Cidade e estado',company.location,'text',false)+
+  input('industry','Atividade principal',company.industry,'text',false)+button('Cadastrar empresa'),'company-profile-form');
+ return `<div id="cadastro">${panel('Nova empresa',`<p class="muted">Consulte os dados públicos na BrasilAPI ou preencha o cadastro manualmente.</p>${lookup}${registration}`,link('/admin/empresas','Cancelar','admin-action'))}</div>`;
+}
 const detail=(title,subtitle)=>`<div><strong>${esc(title)}</strong><span class="admin-meta">${esc(subtitle)}</span></div>`;
 const meetingTime=m=>m.start.slice(11,16)+(m.end?'–'+m.end.slice(11,16):'');
 function meetingRow(m,embedded){
@@ -134,7 +159,7 @@ function companies(req,res){
    companyStatus(p.paused),companyActivity(p.activity),esc(stage||'—'),esc(nextAction||'—'),
    dateOK(due)?localDate(due):'—');
  });
- const create=req.query.nova==='1'?`<div id="cadastro">${panel('Nova empresa',res.locals.form('/admin/projetos',input('name','Nome da empresa')+button('Cadastrar empresa'),''),link('/admin/empresas','Cancelar','admin-action'))}</div>`:'';
+ const create=req.query.nova==='1'?companyRegistration(req,res):'';
  page(res,'Empresas',create+filters+table(['Empresa','Contatos','Situação','Última atividade','Etapa do atendimento','Próxima ação','Prazo'],data,'Nenhuma empresa encontrada.'),createCompany());
 }
 const contactsPath='/admin/decisores';
@@ -361,6 +386,7 @@ function requests(req,res){
 export function adminDashboard(app){
  app.get('/admin',overview);
  app.get('/admin/empresas',companies);
+ app.post(companyLookupPath,companyLookupLimit,lookupCompany);
  app.get(contactsPath,portfolioContacts);
  app.post(contactsPath,savePortfolioContact);
  app.get(birthdaysPath,portfolioBirthdays);
