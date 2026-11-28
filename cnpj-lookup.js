@@ -1,11 +1,11 @@
 export function normalizeCnpj(value) {
   if (typeof value !== 'string') return '';
   const cnpj = value.trim().replace(/[.\/\s-]/g, '');
-  return /^\d{14}$/.test(cnpj) ? cnpj : '';
+  return /^[0-9A-Za-z]{12}[0-9]{2}$/.test(cnpj) ? cnpj.toUpperCase() : '';
 }
 
 export const cnpjMessages = {
-  invalid: 'Informe um CNPJ com 14 dígitos.',
+  invalid: 'Informe um CNPJ válido com 14 caracteres. As duas últimas posições devem ser números.',
   not_found: 'CNPJ não encontrado. Confira o número.',
   incomplete: 'A consulta não retornou um nome para esse CNPJ.',
   unavailable: 'A consulta de CNPJ está indisponível. Tente novamente ou preencha os dados manualmente.',
@@ -20,6 +20,7 @@ export async function lookupCnpj(value, fetchCompany = fetch) {
   const source = 'https://brasilapi.com.br/api/cnpj/v1/' + cnpj;
   try {
     const response = await fetchCompany(source, { signal: AbortSignal.timeout(8000) });
+    if (response.status === 400) return { status: 'invalid' };
     if (response.status === 404) return { status: 'not_found' };
     if (!response.ok) return { status: 'unavailable' };
 
