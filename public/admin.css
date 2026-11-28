@@ -569,7 +569,8 @@
   width: fit-content;
   max-width: 100%;
   min-height: 44px;
-  margin: 0 .6rem 1rem;
+  margin: 0 0 1rem;
+  justify-content: flex-start;
 }
 [data-theme-area="admin"] .admin-sidebar .brand img {
   display: block;
@@ -748,17 +749,17 @@
   background: var(--agenda-canvas);
 }
 [data-theme-area="admin"]:not([data-portal-theme="light"]) .agenda-workspace {
-  --agenda-canvas: #0b1426;
-  --agenda-card: #111e34;
-  --agenda-accent: #ffc829;
+  --agenda-canvas: #101827;
+  --agenda-card: #192437;
+  --agenda-accent: #ffd044;
   --agenda-ink: #eef4ff;
 }
 .admin-content:has(.agenda-workspace) .admin-heading > .button {
   border-radius: 12px;
 }
 [data-theme-area="admin"]:not([data-portal-theme="light"]) .admin-content:has(.agenda-workspace) .admin-heading > .button {
-  background: #ffc829;
-  border-color: #ffc829;
+  background: #ffd044;
+  border-color: #ffd044;
   color: #191504;
 }
 .agenda-workspace .admin-calendar-toolbar {
@@ -804,6 +805,42 @@
   grid-template-columns: minmax(0, 1fr) minmax(14rem, 26%);
   gap: clamp(.8rem, 2vw, 1.35rem);
   padding: clamp(.8rem, 2vw, 1.35rem);
+}
+/* Give today's commitments priority while keeping the time grid available below. */
+.agenda-workspace[data-agenda-view="dia"] .admin-agenda-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.agenda-workspace[data-agenda-view="dia"] .admin-agenda-cards {
+  border-top: 0;
+  padding-top: 0;
+}
+.agenda-workspace[data-agenda-view="dia"] .admin-agenda-card {
+  padding: 1rem clamp(.9rem, 2vw, 1.4rem);
+}
+.agenda-workspace[data-agenda-view="dia"] article.admin-agenda-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .3rem .9rem;
+}
+.agenda-workspace[data-agenda-view="dia"] article.admin-agenda-card :is(h3, .admin-meta) {
+  grid-column: 1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.agenda-workspace[data-agenda-view="dia"] article.admin-agenda-card .admin-action {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+@media (max-width: 520px) {
+  .agenda-workspace[data-agenda-view="dia"] article.admin-agenda-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .agenda-workspace[data-agenda-view="dia"] article.admin-agenda-card .admin-action {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+  }
 }
 .agenda-workspace .admin-calendar-grid {
   margin: 0;
