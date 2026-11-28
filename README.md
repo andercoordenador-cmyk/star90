@@ -148,3 +148,9 @@ O **Cadastro gratuito** funciona sem chaves de API. Informe o site, um e-mail co
 No painel do consultor, abra **Financeiro → Análise tributária**. Disponibilize os motores oficiais da Receita Federal em infraestrutura confiável, de preferência por rede privada. Os projetos MIT incluem instruções para preparar o banco de regras e iniciar o serviço offline com Java 25. Mantenha a versão do código e da base de regras atualizadas. Use os endereços das instâncias em `RTC_REGULAR_URL` e `RTC_SIMPLES_URL` no Render. A STAR 90 chama os endpoints de observabilidade do regime escolhido.
 
 Cole uma operação JSON conforme o exemplo do repositório. O painel mostra os totais retornados pelo motor e o estado de cada item, incluindo inconsistências. A análise opcional usa a chave OpenAI existente e envia apenas totais e a contagem de itens por estado. A operação não é gravada pela STAR 90. Em 2027, as alíquotas nominais informadas no regime regular caracterizam simulação no motor.
+
+### Backup e recuperação do banco de produção
+
+A STAR 90 usa Turso/libSQL como banco persistente no Render. Verifique a janela de recuperação do plano no painel Turso. Para validar um backup, restaure o ponto desejado em **um banco separado**, gere um token exclusivo e aponte uma instância de teste para a cópia. Confira integridade, login, cadastros, documentos e cobranças antes de considerar o backup recuperável. Mantenha as cópias com acesso restrito. O banco de produção continua sendo a fonte de dados durante esse teste.
+
+Referência do provedor: [restauração no Turso](https://turso.tech/blog/turso-now-supports-database-branching-and-point-in-time-restore-eaadb8c4dce5).
