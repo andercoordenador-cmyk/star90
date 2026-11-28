@@ -499,6 +499,17 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal(secondCompany.status,200);
  assert.match(secondCompany.html,/Conectado · agenda@example.test/);
  assert.match(secondCompany.html,/<summary>Agendar reunião<\/summary>/);
+ assert.match(secondCompany.html,/<option value="meet">Google Meet · usar com Tactiq<\/option>/);
+ assert.match(secondCompany.html,/Configurar extensão Tactiq/);
+ assert.match(secondCompany.html,/href="https:\/\/app.tactiq.io\/"[^>]*>Abrir minhas transcrições/);
+ assert.doesNotMatch((await manager('/cliente/reunioes')).html,/Tactiq/);
+ const meetCompany='/admin/projetos/vereda';
+ const meetSchedule=meetCompany+'/agenda/criar';
+ const meetRequest={date:'2099-05-05',time:'14:00',duration:'30',platform:'meet'};
+ await admin(meetSchedule,meetRequest);
+ assert.match((await admin(meetCompany+'/reunioes')).html,/Concluir geração do link/);
+ await admin(meetSchedule,{});
+ assert.match((await admin(meetCompany+'/reunioes')).html,/https:\/\/meet.google.com\/xyz-abcd-efg[^>]+>Entrar no Google Meet/);
  assert.equal((await admin(callback)).status,400);
  assert.equal((await manager('/cliente/agenda/criar',{date:'2099-04-05',time:'11:30',duration:'30'})).status,404);
  await admin(project+'/agenda/criar',{date:'2099-04-05',time:'11:30',duration:'30'});
