@@ -79,7 +79,7 @@ export function embeddedActions(req,res,meeting,admin){
 function brandedVideoPage(res,title,content,toolbar=''){
  res.type('html').send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
-  <title>${esc(title)} | AM Consultoria</title><link rel="stylesheet" href="/video-guest.css?v=3"><link rel="stylesheet" href="/action-buttons.css?v=5"></head>
+  <title>${esc(title)} | AM Consultoria</title><link rel="stylesheet" href="/video-guest.css?v=3"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"></head>
   <body class="video-page"><header class="guest-brand"><div class="guest-brand-identity"><img src="/marca-01.png" alt=""><span>AM Consultoria</span></div>${toolbar}</header>
   <main>${content}</main></body></html>`);
 }
