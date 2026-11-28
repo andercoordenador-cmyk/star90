@@ -30,7 +30,10 @@ function choice(options,value){
 }
 function projects(){
  return all(`SELECT p.*, (SELECT group_concat(email, ', ') FROM users WHERE project=p.id) AS contacts,
-   (SELECT max(at) FROM history WHERE project=p.id) AS activity FROM projects p ORDER BY p.name COLLATE NOCASE`);
+   (SELECT max(at) FROM history WHERE project=p.id) AS activity,
+   f.data AS followup FROM projects p
+   LEFT JOIN records f ON f.project=p.id AND f.kind='companyFollowup' AND f.key='main'
+   ORDER BY p.name COLLATE NOCASE`);
 }
 const bills=()=>all(`SELECT b.*,p.name FROM bills b JOIN projects p ON p.id=b.project
  ORDER BY json_extract(b.data,'$.due'),b.id`).map(b=>({...b,data:JSON.parse(b.data)}));
@@ -125,9 +128,14 @@ function companies(req,res){
  const list=projects().filter(p=>normalize(p.name).includes(normalize(q))&&
   (status==='ativas'?!p.paused:status==='inativas'?p.paused:true));
  const filters=`<form class="admin-filters admin-company-filters" action="/admin/empresas"><label>Buscar por nome<input type="search" name="q" value="${esc(q)}" maxlength="300" placeholder="Digite o nome da empresa"></label>${select('Situação','status',[['','Todas'],['ativas','Ativas'],['inativas','Inativas']],status)}<button class="admin-secondary">Aplicar filtros</button></form>`;
- const data=list.map(p=>cells(link(projectUrl(p.id),p.name+' →','admin-action'),esc(p.contacts||'Sem contatos'),companyStatus(p.paused),companyActivity(p.activity)));
+ const data=list.map(p=>{
+  const {stage,nextAction,due}=JSON.parse(p.followup||'{}');
+  return cells(link(projectUrl(p.id),p.name+' →','admin-action'),esc(p.contacts||'Sem contatos'),
+   companyStatus(p.paused),companyActivity(p.activity),esc(stage||'—'),esc(nextAction||'—'),
+   dateOK(due)?localDate(due):'—');
+ });
  const create=req.query.nova==='1'?`<div id="cadastro">${panel('Nova empresa',res.locals.form('/admin/projetos',input('name','Nome da empresa')+button('Cadastrar empresa'),''),link('/admin/empresas','Cancelar','admin-action'))}</div>`:'';
- page(res,'Empresas',create+filters+table(['Empresa','Contatos','Situação','Última atividade'],data,'Nenhuma empresa encontrada.'),createCompany());
+ page(res,'Empresas',create+filters+table(['Empresa','Contatos','Situação','Última atividade','Etapa do atendimento','Próxima ação','Prazo'],data,'Nenhuma empresa encontrada.'),createCompany());
 }
 const contactsPath='/admin/decisores';
 const birthdaysPath='/admin/aniversariantes';
