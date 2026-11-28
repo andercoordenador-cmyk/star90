@@ -304,8 +304,10 @@ function agenda(req,res){
  }),view,selected,now);
  const picker=projectPicker(agendaPath,'Agendar reunião','/reunioes',req.query.empresa,
   state+`<input type="hidden" name="q" value="${esc(search)}">`);
- page(res,'Agenda',`<div class="panel admin-agenda agenda-workspace">${toolbar}
-  <div class="admin-agenda-layout"><div class="admin-calendar-grid" role="region" aria-label="Calendário · ${label}" tabindex="0">${calendarGrid(view,selected,now,list,search)}</div>${cards}</div></div>
+ const calendar=`<div class="admin-calendar-grid" role="region" aria-label="Calendário · ${label}" tabindex="0">${calendarGrid(view,selected,now,list,search)}</div>`;
+ const layout=view==='dia'?cards+calendar:calendar+cards;
+ page(res,'Agenda',`<div class="panel admin-agenda agenda-workspace" data-agenda-view="${view}">${toolbar}
+  <div class="admin-agenda-layout">${layout}</div></div>
   <div id="agendar">${panel('Agendar reunião',picker)}</div>`,link('#agendar','Novo compromisso','button'));
 }
 function projectPicker(url,label,suffix,selected,fields=''){
