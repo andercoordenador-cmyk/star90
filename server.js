@@ -24,6 +24,7 @@ import {commercialAgent,startCommercialPlans} from './commercial-agent.js';
 import {salesChat,salesChatDiagnostics} from './sales-chat.js';
 import {outbound,outboundAdmin} from './outbound.js';
 import {taxAnalysis} from './tax-analysis.js';
+import {cnpjMessages,normalizeCnpj} from './cnpj-lookup.js';
 
 const app=express();
 const base=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000';
@@ -170,9 +171,20 @@ salesChatDiagnostics(app);
 app.get('/admin/documentos',adminDocumentIndex);
 app.post('/admin/projetos',(req,res)=>{
  const parsed=required.safeParse(req.body.name);
- if(!parsed.success)return res.locals.go('/admin/empresas?nova=1#cadastro','Informe o nome da empresa.');
+ const value=key=>typeof req.body[key]==='string'?req.body[key].trim().slice(0,300):'';
+ const company={name:value('name'),legalName:value('legalName'),cnpj:value('cnpj'),location:value('location'),industry:value('industry')};
+ const cnpj=normalizeCnpj(company.cnpj);
+ if(!parsed.success||(company.cnpj&&!cnpj)){
+  req.session.newCompany=company;
+  return res.locals.go('/admin/empresas?nova=1#cadastro',parsed.success?cnpjMessages.invalid:'Informe o nome da empresa.');
+ }
  const id=randomUUID();
- run('INSERT INTO projects(id,name) VALUES(?,?)',id,parsed.data);
+ const profile={cnpj,legalName:company.legalName,location:company.location,primaryActivity:company.industry};
+ tx(()=>{
+  run('INSERT INTO projects(id,name) VALUES(?,?)',id,parsed.data);
+  if(Object.values(profile).some(Boolean))save(id,'companyProfile','main',profile,req.user.email);
+ });
+ delete req.session.newCompany;
  res.locals.go('/admin/projetos/'+id,'Empresa cadastrada.');
 });
 const adminProjects=express.Router({mergeParams:true});
