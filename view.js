@@ -90,6 +90,7 @@ export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath,p
   }).join('');
   const portfolio=[
    ['/admin/empresas','Empresas','building'],
+   ['/admin/entregas','Entregas mensais','calendar'],
    ['/admin/decisores','Sócios e decisores','document'],
    ['/admin/aniversariantes','Aniversariantes','calendar']
   ];
