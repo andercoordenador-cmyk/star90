@@ -47,6 +47,12 @@ globalThis.fetch=async (resource,options={})=>{
  }
  if(url.hostname==='api.openai.com'){
   const params=JSON.parse(options.body);
+  let chatRateLimited=false;
+  try{chatRateLimited=JSON.parse(readFileSync(process.env.TEST_PROVIDER_STATE,'utf8')).chatRateLimited;}catch{}
+  if(chatRateLimited&&params.input==='Quais são os três ciclos do STAR 90?'){
+   if(params.stream)return new Response('data: {"type":"response.failed"}\n\n',{headers:{'Content-Type':'text/event-stream'}});
+   return json({error:{type:'rate_limit_exceeded'}},429);
+  }
   if(params.stream===false&&params.input==='Simule uma interrupção no streaming.'){
    return json({status:'completed',output:[{content:[{type:'output_text',text:'Resposta recuperada da OpenAI.'}]}]});
   }

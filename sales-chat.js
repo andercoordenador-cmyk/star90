@@ -52,6 +52,16 @@ function destinations(){
  return links;
 }
 
+function openAILimitMessage(error,status){
+ if([error?.code,error?.type].includes('insufficient_quota'))
+  return 'A OpenAI informou que o projeto está sem cota. Confira o saldo e o faturamento da API.';
+ if([error?.code,error?.type].includes('rate_limit_exceeded'))
+  return 'A OpenAI atingiu o limite de requisições ou tokens por minuto. Aguarde e confira os limites do projeto da API.';
+ if(status===429)
+  return 'A OpenAI retornou HTTP 429 sem identificar o limite. Confira o faturamento e os limites de uso do projeto da API.';
+ return '';
+}
+
 async function streamReply(res,message,diagnostic=false){
  const report=text=>res.locals.go(adminPath,text);
  const fallback=text=>diagnostic?report(text):res.json({text:offlineReply(message)});
@@ -88,8 +98,8 @@ async function streamReply(res,message,diagnostic=false){
    const error=await upstream.json().catch(()=>null);
    const detail=error?.error?.code;
    if(upstream.status===401)return report('A OpenAI recusou a chave. Salve uma chave válida do projeto em OPENAI_API_KEY no Render.');
-   if(detail==='insufficient_quota')return report('O projeto da OpenAI está sem cota disponível. Confira o faturamento e os limites do projeto.');
-   if(upstream.status===429)return report('A OpenAI limitou as requisições. Confira a cota e tente novamente em alguns minutos.');
+   const limitMessage=openAILimitMessage(error?.error,upstream.status);
+   if(limitMessage)return report(limitMessage);
    if(upstream.status===403||upstream.status===404||detail==='model_not_found')
     return report('A OpenAI recusou acesso à API ou ao modelo. Confira as permissões da chave e SALES_CHAT_MODEL no Render.');
    return report(`A OpenAI respondeu com HTTP ${upstream.status}. Confira a configuração do projeto antes de repetir o teste.`);
@@ -123,16 +133,17 @@ async function streamReply(res,message,diagnostic=false){
     }
     if(event.type==='response.completed')completed=true;
     if(['error','response.failed','response.incomplete'].includes(event.type)){
-     const code=event.code||event.response?.error?.code;
-     if(!hasText&&!['insufficient_quota','rate_limit_exceeded','invalid_api_key','content_filter'].includes(code)
+     const error=event.response?.error||event.error||event;
+     const code=error.code||error.type;
+     const limitMessage=openAILimitMessage(error,event.status);
+     if(!hasText&&!limitMessage&&!['invalid_api_key','content_filter'].includes(code)
        &&event.response?.incomplete_details?.reason!=='content_filter'){
       interrupted=true;
       break readStream;
      }
      if(diagnostic){
       res.removeHeader('Content-Type');
-      if(code==='insufficient_quota')return report('O projeto da OpenAI está sem cota disponível. Confira o faturamento e os limites do projeto.');
-      if(code==='rate_limit_exceeded')return report('A OpenAI limitou as requisições. Confira a cota e tente novamente em alguns minutos.');
+      if(limitMessage)return report(limitMessage);
       return report('A OpenAI abriu a conexão, mas interrompeu a geração. Confira o modelo em SALES_CHAT_MODEL e repita o teste.');
      }
      throw Error('Resposta incompleta');
@@ -141,14 +152,14 @@ async function streamReply(res,message,diagnostic=false){
   }
   if(interrupted||!hasText){
    const retry=await request(false);
-   const result=await retry.json();
-   const answer=result.output?.flatMap(item=>item.content||[])
+   const result=await retry.json().catch(()=>null);
+   const answer=result?.output?.flatMap(item=>item.content||[])
     .filter(item=>item.type==='output_text').map(item=>item.text).join('\n').trim();
    res.removeHeader('Content-Type');
-   if(retry.ok&&result.status==='completed'&&answer)
+   if(retry.ok&&result?.status==='completed'&&answer)
     return diagnostic?report('Conexão confirmada. A OpenAI respondeu após nova tentativa sem streaming.'):res.json({text:answer});
-   if(result.error?.code==='insufficient_quota')
-    return fallback('O projeto da OpenAI está sem cota disponível. Confira o faturamento e os limites do projeto.');
+   const limitMessage=openAILimitMessage(result?.error,retry.status);
+   if(limitMessage)return fallback(limitMessage);
    const status=retry.ok?'resposta incompleta':`HTTP ${retry.status}`;
    return fallback(`A OpenAI interrompeu o streaming e a nova tentativa falhou (${status}). Confira o modelo em SALES_CHAT_MODEL.`);
   }

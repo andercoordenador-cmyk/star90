@@ -168,6 +168,10 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const chatDiagnostic=await admin('/admin/agente-comercial/testar-chat',{});
  assert.equal(chatDiagnostic.status,303);
  assert.match((await admin(chatDiagnostic.location)).html,/Conexão confirmada/);
+ await writeFile(state,JSON.stringify({chatRateLimited:true}));
+ const limitedChat=await admin('/admin/agente-comercial/testar-chat',{});
+ assert.match((await admin(limitedChat.location)).html,/limite de requisições ou tokens/);
+ await writeFile(state,'{}');
  const started=await admin('/admin/solicitacoes/'+lead.id,{action:'start'});
  assert.match((await admin(started.location)).html,/Concluir acompanhamento/);
  const closed=await admin('/admin/solicitacoes/'+lead.id,{action:'finish'});
