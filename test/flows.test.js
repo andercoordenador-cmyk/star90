@@ -125,8 +125,11 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal(plan.status,200);
  assert.match(plan.html,/Plano sugerido · SDR/);
  assert.match(plan.html,/Revise as solicitações novas \(1\)/);
- assert.match(plan.html,/&lt;script&gt;exemplo/);
- assert.equal((await admin('/admin/agente-comercial',{mode:'marketing',goal:'Falha simulada'})).status,502);
+ assert.match(plan.html,/Objetivo informado: Qualificar a fila/);
+ const localMarketing=await admin('/admin/agente-comercial',{mode:'marketing',goal:'Falha simulada <script>exemplo'});
+ assert.equal(localMarketing.status,200);
+ assert.match(localMarketing.html,/Plano sugerido · Marketing/);
+ assert.match(localMarketing.html,/Objetivo informado: Falha simulada &lt;script&gt;exemplo/);
  assert.equal((await admin('/admin/agente-comercial',{mode:'desconhecido'})).status,422);
  assert.equal(((await admin('/admin/solicitacoes')).html.match(/Pessoa Teste/g)||[]).length,1);
  for(const path of ['/admin','/admin/empresas','/admin/decisores','/admin/aniversariantes','/admin/agenda','/admin/financeiro','/admin/solicitacoes']){
