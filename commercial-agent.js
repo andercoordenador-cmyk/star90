@@ -84,10 +84,10 @@ function page(res,data,{mode='vendas',goal='',answer='',notice=''}={}){
   ['Atendimentos concluídos',data.concluidas],['Empresas ativas',data.empresasAtivas]
  ];
  const summary=stats.map(([label,value])=>`<div class="panel admin-stat"><span>${label}</span><strong>${value}</strong></div>`).join('');
- const form=configured()?res.locals.form(path,`<label>Área<select name="mode">${options}</select></label>
-  ${area('goal','Objetivo ou contexto (opcional)',goal,false)}
-  <p class="muted">A OpenAI recebe os totais acima e o texto que você digitar. Use apenas informações que podem ser compartilhadas, sem dados pessoais.</p>
-  ${button('Gerar plano de ação')}`):'<p class="notice">As orientações do sistema já funcionam. Os planos por IA aguardam a conexão com a OpenAI.</p>';
+ const form=res.locals.form(path,`<label>Área<select name="mode">${options}</select></label>
+  ${area('goal','Objetivo para registrar no plano (opcional)',goal,false)}
+  <p class="muted">O plano usa os totais do painel e orientações por área. Funciona sem API.</p>
+  ${button('Gerar plano de ação')}`);
  const result=answer?`<div class="panel admin-panel"><h2>Plano sugerido · ${modes[mode].label}</h2><p class="muted">Revise as sugestões antes de executar.</p>${paragraphs(answer)}</div>`:'';
  res.locals.page(title,`<section class="admin-content"><div class="wrap"><div class="admin-heading"><h1>${title}</h1>
   <a class="button" href="/admin/solicitacoes">Abrir solicitações</a></div>
@@ -157,21 +157,28 @@ export function startCommercialPlans(){
 
 export function commercialAgent(app){
  app.get(path,(_req,res)=>page(res,snapshot()));
- app.post(path,throttle,async(req,res)=>{
+ app.post(path,throttle,(req,res)=>{
   const data=snapshot();
-  if(!configured())return page(res.status(503),data);
   const parsed=input.safeParse(req.body);
   if(!parsed.success)return page(res.status(422),data,{notice:'Selecione uma área e use até 2.000 caracteres no objetivo.'});
   const {mode,goal}=parsed.data;
-  const limit=30;
-  const usage=run(`INSERT INTO ai_usage(id,count) VALUES(?,1)
-   ON CONFLICT(id) DO UPDATE SET count=count+1 WHERE count<?`,'commercial-admin:'+today(),limit);
-  if(!usage.changes)return page(res.status(429),data,{mode,goal,notice:'Limite diário de consultas atingido. Tente novamente amanhã.'});
-  try{
-   const answer=await generate(mode,goal,data);
-   page(res,data,{mode,goal,answer});
-  }catch{
-   page(res.status(502),data,{mode,goal,notice:'A IA não conseguiu responder. Tente novamente mais tarde.'});
-  }
+  const steps={
+   vendas:[
+    data.emAtendimento?`Revise os atendimentos em andamento (${data.emAtendimento}) e registre o próximo passo de cada um.`:
+     'Confira os prazos e as próximas ações das empresas ativas na seção Acompanhamento de empresas.',
+    'Comece pelos prazos vencidos e registre a nova data combinada na ficha da empresa.'
+   ],
+   marketing:[
+    modes.marketing.tip,
+    'Registre os contatos e as solicitações por canal para decidir se vale repetir o teste.'
+   ],
+   sdr:[
+    data.novas?`Revise as solicitações novas (${data.novas}) e confirme o desafio, a urgência e quem decide.`:
+     'Revise as solicitações em atendimento e os retornos pendentes.',
+    'Prepare uma mensagem curta com uma pergunta de qualificação e uma sugestão de próximo passo.'
+   ]
+  };
+  const answer=[goal&&'Objetivo informado: '+goal,...steps[mode]].filter(Boolean).join('\n');
+  page(res,data,{mode,goal,answer});
  });
 }
