@@ -5,6 +5,8 @@ services:
     plan: free
     numInstances: 1
     healthCheckPath: /healthz
+    domains:
+      - grupoamconsultoria.com.br
     envVars:
       - key: SESSION_SECRET
         generateValue: true
