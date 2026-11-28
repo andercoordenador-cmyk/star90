@@ -274,7 +274,7 @@ function agenda(req,res){
  const requested=text(req.query.data)||text(req.query.semana);
  const now=today();
  const selected=dateOK(requested)&&requested>='1900-01-01'&&requested<='9999-11-30'?requested:now;
- const view=calendarViews.some(([key])=>key===req.query.visao)?req.query.visao:req.query.semana?'semana':'dia';
+ const view=calendarViews.some(([key])=>key===req.query.visao)?req.query.visao:req.query.semana?'semana':requested?'dia':'mes';
  const label=calendarViews.find(([key])=>key===view)[1];
  const search=text(req.query.q).trim().slice(0,120);
  const normalize=value=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('pt-BR');
@@ -290,23 +290,25 @@ function agenda(req,res){
   <div class="agenda-period"><h2>${formatDate(selected,{month:'long',year:'numeric'})}</h2>
   <p class="admin-meta">${monthCount} ${monthCount===1?'reunião':'reuniões'} no mês · Horário de Brasília</p></div>
   <div class="agenda-controls"><form class="agenda-search" action="${agendaPath}">${state}
-   <input type="search" name="q" value="${esc(search)}" aria-label="Buscar na agenda" placeholder="Buscar por empresa" maxlength="120">
+   <input type="search" name="q" value="${esc(search)}" aria-label="Buscar na agenda" placeholder="Buscar na agenda" maxlength="120">
    <button class="admin-secondary">Buscar</button></form>
   <nav class="agenda-view-list" aria-label="Visualizações da agenda">${calendarViews.map(([key,title])=>
    `<a href="${esc(calendarUrl(key,selected,search))}"${key===view?' aria-current="page"':''}>${title}</a>`).join('')}</nav>
   <nav aria-label="Navegar pelas datas">${periodLink(step(-1),'‹','Período anterior')}${periodLink(now,'Hoje','Ir para hoje')}${periodLink(step(1),'›','Próximo período')}</nav>
   </div></div>`;
- const first=view==='ano'?yearStart:view==='mes'?monthStart(selected):view==='semana'?weekStart(selected):selected;
- const end=view==='ano'?monthStart(yearStart,12):view==='mes'?monthStart(selected,1):addDays(first,view==='semana'?7:1);
+ const dayFirst=view==='dia'||view==='mes';
+ const first=view==='ano'?yearStart:view==='semana'?weekStart(selected):selected;
+ const end=view==='ano'?monthStart(yearStart,12):addDays(first,view==='semana'?7:1);
  const cards=agendaCards(list.filter(meeting=>{
   const day=meeting.start.slice(0,10);
   return day>=first&&day<end;
- }),view,selected,now);
+ }),dayFirst?'dia':view,selected,now);
  const picker=projectPicker(agendaPath,'Agendar reunião','/reunioes',req.query.empresa,
   state+`<input type="hidden" name="q" value="${esc(search)}">`);
  const calendar=`<div class="admin-calendar-grid" role="region" aria-label="Calendário · ${label}" tabindex="0">${calendarGrid(view,selected,now,list,search)}</div>`;
- const layout=view==='dia'?cards+calendar:calendar+cards;
- page(res,'Agenda',`<div class="panel admin-agenda agenda-workspace" data-agenda-view="${view}">${toolbar}
+ const layout=dayFirst?`${cards}<details class="agenda-calendar-disclosure">
+  <summary>${view==='mes'?'Ver calendário do mês':'Ver grade de horários'}</summary>${calendar}</details>`:calendar+cards;
+ page(res,'Agenda',`<div class="panel admin-agenda agenda-workspace" data-agenda-view="${view}"${dayFirst?' data-agenda-list-first':''}>${toolbar}
   <div class="admin-agenda-layout">${layout}</div></div>
   <div id="agendar">${panel('Agendar reunião',picker)}</div>`,link('#agendar','Novo compromisso','button'));
 }
