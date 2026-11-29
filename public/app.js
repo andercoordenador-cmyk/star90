@@ -48,9 +48,25 @@ for(const toggle of document.querySelectorAll('[data-reset-password-toggle]')){
  });
 }
 
-const sidebarToggle = document.querySelector('[data-admin-sidebar-toggle]');
-sidebarToggle?.addEventListener('click', () => {
-  const shell = sidebarToggle.closest('.admin-shell');
-  const collapsed = shell.classList.toggle('admin-sidebar-collapsed');
-  sidebarToggle.setAttribute('aria-expanded', String(!collapsed));
-});
+const sidebarToggle=document.querySelector('[data-admin-sidebar-toggle]');
+if(sidebarToggle){
+ const shell=sidebarToggle.closest('.admin-shell');
+ const mobile=matchMedia('(max-width: 820px)');
+ const setExpanded=expanded=>{
+  shell.classList.toggle('admin-sidebar-collapsed',!expanded);
+  sidebarToggle.setAttribute('aria-expanded',String(expanded));
+ };
+ if(mobile.matches)setExpanded(false);
+ mobile.addEventListener('change',()=>setExpanded(!mobile.matches));
+ sidebarToggle.addEventListener('click',()=>{
+  const expanded=shell.classList.contains('admin-sidebar-collapsed');
+  setExpanded(expanded);
+  if(expanded&&mobile.matches)shell.querySelector('#admin-sidebar nav a')?.focus();
+ });
+ shell.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!event.defaultPrevented&&mobile.matches&&!shell.classList.contains('admin-sidebar-collapsed')){
+   setExpanded(false);
+   sidebarToggle.focus();
+  }
+ });
+}
