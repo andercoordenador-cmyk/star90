@@ -42,7 +42,7 @@ function scope(req){
  const pipeline=req.query.pipeline===undefined?available.find(p=>p.id===salesPipeline)||available[0]:available.find(p=>p.id===req.query.pipeline);
  return {workspace,pipeline,available};
 }
-function snapshot(req,{includeSellers=true}={}){
+export function snapshot(req,{includeSellers=true}={}){
  const {workspace,pipeline,available}=scope(req);
  const q=req.query;
  const filters={workspace:workspace.id,pipeline:pipeline?.id,vendedor:clean(q.vendedor),origem:clean(q.origem),atrasados:q.atrasados==='1'?'1':'',
