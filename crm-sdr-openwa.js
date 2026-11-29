@@ -36,7 +36,8 @@ export async function verifyOpenwaSession(id,token){
  const response=await fetch(sessionUrl(id),{redirect:'error',headers:{'X-API-Key':token},signal:AbortSignal.timeout(8000)});
  if(!response.ok)return false;
  const data=await response.json();
- return data.id===id;
+ if(data.id!==id)return false;
+ return data.status==='connected'?'connected':'disconnected';
 }
 export async function sendOpenwa(channel,recipient,text,token){
  if(!directChat(recipient))throw Object.assign(Error('Contato OpenWA inválido.'),{definite:true});

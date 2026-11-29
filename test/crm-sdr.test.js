@@ -15,10 +15,11 @@ test('OpenWA and SDR preserve signed ingress, tenant scope, stage evidence and o
  const channelKey='openwa-session-test-key';
  const customer='5511999001234';
  const sent=[];
+ let connection='connected';
  const gateway=createServer(async(req,res)=>{
   if(req.method==='GET'){
    res.writeHead(req.headers['x-api-key']===channelKey?200:401,{'Content-Type':'application/json'});
-   return res.end(JSON.stringify({id:req.url.split('/').at(-1),status:'connected'}));
+   return res.end(JSON.stringify({id:req.url.split('/').at(-1),status:connection}));
   }
   let raw='';
   for await(const chunk of req)raw+=chunk;
@@ -32,9 +33,10 @@ test('OpenWA and SDR preserve signed ingress, tenant scope, stage evidence and o
  const port=portServer.address().port;
  await new Promise(resolve=>portServer.close(resolve));
  const base='http://127.0.0.1:'+port;
- const child=spawn(process.execPath,['server.js'],{env:{...process.env,NODE_ENV:'test',TURSO_DATABASE_URL:'',REQUIRE_TURSO:'0',
+ const child=spawn(process.execPath,['--import','./test-support/instagram.mjs','server.js'],{env:{...process.env,NODE_ENV:'test',TURSO_DATABASE_URL:'',REQUIRE_TURSO:'0',
   DATABASE_PATH:database,SESSION_SECRET:'test-session-secret',ADMIN_EMAIL:'owner@example.test',ADMIN_PASSWORD:'Senha-local-90!',
   APP_URL:base,PORT:String(port),OPENAI_API_KEY:'',SDR_DEMO:'1',SDR_TOKEN_KEY:'f3'.repeat(32),
+  META_INSTAGRAM_APP_ID:'737242',META_INSTAGRAM_APP_SECRET:'test-instagram-secret',META_INSTAGRAM_VERIFY_TOKEN:'instagram-webhook-test',
   OPENWA_GATEWAY_URL:'http://127.0.0.1:'+gateway.address().port},stdio:['ignore','pipe','pipe']});
  let logs='';
  child.stdout.on('data',chunk=>logs+=chunk);
@@ -104,6 +106,12 @@ test('OpenWA and SDR preserve signed ingress, tenant scope, stage evidence and o
  assert.match((await admin(kanban(live.lead_id))).html,/Olá, quero saber mais/);
  assert.equal((await admin(path('lead/'+live.lead_id+'/modo'),{mode:'human'})).status,303);
  const channel=db.prepare('SELECT id FROM crm_sdr_channels WHERE external_id=?').get(session).id;
+ connection='disconnected';
+ assert.equal((await admin(path('canais/'+channel+'/verificar'),{})).status,303);
+ assert.match((await admin(path('configuracao'))).html,/Sessão desconectada/);
+ connection='connected';
+ assert.equal((await admin(path('canais/'+channel+'/verificar'),{})).status,303);
+ assert.match((await admin(path('configuracao'))).html,/Sessão conectada/);
  const send={channel,recipient:customer+'@c.us',text:'Vamos conversar sobre seu ambiente?',nonce:randomUUID(),confirm:'yes'};
  assert.equal((await admin(path('lead/'+live.lead_id+'/mensagem'),send)).status,303);
  assert.equal((await admin(path('lead/'+live.lead_id+'/mensagem'),send)).status,303);
@@ -147,4 +155,85 @@ test('OpenWA and SDR preserve signed ingress, tenant scope, stage evidence and o
  assert.equal((await other(path('lead/'+live.lead_id+'/mensagem',workspace),send)).status,404);
  assert.equal(sent.length,1);
  assert.doesNotMatch((await other(create.location)).html,/OpenWA piloto/);
+
+ const kb='/admin/crm/kanban?workspace='+workspace+'&pipeline=moveis-planejados';
+ assert.match((await other(kb+'&novo=1')).html,/Novo lead/);
+ const created=await other('/admin/crm/kanban/novo?workspace='+workspace+'&pipeline=moveis-planejados',{
+  name:'Lead Fictício Beta',company:'Empresa Dois',phone:'11999998111',source:'manual'
+ });
+ const betaLead=new URL(created.location,base).searchParams.get('lead');
+ assert.ok(betaLead);
+ assert.match((await other(created.location)).html,/Lead cadastrado/);
+ assert.match((await other(kb+'&busca=ficticio')).html,/Lead Fictício Beta/);
+ assert.equal((await other(kb+'&lead='+live.lead_id)).status,404);
+
+ const legacyEmail='legacy@example.test';
+ const legacyHash=db.prepare('SELECT password FROM users WHERE email=?').get('owner@example.test').password;
+ db.prepare('INSERT INTO users VALUES(?,?,NULL)').run(legacyEmail,legacyHash);
+ db.prepare("INSERT INTO crm_memberships VALUES ('am-consultoria',?,'admin',1)").run(legacyEmail);
+ db.prepare("INSERT INTO jobs (id,project,kind,data) VALUES (?,NULL,'lead',?)").run('lead:'+betaLead,JSON.stringify({id:betaLead}));
+ const legacy=browser();
+ await legacy('/entrar');
+ await legacy('/entrar',{email:legacyEmail,password:'Senha-local-90!'});
+ const inbox=await legacy('/admin/solicitacoes');
+ assert.equal(inbox.status,200);
+ assert.doesNotMatch(inbox.html,/Lead Fictício Beta|11999998111/);
+ assert.equal((await legacy('/admin/solicitacoes?id='+betaLead)).status,404);
+ assert.equal((await legacy('/admin/solicitacoes/'+betaLead,{action:'start'})).status,404);
+
+ const igStart=await other(path('instagram',workspace),{});
+ const authUrl=new URL(igStart.location);
+ assert.equal(authUrl.hostname,'www.instagram.com');
+ assert.match(authUrl.searchParams.get('scope'),/instagram_business_manage_messages/);
+ const callback=new URL(authUrl.searchParams.get('redirect_uri'));
+ const callbackPath=callback.pathname+'?'+new URLSearchParams({state:authUrl.searchParams.get('state'),code:'test-code'});
+ assert.equal((await other(callbackPath)).status,303);
+ assert.equal((await other(callbackPath)).status,403);
+ const verify=await fetch(base+'/webhooks/sdr/instagram?hub.mode=subscribe&hub.verify_token=instagram-webhook-test&hub.challenge=integration');
+ assert.equal(await verify.text(),'integration');
+
+ const payload=JSON.stringify({object:'instagram',entry:[{id:'8462751',messaging:[
+  {sender:{id:'623123'},recipient:{id:'8462751'},timestamp:Date.now(),message:{mid:'instagram-in-1',text:'Pedido fictício por Instagram'}}
+ ]}]});
+ const signature='sha256='+createHmac('sha256','test-instagram-secret').update(payload).digest('hex');
+ const postIg=key=>fetch(base+'/webhooks/sdr/instagram',{method:'POST',headers:{'Content-Type':'application/json','X-Hub-Signature-256':key},body:payload});
+ assert.equal((await postIg('invalid')).status,401);
+ assert.equal((await postIg(signature)).status,200);
+ assert.equal((await postIg(signature)).status,200);
+ const instagram=db.prepare("SELECT id FROM crm_sdr_channels WHERE platform='instagram' AND workspace_id=?").get(workspace);
+ const incoming=db.prepare("SELECT lead_id,contact_id FROM crm_sdr_messages WHERE channel_id=? AND direction='in'").all(instagram.id);
+ assert.equal(incoming.length,1);
+ const igLead=incoming[0].lead_id;
+ const replies=await other(path('lead/'+igLead+'/mensagem',workspace),{
+  channel:instagram.id,recipient:incoming[0].contact_id,text:'Resposta fictícia',nonce:randomUUID(),confirm:'yes'
+ });
+ assert.match((await other(replies.location)).html,/Mensagem aceita/);
+ assert.equal(db.prepare("SELECT provider_id FROM crm_sdr_messages WHERE channel_id=? AND direction='out'").get(instagram.id).provider_id,'instagram-test-out');
+ const searchable=await other('/admin/crm/sdr?workspace='+workspace+'&canal=instagram&busca=instagram');
+ assert.match(searchable.html,/Resposta fictícia/);
+ assert.match(searchable.html,/caixa=1&amp;canal=instagram&amp;buscaCaixa=instagram/);
+ assert.match((await other(kb+'&lead='+igLead+'&caixa=1&canal=instagram&buscaCaixa=instagram')).html,/Voltar à caixa/);
+ assert.doesNotMatch((await admin('/admin/crm/sdr?workspace=am-consultoria&canal=instagram')).html,/Pedido fictício por Instagram/);
+ db.exec('BEGIN');
+ for(let i=0;i<101;i++){
+  const id=randomUUID(),created=new Date().toISOString(),contact='fixture-'+i;
+  db.prepare('INSERT INTO leads(id,data,created) VALUES(?,?,?)').run(id,JSON.stringify({
+   name:i===0?'João do Histórico':'Contato '+i,phone:i===0?'(11) 98888-0022':''
+  }),created);
+  db.prepare(`INSERT INTO crm_lead_pipeline(workspace_id,lead_id,pipeline_id,stage_id,stage_since)
+   VALUES (?,?,'moveis-planejados','new',?)`).run(workspace,id,created);
+  db.prepare('INSERT INTO crm_sdr_state(workspace_id,lead_id) VALUES (?,?)').run(workspace,id);
+  db.prepare(`INSERT INTO crm_sdr_contacts(workspace_id,channel_id,external_id,lead_id,last_inbound_at)
+   VALUES (?,?,?,?,?)`).run(workspace,instagram.id,contact,id,Date.now());
+  db.prepare(`INSERT INTO crm_sdr_messages(workspace_id,lead_id,channel_id,contact_id,provider_id,direction,body,occurred_at)
+   VALUES (?,?,?,?,?,'in',?,?)`).run(workspace,id,instagram.id,contact,contact,'Conversa fictícia '+i,Date.now());
+ }
+ db.exec('COMMIT');
+ const inboxPath='/admin/crm/sdr?workspace='+workspace+'&canal=instagram';
+ const firstPage=await other(inboxPath);
+ assert.match(firstPage.html,/Próxima página/);
+ assert.doesNotMatch(firstPage.html,/João do Histórico/);
+ assert.match((await other(inboxPath+'&pagina=3')).html,/João do Histórico/);
+ assert.match((await other(inboxPath+'&busca=joao')).html,/João do Histórico/);
+ assert.match((await other(inboxPath+'&busca=11988880022')).html,/João do Histórico/);
 });

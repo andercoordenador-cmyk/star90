@@ -37,6 +37,18 @@ function initializeKanban(root){
  const status=root.querySelector('[data-board-status]');
  const readColumns=()=>new Map([...board.querySelectorAll('[data-column]')].map(column=>[column.dataset.column,column]));
  let columns=readColumns();
+ const stagePicker=root.querySelector('[data-board-stage]');
+ stagePicker?.addEventListener('change',()=>{
+  columns.get(stagePicker.value)?.scrollIntoView({block:'nearest',inline:'start',behavior});
+ });
+ const returnUrl=new URL(location.href);
+ const returnLead=returnUrl.searchParams.get('foco');
+ if(returnLead&&!drawer){
+  returnUrl.searchParams.delete('foco');
+  const card=document.getElementById('lead-'+returnLead)?.querySelector('.kb-card-name');
+  (card||board).focus();
+  history.replaceState(history.state,'',returnUrl);
+ }
  const config=id=>JSON.parse(columns.get(id).dataset.stageConfig);
  let drag=null;
  let draggedCard=null;

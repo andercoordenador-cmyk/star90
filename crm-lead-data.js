@@ -18,7 +18,15 @@ export function linkLead(id=null){
 }
 export const manager=role=>role==='owner'||role==='admin';
 export const canWrite=(member,lead)=>manager(member.role)||(member.role==='sales'&&lead.owner_email===member.email);
-export const sources={site:'Formulário do site',chat_comercial:'Chat comercial',indicacao:'Indicação',outro:'Outra origem',whatsapp:'WhatsApp',openwa:'WhatsApp via OpenWA',instagram:'Instagram'};
+export const sources={manual:'Cadastro manual',site:'Formulário do site',chat_comercial:'Chat comercial',indicacao:'Indicação',outro:'Outra origem',whatsapp:'WhatsApp',openwa:'WhatsApp via OpenWA',instagram:'Instagram'};
+export const normalizeSearch=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+export function matchesLead(lead,search){
+ if(!search)return true;
+ const {name,company,email,phone}=lead.data;
+ const amount=search.replace(/\D/g,'');
+ return normalizeSearch([name,company,email].filter(Boolean).join(' ')).includes(search)||
+  (amount&&/^[0-9+(). -]+$/.test(search)&&[phone,lead.whatsapp].some(number=>String(number??'').replace(/\D/g,'').includes(amount)));
+}
 export const fields={owner_email:'Responsável',next_action:'Próxima ação',follow_up_on:'Prazo da próxima ação',interest:'Produto ou serviço',estimated_cents:'Valor estimado'};
 const sourceName=source=>Object.hasOwn(sources,source)?sources[source]:source||sources.outro;
 const leadQuery=`SELECT c.*,l.created,l.data,s.name AS stage_name,s.kind AS stage_kind,

@@ -70,3 +70,15 @@
   from { color: var(--cream); }
   to { color: var(--gold); }
 }
+
+.entry-hero { display: grid; grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: center; margin-bottom: clamp(2rem, 5vw, 4rem); }
+.entry-hero .entry-intro { margin: 0; }
+.entry-page .entry-hero .entry-intro h1 { max-width: 15ch; font-size: clamp(2.45rem, 5.3vw, 4.6rem); text-wrap: initial; }
+.entry-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .85rem 1rem; margin-top: 1.35rem; }
+.entry-actions .entry-login { color: var(--gold); display: inline-flex; align-items: center; min-height: 44px; }
+.entry-preview { margin: 0; min-width: 0; }
+.entry-preview img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 16px; }
+.entry-preview figcaption { color: var(--muted); font-size: .84rem; margin-top: .65rem; }
+@media (max-width: 760px) {
+  .entry-hero { grid-template-columns: minmax(0, 1fr); }
+}

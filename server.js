@@ -14,7 +14,7 @@ import {parseArgs} from 'node:util';
 import {z} from 'zod';
 import {get,all,run,tx,save,list,enqueue,read} from './db.js';
 import {secret,hash,same,password,verify,validPassword,sessions,recoverAdmin} from './auth.js';
-import {esc,input,area,button,form,layout,landing,entryView,loginView,billInfo,clientSections} from './view.js';
+import {esc,input,area,button,form,layout,landing,entryView,crmDemo,loginView,billInfo,clientSections} from './view.js';
 import {dateOK} from './method.js';
 import {operations} from './operations.js';
 import {startWorker} from './worker.js';
@@ -27,7 +27,7 @@ import {taxAnalysis} from './tax-analysis.js';
 import {cnpjMessages,normalizeCnpj} from './cnpj-lookup.js';
 import {monthlyDeliveries} from './monthly-deliveries.js';
 import {crmRoutes,initializeCrm,linkCrmCompany} from './crm.js';
-import {linkLead} from './crm-lead-data.js';
+import {defaultWorkspace,linkLead} from './crm-lead-data.js';
 import {sdrWebhooks} from './crm-sdr-routes.js';
 import {startSdrWorker} from './crm-sdr.js';
 
@@ -54,7 +54,7 @@ const userLookup=`EXISTS(SELECT 1 FROM crm_scoped_users s WHERE s.email=u.email)
 const destination=user=>user.project?'/cliente':user.crmScoped?'/admin/crm':'/admin';
 app.use((req,res,next)=>{
  res.set('Cache-Control','no-store');
- if(!['/','/metodo'].includes(req.path))res.set('X-Robots-Tag','noindex, nofollow');
+ if(!['/','/metodo','/demonstracao-crm'].includes(req.path))res.set('X-Robots-Tag','noindex, nofollow');
  req.user=req.session.email&&get('SELECT u.email,u.project,'+userLookup,req.session.email);
  // The authenticated document route checks its token after parsing the bounded multipart body.
  const documentUpload=req.path==='/cliente/documentos'&&req.is('multipart/form-data');
@@ -77,19 +77,22 @@ salesChat(app);
 outbound(app);
 const throttle=(limit)=>rateLimit({windowMs:15*60000,limit,message:'Muitas tentativas. Aguarde alguns minutos e tente novamente.'});
 app.get('/metodo',(req,res)=>{res.set('Cache-Control','no-store');res.locals.page('Método STAR Comercial',landing(res.locals.csrf,randomUUID()),{publicPage:true});});
+app.get('/demonstracao-crm',(req,res)=>res.locals.page('Demonstração do CRM STAR 90',crmDemo(res.locals.csrf,randomUUID()),{publicPage:true}));
 const email=z.string().trim().toLowerCase().email().max(254);
 const required=z.string().trim().min(1).max(300);
-const lead=z.object({id:z.uuid(),name:required,company:required,email,phone:z.string().trim().regex(/^[0-9+(). -]{0,30}$/),challenge:z.string().trim().min(8).max(2000),website:z.literal('')});
+const lead=z.object({id:z.uuid(),name:required,company:required,email,phone:z.string().trim().regex(/^[0-9+(). -]{0,30}$/),challenge:z.string().trim().min(8).max(2000),interesse:z.literal('crm').optional(),website:z.literal('')});
 app.post('/contato',throttle(8),(req,res)=>{
  const parsed=lead.safeParse(req.body);
+ if(!parsed.success&&req.body.interesse==='crm')return res.locals.go('/demonstracao-crm','Confira os dados e descreva o que deseja organizar em pelo menos oito caracteres.');
  if(!parsed.success){res.status(422);return res.locals.page('Revise sua solicitação','<section><div class="wrap"><p>Confira o e-mail, telefone e descreva o desafio em pelo menos oito caracteres.</p>'+landing(res.locals.csrf,randomUUID())+'</div></section>');}
  const {id,website,...data}=parsed.data;
  tx(()=>{
   if(!run('INSERT OR IGNORE INTO leads(id,data) VALUES(?,?)',id,JSON.stringify(data)).changes)return;
   linkLead(id);
+  if(data.interesse==='crm')run('UPDATE crm_lead_pipeline SET interest=? WHERE workspace_id=? AND lead_id=?','Demonstração do CRM',defaultWorkspace,id);
   enqueue('lead:'+id,null,'lead',{id});
  });
- res.locals.go('/metodo#conteudo','Solicitação registrada. A consultoria usará seus dados para entrar em contato.');
+ res.locals.go(data.interesse==='crm'?'/demonstracao-crm':'/metodo#conteudo','Solicitação registrada. A equipe STAR 90 entrará em contato.');
 });
 const authPage=(res,title,body)=>res.locals.page(title,`<section><div class="wrap narrow"><h1>${title}</h1>${body}</div></section>`);
 app.get('/',(_req,res)=>res.send(entryView(res.locals.csrf)));

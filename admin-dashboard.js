@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {rateLimit} from 'express-rate-limit';
 import {supportInbox,updateSupportRequest} from './support.js';
 import {all,get,run,tx} from './db.js';
-import {recordInboxEvent} from './crm-lead-data.js';
+import {defaultWorkspace,recordInboxEvent} from './crm-lead-data.js';
 import {open,negotiating} from './finance.js';
 import {dateOK,localDate,today,timeGreeting} from './method.js';
 import {embeddedEnabled} from './video.js';
@@ -40,8 +40,13 @@ function projects(){
 }
 const bills=()=>all(`SELECT b.*,p.name FROM bills b JOIN projects p ON p.id=b.project
  ORDER BY json_extract(b.data,'$.due'),b.id`).map(b=>({...b,data:JSON.parse(b.data)}));
-const leads=()=>all(`SELECT l.*,coalesce(j.status,'pending') AS status FROM leads l
- LEFT JOIN jobs j ON j.id='lead:'||l.id AND j.kind='lead' ORDER BY l.created DESC,l.id`).map(l=>({...l,data:JSON.parse(l.data)}));
+const legacyLeadScope=`FROM leads l JOIN crm_lead_pipeline p ON p.lead_id=l.id AND p.workspace_id=?
+ JOIN crm_memberships m ON m.workspace_id=p.workspace_id AND m.user_email=? AND m.active=1
+ JOIN crm_workspaces w ON w.id=p.workspace_id AND w.active=1
+ JOIN jobs j ON j.id='lead:'||l.id AND j.kind='lead'
+ WHERE (m.role IN ('owner','admin') OR (m.role='sales' AND p.owner_email=m.user_email))`;
+const leads=email=>all(`SELECT l.*,j.status AS status ${legacyLeadScope} ORDER BY l.created DESC,l.id`,defaultWorkspace,email)
+ .map(l=>({...l,data:JSON.parse(l.data)}));
 const meetings=(includePending=false)=>all(`SELECT r.project,r.data,p.name,r.kind FROM records r JOIN projects p ON p.id=r.project
  WHERE r.key='main' AND json_extract(r.data,'$.start') IS NOT NULL AND
  (r.kind='videoCall' OR (?=1 AND r.kind='calendarPending' AND coalesce(json_extract(r.data,'$.completed'),0)=0))
@@ -79,7 +84,7 @@ function meetingRow(m,embedded){
   m.url?link(path+'/reunioes','Acessar reunião','admin-action'):'';
  return detail(m.name,time)+action;
 }
-const requestsInbox=()=>[...leads(),...supportInbox()].sort((a,b)=>b.created.localeCompare(a.created)||b.id.localeCompare(a.id));
+const requestsInbox=email=>[...leads(email),...supportInbox()].sort((a,b)=>b.created.localeCompare(a.created)||b.id.localeCompare(a.id));
 const financeFilters=[['em-aberto','Em aberto'],['pagas','Pagas'],['em-negociacao','Em negociação'],['outros','Outros status']];
 const leadFilters=[['pending','Novas'],['handling','Em atendimento'],['done','Concluídas']];
 const documentDate=new Intl.DateTimeFormat('pt-BR',{
@@ -108,7 +113,7 @@ function overview(req,res){
  const month=day.slice(0,7);
  const monthCount=scheduled.filter(m=>m.start.slice(0,7)===month).length;
  const overdue=openBills.filter(b=>b.status==='overdue'||b.data.due<day);
- const inbox=requestsInbox().filter(l=>l.status==='pending');
+ const inbox=requestsInbox(req.user.email).filter(l=>l.status==='pending');
  const embedded=current.length>0&&embeddedEnabled();
  const diagnostics=all(`SELECT p.id,p.name FROM records r JOIN projects p ON p.id=r.project
   WHERE r.kind='diagnostic' AND r.key='main' AND json_extract(r.data,'$.status')='submitted' ORDER BY p.name LIMIT 5`);
@@ -368,7 +373,8 @@ function finances(req,res){
   `<div class="client-actions">${link('/admin/financeiro/tributos','Análise tributária','button')}${link('#nova','+ Nova cobrança','button')}</div>`);
 }
 function requests(req,res){
- const list=requestsInbox();
+ const list=requestsInbox(req.user.email);
+ if(req.query.id!==undefined&&!list.some(item=>item.id===req.query.id))return res.sendStatus(404);
  const active=choice(leadFilters,req.query.status);
  const filtered=list.filter(l=>l.status===active);
  const selected=filtered.find(l=>l.id===req.query.id)||filtered[0];
@@ -401,6 +407,8 @@ export function adminDashboard(app){
    const changed=updateSupportRequest(req.params.id.slice('suporte:'.length),status);
    return res.locals.go(query('/admin/solicitacoes',{status,id:req.params.id}),changed?'Situação do suporte atualizada.':'A solicitação já foi atualizada ou não está disponível.');
   }
+  const allowed=get(`SELECT 1 ${legacyLeadScope} AND l.id=?`,defaultWorkspace,req.user.email,req.params.id);
+  if(!allowed)return res.sendStatus(404);
   const id='lead:'+req.params.id;
   if(req.body.action==='start'){
    tx(()=>{

@@ -87,12 +87,12 @@ export function crmRoutes(app){
   }).join('');
   const pipelineList=[...grouped.values()].map(pipeline=>
    `<li><div><strong>${esc(pipeline.name)}</strong>${pipeline.stages.length?`<p>${pipeline.stages.map(esc).join(' · ')}</p>`:''}</div></li>`).join('');
-  res.locals.page('CRM',`<section class="admin-content"><div class="wrap">
+  res.locals.page('CRM',`<link rel="stylesheet" href="/crm-sdr.css?v=2"><section class="admin-content"><div class="wrap">
    <div class="admin-heading"><div><h1>CRM</h1><p class="admin-meta">${esc(workspace.name)}</p></div><div class="client-actions"><a class="button" href="/admin/crm/kanban?workspace=${encodeURIComponent(workspace.id)}">Abrir Kanban comercial</a>
    <a class="button" href="/admin/crm/sdr?workspace=${encodeURIComponent(workspace.id)}">Caixa de entrada SDR</a></div></div>
    ${workspaceNav}
    <section aria-labelledby="crm-companies"><h2 id="crm-companies">Empresas</h2>
-    ${companyRows?`<div class="panel admin-table" role="region" aria-labelledby="crm-companies" tabindex="0"><table>
+    ${companyRows?`<div class="panel admin-table crm-company-table" role="region" aria-labelledby="crm-companies" tabindex="0"><table>
      <thead><tr><th scope="col">Empresa</th><th scope="col">Situação</th></tr></thead><tbody>${companyRows}</tbody></table></div>`:
      '<p class="muted">Nenhuma empresa neste workspace.</p>'}
    </section>

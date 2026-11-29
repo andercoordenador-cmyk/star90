@@ -1,10 +1,11 @@
+import {randomUUID} from 'node:crypto';
 import {all,get,run,tx} from './db.js';
 import {dateOK} from './method.js';
 import {rateLimit} from 'express-rate-limit';
-import {fields,sources,manager,canWrite,leadFor,leadForMutation,leadsFor,leadHistory,recordLeadEvent,instant,localDay,priorities,salesPipeline,kanbanPath,kanbanUrl,supportsAlert} from './crm-lead-data.js';
+import {fields,sources,manager,matchesLead,normalizeSearch,canWrite,leadFor,leadForMutation,leadsFor,leadHistory,recordLeadEvent,instant,localDay,priorities,salesPipeline,kanbanPath,kanbanUrl,supportsAlert} from './crm-lead-data.js';
 import {renderKanban,renderKanbanUpdate} from './crm-kanban-view.js';
 import {leadAdvice,askCommercialAi} from './crm-kanban-ai.js';
-import {sdrPipeline} from './crm-sdr-settings.js';
+import {readSdrSettings,sdrPipeline} from './crm-sdr-settings.js';
 import {sdrMessages,sdrAnswers,usage} from './crm-sdr.js';
 
 const defaultLimits={first_hours:24,proposal_hours:72,idle_hours:168,proposal_stage:null};
@@ -46,7 +47,7 @@ function snapshot(req,{includeSellers=true}={}){
  const q=req.query;
  const filters={workspace:workspace.id,pipeline:pipeline?.id,vendedor:clean(q.vendedor),origem:clean(q.origem),atrasados:q.atrasados==='1'?'1':'',
   etapa:clean(q.etapa),inicio:dateOK(q.inicio)&&typeof q.inicio==='string'?q.inicio:'',fim:dateOK(q.fim)&&typeof q.fim==='string'?q.fim:'',
-  alerta:clean(q.alerta,25),visao:q.visao==='lideranca'&&manager(workspace.role)?'lideranca':''};
+  busca:clean(q.busca,120),alerta:clean(q.alerta,25),visao:q.visao==='lideranca'&&manager(workspace.role)?'lideranca':''};
  const now=Date.now(),day=localDay(now,workspace.timezone);
  const allLeads=pipeline?leadsFor(workspace.id,pipeline.id).filter(l=>
   workspace.role!=='sales'||!(req.user.crmScoped||pipeline.id===sdrPipeline)||l.owner_email===req.user.email):[];
@@ -55,11 +56,39 @@ function snapshot(req,{includeSellers=true}={}){
  const displayedStages=stages.filter(s=>!s.archived_at||allLeads.some(l=>l.stage_id===s.id));
  const rows=allLeads.map(lead=>({...lead,reasons:priorities(lead,limits,day,now),
   enteredOn:filters.inicio||filters.fim?localDay(instant(lead.created),workspace.timezone):''}));
- const filtered=rows.filter(l=>(!filters.vendedor||(filters.vendedor==='sem-responsavel'?!l.owner_active:l.owner_email===filters.vendedor))&&
+ const search=normalizeSearch(filters.busca);
+ const filtered=rows.filter(l=>matchesLead(l,search)&&((!filters.vendedor||(filters.vendedor==='sem-responsavel'?!l.owner_active:l.owner_email===filters.vendedor))&&
   (!filters.origem||l.source===filters.origem)&&(!filters.atrasados||Boolean(l.reasons.overdue))&&
-  (!filters.etapa||l.stage_id===filters.etapa)&&(!filters.inicio||l.enteredOn>=filters.inicio)&&(!filters.fim||l.enteredOn<=filters.fim));
- return {workspace,pipeline,available,filters,day,limits,stages:displayedStages,allLeads:rows,filtered,
+  (!filters.etapa||l.stage_id===filters.etapa)&&(!filters.inicio||l.enteredOn>=filters.inicio)&&(!filters.fim||l.enteredOn<=filters.fim)));
+ const inboxBack=q.caixa==='1'?{workspace:workspace.id,canal:clean(q.canal,30),busca:clean(q.buscaCaixa,120),pagina:clean(q.pagina,20)}:null;
+ return {workspace,pipeline,available,filters,inboxBack,day,limits,stages:displayedStages,allLeads:rows,filtered,
   sellers:includeSellers?sellers(workspace.id):[],originOptions:[...new Map(rows.map(l=>[l.source,l.sourceName]))]};
+}
+function createLead(req){
+ const {workspace,pipeline}=scope(req);
+ if(!pipeline)return failure(404,'Funil indisponível.');
+ return tx(()=>{
+  const member=membership(workspace.id,req.user.email);
+  if(!member||!manager(member.role)&&member.role!=='sales')return failure(403,'Sem permissão para criar leads.');
+  const body=req.body;
+  const formFields={name:300,company:300,email:254,phone:40,source:30};
+  if(Object.entries(formFields).some(([field,limit])=>!word(body[field]??'',limit)))return failure(422,'Confira o tamanho dos campos.');
+  const data=Object.fromEntries(Object.entries(formFields).map(([field,limit])=>[field,clean(body[field],limit)]));
+  if(!data.name||!validAddress(data.email)||!validPhone(data.phone)||(!data.email&&!data.phone)||
+   !['manual','indicacao','outro'].includes(data.source))return failure(422,'Informe um nome e pelo menos um contato válido.');
+  const requestedOwner=manager(member.role)?clean(body.owner_email):member.email;
+  if(requestedOwner&&!sellers(workspace.id).some(s=>s.email===requestedOwner))return failure(422,'Selecione um responsável ativo.');
+  const stages=configuredStages(workspace.id,pipeline.id).filter(s=>s.kind==='open'&&!s.archived_at);
+  const entry=pipeline.id===sdrPipeline?readSdrSettings(workspace.id)?.entry:null;
+  const stage=stages.find(s=>s.id===entry)||stages[0];
+  if(!stage)return failure(422,'O funil precisa de uma etapa inicial aberta.');
+  const id=randomUUID(),created=new Date().toISOString();
+  run('INSERT INTO leads(id,data,created) VALUES(?,?,?)',id,JSON.stringify(data),created);
+  run(`INSERT INTO crm_lead_pipeline(workspace_id,lead_id,pipeline_id,stage_id,owner_email,stage_since)
+   VALUES(?,?,?,?,?,?)`,workspace.id,id,pipeline.id,stage.id,requestedOwner||null,created);
+  recordLeadEvent(workspace.id,id,member.email,'edited',{note:'Lead cadastrado no CRM.'});
+  return {id,message:'Lead cadastrado.'};
+ });
 }
 function edit(req,lead,member){
  const body=req.body;
@@ -140,7 +169,11 @@ export function moveLead(req,lead,member,automation){
 }
 function reportOutcome(req,res,result){
  if(req.get('Accept')==='application/json')return res.status(result.status||200).json(result);
- const query={workspace:req.crmWorkspace.id,pipeline:clean(req.query.pipeline),lead:req.params.lead};
+ const filters=req.query;
+ const inboxBack=filters.caixa==='1'?{canal:clean(filters.canal,30),busca:clean(filters.buscaCaixa,120),pagina:clean(filters.pagina,20)}:null;
+ const query={workspace:req.crmWorkspace.id,pipeline:clean(filters.pipeline),lead:req.params.lead,
+  ...Object.fromEntries(['busca','vendedor','origem','atrasados','etapa','inicio','fim','visao','alerta'].map(key=>[key,clean(filters[key])]))};
+ if(inboxBack)Object.assign(query,{caixa:'1',canal:inboxBack.canal,buscaCaixa:inboxBack.busca,pagina:inboxBack.pagina});
  if(result.status===403||result.status===404)return res.sendStatus(result.status);
  req.session.kanbanNotice=result.error||result.message;
  return res.locals.go(kanbanUrl(query));
@@ -179,8 +212,20 @@ export function kanbanRoutes(app){
   if(req.get('X-Star90-Kanban')==='refresh'&&state.pipeline?.id===sdrPipeline&&!selected)
    return res.json(renderKanbanUpdate(res,state,null,[]));
   const notice=req.session.kanbanNotice;
+  state.newLead=req.query.novo==='1';
+  state.newDraft=req.session.kanbanNewDraft;
+  delete req.session.kanbanNewDraft;
   delete req.session.kanbanNotice;
   return renderKanban(res,state,selected,selected?leadHistory(state.workspace.id,selected.lead_id):[],notice);
+ });
+ app.post(kanbanPath+'/novo',(req,res)=>{
+  const result=createLead(req);
+  if(result.status===403||result.status===404)return res.sendStatus(result.status);
+  const {workspace,pipeline}=scope(req);
+  req.session.kanbanNotice=result.error||result.message;
+  if(result.error)req.session.kanbanNewDraft=Object.fromEntries(
+   ['name','company','email','phone','source','owner_email'].map(field=>[field,clean(req.body[field])]));
+  return res.locals.go(kanbanUrl({workspace:workspace.id,pipeline:pipeline.id,lead:result.id,novo:result.error?'1':''}));
  });
  for(const [suffix,apply] of [['editar',edit],['atendimento',contact],['mover',moveLead]]){
   app.post(kanbanPath+'/lead/:lead/'+suffix,(req,res)=>{

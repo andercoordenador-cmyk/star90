@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {all,get,read,run,save,tx} from './db.js';
 import {dateOK,dayDiff,localDate,today} from './method.js';
 import {area,button,esc,input as field} from './view.js';
+import {defaultWorkspace} from './crm-lead-data.js';
 
 const path='/admin/agente-comercial';
 const title='Agente comercial';
@@ -27,13 +28,16 @@ const contactInput=z.object({
 const throttle=rateLimit({windowMs:15*60_000,limit:12,message:'Muitas consultas. Aguarde alguns minutos.'});
 const configured=()=>Boolean(process.env.OPENAI_API_KEY);
 
-function snapshot(){
+function snapshot(email=null){
  return get(`SELECT count(*) AS solicitacoes,
    count(CASE WHEN coalesce(j.status,'pending')='pending' THEN 1 END) AS novas,
    count(CASE WHEN j.status='handling' THEN 1 END) AS emAtendimento,
    count(CASE WHEN j.status='done' THEN 1 END) AS concluidas,
    (SELECT count(*) FROM projects WHERE coalesce(paused,0)=0) AS empresasAtivas
-   FROM leads l LEFT JOIN jobs j ON j.id='lead:'||l.id AND j.kind='lead'`);
+   FROM crm_lead_pipeline p JOIN jobs j ON j.id='lead:'||p.lead_id AND j.kind='lead'
+   WHERE p.workspace_id=? AND (? IS NULL OR EXISTS (SELECT 1 FROM crm_memberships m
+    WHERE m.workspace_id=p.workspace_id AND m.user_email=? AND m.active=1
+     AND (m.role IN ('owner','admin') OR (m.role='sales' AND p.owner_email=m.user_email))))`,defaultWorkspace,email,email);
 }
 
 function automaticPlans(data){
@@ -223,7 +227,7 @@ export function startCommercialPlans(){
 }
 
 export function commercialAgent(app){
- app.get(path,(req,res)=>page(res,snapshot(),{
+ app.get(path,(req,res)=>page(res,snapshot(req.user.email),{
   companyId:typeof req.query.empresaWhatsApp==='string'?req.query.empresaWhatsApp:''
  }));
  app.post(path+'/registrar-contato',(req,res)=>{
@@ -253,7 +257,7 @@ export function commercialAgent(app){
   return res.locals.go(back,saved?'Contato registrado e próxima ação atualizada.':'Selecione uma empresa ativa.');
  });
  app.post(path,throttle,(req,res)=>{
-  const data=snapshot();
+  const data=snapshot(req.user.email);
   const parsed=input.safeParse(req.body);
   if(!parsed.success)return page(res.status(422),data,{notice:'Selecione uma área e use até 2.000 caracteres no objetivo.'});
   const {mode,goal}=parsed.data;
