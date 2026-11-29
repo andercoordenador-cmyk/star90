@@ -1,3 +1,4 @@
+import {agendaAbsencePanel,agendaAbsenceRoutes} from './agenda-absence.js';
 import {randomUUID} from 'node:crypto';
 import {rateLimit} from 'express-rate-limit';
 import {supportInbox,updateSupportRequest} from './support.js';
@@ -341,7 +342,9 @@ function agenda(req,res){
   <summary>${view==='mes'?'Ver calendário do mês':'Ver grade de horários'}</summary>${calendar}</details>`:calendar+cards;
  page(res,'Agenda',`<div class="panel admin-agenda agenda-workspace" data-agenda-view="${view}"${dayFirst?' data-agenda-list-first':''}>${toolbar}
   <div class="admin-agenda-layout">${layout}</div></div>
-  <div id="agendar">${panel('Agendar reunião',picker)}</div>`,link('#agendar','Novo compromisso','button'));
+  <div id="agendar">${panel('Agendar reunião',picker)}</div>
+  <div id="ausencias">${panel('Minhas ausências',agendaAbsencePanel(res,req.user.email))}</div>`,
+  `<div class="client-actions">${link('#ausencias','Marcar ausência','admin-secondary')}${link('#agendar','Novo compromisso','button')}</div>`);
 }
 function projectPicker(url,label,suffix,selected,fields=''){
  const list=projects();
@@ -398,6 +401,7 @@ export function adminDashboard(app){
  app.post(contactsPath,savePortfolioContact);
  app.get(birthdaysPath,portfolioBirthdays);
  app.get('/admin/agenda',agenda);
+ agendaAbsenceRoutes(app);
  app.get('/admin/financeiro',finances);
  app.get('/admin/solicitacoes',requests);
  app.post('/admin/solicitacoes/:id',(req,res)=>{
