@@ -18,7 +18,7 @@ export function linkLead(id=null){
 }
 export const manager=role=>role==='owner'||role==='admin';
 export const canWrite=(member,lead)=>manager(member.role)||(member.role==='sales'&&lead.owner_email===member.email);
-export const sources={site:'Formulário do site',chat_comercial:'Chat comercial',indicacao:'Indicação',outro:'Outra origem'};
+export const sources={site:'Formulário do site',chat_comercial:'Chat comercial',indicacao:'Indicação',outro:'Outra origem',whatsapp:'WhatsApp',openwa:'WhatsApp via OpenWA',instagram:'Instagram'};
 export const fields={owner_email:'Responsável',next_action:'Próxima ação',follow_up_on:'Prazo da próxima ação',interest:'Produto ou serviço',estimated_cents:'Valor estimado'};
 const sourceName=source=>Object.hasOwn(sources,source)?sources[source]:source||sources.outro;
 const leadQuery=`SELECT c.*,l.created,l.data,s.name AS stage_name,s.kind AS stage_kind,

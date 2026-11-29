@@ -4,6 +4,7 @@ import {companyStatus,esc} from './view.js';
 
 import {defaultWorkspace,linkLead,salesPipeline} from './crm-lead-data.js';
 import {kanbanRoutes} from './crm-kanban.js';
+import {sdrRoutes} from './crm-sdr-routes.js';
 const crmPath='/admin/crm';
 const workspaceUrl=(id,company)=>crmPath+'?'+new URLSearchParams(company?{workspace:id,empresa:company}:{workspace:id});
 const stages=[
@@ -53,6 +54,7 @@ export function crmRoutes(app){
   next();
  });
  kanbanRoutes(app);
+ sdrRoutes(app);
  crmActions(app,crmPath,workspaceUrl);
  app.get(crmPath,(req,res)=>{
   const workspace=req.crmWorkspace;
@@ -86,7 +88,8 @@ export function crmRoutes(app){
   const pipelineList=[...grouped.values()].map(pipeline=>
    `<li><div><strong>${esc(pipeline.name)}</strong>${pipeline.stages.length?`<p>${pipeline.stages.map(esc).join(' · ')}</p>`:''}</div></li>`).join('');
   res.locals.page('CRM',`<section class="admin-content"><div class="wrap">
-   <div class="admin-heading"><div><h1>CRM</h1><p class="admin-meta">${esc(workspace.name)}</p></div><a class="button" href="/admin/crm/kanban?workspace=${encodeURIComponent(workspace.id)}">Abrir Kanban comercial</a></div>
+   <div class="admin-heading"><div><h1>CRM</h1><p class="admin-meta">${esc(workspace.name)}</p></div><div class="client-actions"><a class="button" href="/admin/crm/kanban?workspace=${encodeURIComponent(workspace.id)}">Abrir Kanban comercial</a>
+   <a class="button" href="/admin/crm/sdr?workspace=${encodeURIComponent(workspace.id)}">Caixa de entrada SDR</a></div></div>
    ${workspaceNav}
    <section aria-labelledby="crm-companies"><h2 id="crm-companies">Empresas</h2>
     ${companyRows?`<div class="panel admin-table" role="region" aria-labelledby="crm-companies" tabindex="0"><table>

@@ -1,0 +1,199 @@
+import {randomUUID} from 'node:crypto';
+import {all} from './db.js';
+import {area,button,esc,input} from './view.js';
+import {rateLimit} from 'express-rate-limit';
+import {askCommercialAi} from './crm-kanban-ai.js';
+import {canWrite,instant,kanbanUrl,localDay,manager,sources} from './crm-lead-data.js';
+import {automaticEvents,readSdrSettings,sdrStages,trustedEvents} from './crm-sdr-settings.js';
+import {leadSdrState,sdrAnswers,sdrContacts,sdrIdentityLinks,sdrMessages,sdrTasks,usage} from './crm-sdr.js';
+
+export const sdrUrl=(workspace,section='',extra={})=>'/admin/crm/sdr'+(section?'/'+section:'')+'?'+new URLSearchParams({workspace,...extra});
+const hidden=(name,value)=>`<input type="hidden" name="${esc(name)}" value="${esc(value)}">`;
+const select=(name,label,choices,current)=>`<label>${esc(label)}<select name="${esc(name)}">${choices.map(([id,title])=>
+ `<option value="${esc(id)}"${id===current?' selected':''}>${esc(title)}</option>`).join('')}</select></label>`;
+const link=(url,label)=>`<a class="button" href="${esc(url)}">${esc(label)}</a>`;
+const labels={whatsapp:sources.whatsapp,instagram:sources.instagram,openwa:sources.openwa};
+const stamp=(value,tz)=>new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:tz}).format(value);
+const members=id=>all("SELECT user_email,role FROM crm_memberships WHERE workspace_id=? AND active=1 ORDER BY user_email",id);
+const sdrRoles=[['sales','Vendedor'],['reader','Leitura'],['admin','Gestor']];
+const channelRows=(id)=>all('SELECT id,platform,label,external_id,enabled,mode,secret IS NOT NULL AS configured FROM crm_sdr_channels WHERE workspace_id=? ORDER BY platform,label',id);
+function page(req,res,title,content){
+ const {id,name,role}=req.crmWorkspace,settings=readSdrSettings(id);
+ res.locals.page(title,`<link rel="stylesheet" href="/crm-sdr.css"><section class="admin-content"><div class="wrap sdr-page">
+  <div class="admin-heading"><div><a href="/admin/crm?workspace=${encodeURIComponent(id)}">CRM</a><h1>${esc(title)}</h1><p class="muted">${esc(name)}</p></div></div>
+  <nav class="sdr-actions" aria-label="Comercial">${link(sdrUrl(id),'Caixa de entrada')}
+   ${settings?link(kanbanUrl({workspace:id,pipeline:settings.pipeline}),'Funil de móveis planejados'):''}
+   ${manager(role)?link(sdrUrl(id,'configuracao'),'Configuração')+link(sdrUrl(id,'indicadores'),'Indicadores do SDR'):''}</nav>
+  ${content}</div></section>`);
+}
+export function sdrHome(req,res,settings,demo){
+ const {id,role,timezone}=req.crmWorkspace;
+ if(!settings)return page(req,res,'Caixa de entrada',
+  manager(role)?res.locals.form(sdrUrl(id,'instalar'),button('Instalar modelo de móveis planejados'),'panel admin-panel'):'<p>O gestor pode configurar o atendimento neste workspace.</p>');
+ const channel=Object.hasOwn(labels,req.query.canal)?req.query.canal:'';
+ const ownerOnly=role==='sales';
+ const rows=all(`SELECT l.data,p.lead_id,p.owner_email,s.mode,s.opted_out_at,s.summary,c.platform,m.occurred_at,m.body
+  FROM crm_sdr_state s JOIN crm_lead_pipeline p ON p.workspace_id=s.workspace_id AND p.lead_id=s.lead_id
+  JOIN leads l ON l.id=p.lead_id
+  JOIN crm_sdr_messages m ON m.workspace_id=s.workspace_id AND m.id=(SELECT m2.id FROM crm_sdr_messages m2
+   JOIN crm_sdr_channels c2 ON c2.workspace_id=m2.workspace_id AND c2.id=m2.channel_id
+   WHERE m2.workspace_id=s.workspace_id AND m2.lead_id=s.lead_id AND (?='' OR c2.platform=?) ORDER BY m2.id DESC LIMIT 1)
+  JOIN crm_sdr_channels c ON c.workspace_id=m.workspace_id AND c.id=m.channel_id
+  WHERE s.workspace_id=? AND (?=0 OR p.owner_email=?) ORDER BY m.id DESC LIMIT 100`,channel,channel,id,Number(ownerOnly),req.user.email);
+ const messages=rows.map(row=>`<li><div><a href="${esc(kanbanUrl({workspace:id,pipeline:settings.pipeline,lead:row.lead_id}))}">${esc(JSON.parse(row.data).name)}</a>
+ <span class="muted"> · ${esc(labels[row.platform])} · ${esc(stamp(row.occurred_at,timezone))}</span>
+ <p>${esc(row.body.slice(0,220))}</p></div><span>${row.opted_out_at?'Contato bloqueado':row.mode==='human'?'Atendimento humano':'SDR'}</span></li>`).join('');
+ page(req,res,'Caixa de entrada',`<form method="get" class="sdr-actions">${hidden('workspace',id)}
+  ${select('canal','Canal',[['','Todos'],...Object.entries(labels)],channel)}${button('Filtrar')}</form>
+  ${messages?`<ul class="admin-list sdr-inbox">${messages}</ul>`:'<p class="muted">Nenhuma conversa neste filtro.</p>'}
+  ${demo&&manager(role)?`<details class="panel admin-panel"><summary>Simular mensagem recebida</summary>
+   ${res.locals.form(sdrUrl(id,'demo'),select('platform','Canal',Object.entries(labels),'openwa')+
+   input('contact','Identificador fictício','5511999999999')+area('text','Mensagem')+button('Simular'),'sdr-form')}</details>`:''}`);
+}
+export function sdrSettingsPage(req,res,options){
+ const {id}=req.crmWorkspace,{settings,wa,nonce,ig,openwa,canProvision,invite}=options;
+ const editor=settings?settingsEditor(res,id,settings):res.locals.form(sdrUrl(id,'instalar'),button('Instalar modelo de móveis planejados'),'panel admin-panel');
+ const channels=settings?channelRows(id).map(row=>`<li><div><strong>${esc(row.label)}</strong><p>${esc(labels[row.platform])}
+ · ${row.mode==='demo'?'Demonstração':row.enabled?'Ativo':row.configured?'Pausado':'Conexão pendente'}</p></div>
+ ${row.configured||row.mode==='demo'?res.locals.form(sdrUrl(id,'canais/'+row.id),hidden('enabled',row.enabled?'0':'1')+button(row.enabled?'Pausar':'Ativar'),'sdr-actions'):''}</li>`).join(''):'';
+ const openwaForm=openwa?res.locals.form(sdrUrl(id,'openwa'),input('label','Nome do canal','','text',false)+
+  input('session','ID da sessão')+
+  '<label>Chave de API da sessão<input type="password" name="token" maxlength="512" autocomplete="new-password" required></label>'+
+  '<label>Segredo de assinatura do webhook<input type="password" name="webhook" maxlength="512" autocomplete="new-password" required></label>'+
+  button('Salvar canal OpenWA'),'sdr-form'):'<p class="muted">Configure OPENWA_GATEWAY_URL e SDR_TOKEN_KEY no servidor.</p>';
+ const metaWa=wa?`<details><summary>Conectar WhatsApp Business pela Meta</summary>
+  ${res.locals.form(sdrUrl(id,'whatsapp'),hidden('nonce',nonce)+hidden('business','')+hidden('phone','')+hidden('code','')+
+    '<label>PIN do número, se for registrar agora<input name="pin" type="password" pattern="[0-9]{6}" inputmode="numeric" maxlength="6" autocomplete="off"></label>'+
+    `<button type="button" class="button" data-sdr-meta data-app="${esc(wa.app)}" data-config="${esc(wa.config)}" data-version="${esc(wa.version)}">Conectar com a Meta</button><p role="status" data-meta-status></p>`,'sdr-form')}
+  </details>`:'';
+ const metaIg=ig?res.locals.form(sdrUrl(id,'instagram'),button('Conectar Instagram profissional'),'sdr-actions'):'<p class="muted">Instale o aplicativo Meta para conectar o Instagram profissional.</p>';
+ const memberList=members(id).map(m=>`<li>${esc(m.user_email)} · ${esc(m.role==='owner'?'Proprietário':sdrRoles.find(r=>r[0]===m.role)?.[1])}</li>`).join('');
+ page(req,res,'Configuração do SDR',`<script src="/crm-sdr.js" defer></script>
+  ${settings?`<section class="panel admin-panel"><h2>Canais</h2>${channels?`<ul class="admin-list">${channels}</ul>`:''}
+   <details open><summary>Conectar WhatsApp via OpenWA</summary>
+    <p>No gateway, vincule o aparelho e cadastre <code>/webhooks/sdr/openwa</code> do seu domínio para o evento <code>message.received</code>. Use o mesmo segredo de assinatura no gateway e nesta tela.</p>
+    ${openwaForm}</details>${metaWa}${metaIg}</section>`:''}${editor}
+  <section class="panel admin-panel"><h2>Equipe</h2>
+   ${invite?`<label>Link individual para definir a senha<input readonly value="${esc(invite)}"></label><p>O link expira em 72 horas.</p>`:''}
+   <ul>${memberList}</ul>
+   ${res.locals.form(sdrUrl(id,'usuario'),input('email','E-mail','','email')+select('role','Permissão',sdrRoles,'sales')+button('Criar acesso'),'sdr-form')}</section>
+  ${canProvision?`<details class="panel admin-panel"><summary>Criar workspace de cliente</summary>
+   ${res.locals.form(sdrUrl(id,'empresa'),input('company','Nome da empresa')+input('email','E-mail do proprietário','','email')+
+    button('Criar workspace'),'sdr-form')}</details>`:''}`);
+}
+function settingsEditor(res,id,settings){
+ const stages=sdrStages(id,settings.pipeline),days=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+ const stageRows=stages.map((s,index)=>`<div class="sdr-stage-row" data-sdr-stage data-id="${esc(s.id)}">
+  <label>Ordem<input data-order type="number" min="1" max="25" required value="${index+1}"></label>
+  <label>Nome da etapa<input data-stage-name required maxlength="70" value="${esc(s.name)}"></label></div>`).join('');
+ const question=q=>`<div class="sdr-question" data-sdr-question>
+  <label>Campo<input data-key required pattern="[a-z][a-z0-9_]{0,31}" value="${esc(q.id)}"></label>
+  <label>Pergunta<input data-question required maxlength="250" value="${esc(q.label)}"></label>
+  <label>Respostas compatíveis, separadas por vírgula<input data-allowed value="${esc(q.allowed.join(', '))}"></label>
+  <label class="sdr-check"><input data-required type="checkbox"${q.required?' checked':''}> Obrigatória</label>
+  <button type="button" class="button" data-remove-question>Remover pergunta</button></div>`;
+ const mapping=(group,rules)=>Object.entries(group).map(([event,title])=>select(event,title,[
+  ['', 'Sem transição'],...stages.filter(s=>s.kind===(event==='won'?'won':event==='lost'?'lost':'open')).map(s=>[s.id,s.name])
+ ],rules[event])).join('');
+ return `<section class="panel admin-panel"><h2>Atendimento e funil</h2>
+  ${res.locals.form(sdrUrl(id,'salvar'),hidden('version',settings.version)+hidden('settings','')+hidden('stages','')+
+  `<label class="sdr-check"><input name="auto" type="checkbox"${settings.auto?' checked':''}> Ativar respostas e regras automáticas</label>
+   <label class="sdr-check"><input name="always" type="checkbox"${settings.always?' checked':''}> Atender 24 horas, todos os dias</label>
+   <div class="sdr-actions">${input('start','Início do atendimento',settings.start,'time')}${input('end','Fim do atendimento',settings.end,'time')}
+   <label>Prazo para follow-up sem resposta (horas)<input type="number" name="followupHours" min="1" max="720" required value="${settings.followupHours}"></label>
+   ${select('owner','Responsável padrão',[['','Sem responsável'],...members(id).filter(m=>m.role!=='reader').map(m=>[m.user_email,m.user_email])],settings.owner)}</div>
+   <fieldset><legend>Dias de atendimento</legend><div class="sdr-actions">${days.map((day,i)=>`<label class="sdr-check"><input type="checkbox" name="days" value="${i}"${settings.days.includes(i)?' checked':''}> ${day}</label>`).join('')}</div></fieldset>
+   ${area('knowledge','Base de conhecimento da empresa',settings.knowledge,false)}
+   <details open><summary>Etapas</summary>${select('entry','Etapa para novos leads',stages.filter(s=>s.kind==='open').map(s=>[s.id,s.name]),settings.entry)}<div data-sdr-stages>${stageRows}</div><button type="button" class="button" data-add-stage>Adicionar etapa</button></details>
+   <details><summary>Perguntas de qualificação</summary><div data-sdr-questions>${settings.questions.map(question).join('')}</div>
+    <template data-question-template>${question({id:'',label:'',allowed:[],required:true})}</template><button type="button" class="button" data-add-question>Adicionar pergunta</button></details>
+   <details><summary>Movimentações autorizadas</summary><div data-sdr-rules>${mapping(automaticEvents,settings.rules)}</div>
+    <h3>Eventos confirmados pela equipe</h3><div data-sdr-trusted>${mapping(trustedEvents,settings.trusted)}</div></details>`+
+    button('Salvar configuração'),'sdr-form sdr-config')}
+  <p><a href="${esc(kanbanUrl({workspace:id,pipeline:settings.pipeline,visao:'lideranca'}))}">Editar prazos de primeiro contato, propostas e inatividade</a></p></section>`;
+}
+export function sdrLeadPanel(res,state,lead){
+ const {id,timezone}=state.workspace,leadId=lead.lead_id;
+ const sdr=leadSdrState(id,leadId);
+ if(!sdr)return '';
+ const read=readSdrSettings(id);
+ const write=canWrite(state.workspace,lead);
+ const action=key=>sdrUrl(id,'lead/'+leadId+'/'+key);
+ const messages=sdrMessages(id,leadId),answers=sdrAnswers(id,leadId),tasks=sdrTasks(id,leadId);
+ const contacts=sdrContacts(id,leadId).filter(c=>c.enabled);
+ const statuses={accepted:'Aceita pelo canal',sending:'Enviando',failed:'Recusada',uncertain:'Sem confirmação',received:'Recebida'};
+ const links=sdrIdentityLinks(id,leadId,state.workspace.role==='sales'?state.workspace.email:null);
+ return `<section class="sdr-lead"><h3>Atendimento nos canais</h3>
+  <p>${sdr.opted_out_at?'Cliente pediu para interromper o contato.':sdr.mode==='human'?'Atendimento humano':'SDR ativo para o lead'}</p>
+  ${sdr.summary?`<p class="kb-pre">${esc(sdr.summary)}</p>`:''}
+  ${write&&!sdr.opted_out_at?res.locals.form(action('modo'),hidden('mode',sdr.mode==='human'?'sdr':'human')+
+   button(sdr.mode==='human'?'Reativar SDR':'Assumir atendimento'),'sdr-actions'):''}
+  <h4>Qualificação</h4>${answers.length?`<ul>${answers.map(a=>`<li>${esc(read?.questions.find(q=>q.id===a.field)?.label||a.field)} ${esc(a.value)}
+   ${messages.some(m=>m.id===a.message_id)?`<a href="#sdr-msg-${a.message_id}">Mensagem ${a.message_id}</a>`:`(mensagem ${a.message_id})`}</li>`).join('')}</ul>`:'<p class="muted">Sem respostas registradas.</p>'}
+  <h4>Tarefas</h4>${tasks.length?`<ul class="kb-timeline">${tasks.map(t=>`<li>${esc(t.title)} · ${esc(stamp(t.due_at,timezone))}
+   ${t.completed_at?' · Concluída':write?res.locals.form(action('tarefa'),hidden('task',t.id)+button('Concluir'),'sdr-actions'):''}</li>`).join('')}</ul>`:'<p class="muted">Sem tarefas.</p>'}
+  ${write&&!sdr.opted_out_at?contacts.map(c=>messageForm(res,c,action)).join(''):''}
+  ${write?`<details><summary>Confirmar evento comercial</summary>${res.locals.form(action('evento'),hidden('version',lead.version)+
+    select('event','Evento',Object.entries(trustedEvents),'meeting')+area('note','Evidência ou referência')+
+    input('appointment','Data e hora da reunião','','datetime-local',false)+input('reason','Motivo da perda','','text',false)+
+    input('final','Valor final em reais','','text',false)+input('closed_on','Data de fechamento','','date',false)+button('Registrar e mover'),'kb-form')}</details>`:''}
+  ${write?`<details><summary>Vincular outra conversa da mesma pessoa</summary>${res.locals.form(action('identidade'),
+   input('related','Código do outro lead')+area('note','Como confirmou a identidade?')+button('Confirmar identidade'),'kb-form')}<p>Identificador deste lead <code>${esc(leadId)}</code></p></details>`:''}
+  ${links.length?`<ul>${links.map(l=>`<li><a href="${esc(kanbanUrl({workspace:id,pipeline:lead.pipeline_id,lead:l.lead_id}))}">Abrir conversa vinculada</a> · ${esc(l.note)}</li>`).join('')}</ul>`:''}
+  <h4>Mensagens recentes</h4><ol class="kb-timeline">${messages.map(m=>`<li id="sdr-msg-${m.id}"><strong>${m.direction==='in'?'Cliente':esc(m.actor)} · ${esc(labels[m.platform])}</strong>
+   <span>${esc(stamp(m.occurred_at,timezone))} · ${esc(statuses[m.status])}</span><p class="kb-pre">${esc(m.body)}</p></li>`).join('')}</ol></section>`;
+}
+function messageForm(res,c,action){
+ const identifiers=hidden('channel',c.channel_id)+hidden('recipient',c.external_id);
+ const confirm='<label class="sdr-check"><input name="confirm" value="yes" type="checkbox" required> Revisei a mensagem e confirmo o envio.</label>';
+ return `<details><summary>Responder por ${esc(c.label)}</summary>
+  ${res.locals.form(action('mensagem'),identifiers+hidden('nonce',randomUUID())+area('text','Mensagem')+confirm+button('Enviar mensagem'),'kb-form')}
+  ${c.platform==='whatsapp'?`<details><summary>Enviar modelo aprovado</summary>
+    ${res.locals.form(action('autorizacao'),identifiers+area('note','Evidência de autorização do contato')+button('Registrar autorização'),'kb-form')}
+    ${res.locals.form(action('mensagem'),identifiers+hidden('nonce',randomUUID())+input('template','Nome do modelo')+
+     input('language','Idioma','pt_BR')+confirm+button('Enviar modelo'),'kb-form')}</details>`:''}</details>`;
+}
+
+export const sdrMetricsLimit=rateLimit({windowMs:60000,limit:6});
+export async function sdrMetricsPage(req,res,settings,explain=false){
+ const {id,timezone}=req.crmWorkspace;
+ if(!settings)return page(req,res,'Indicadores do SDR','<p>Instale o modelo na configuração do SDR.</p>');
+ const day=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)?value:'';
+ const start=day(req.query.inicio)||localDay(Date.now()-30*86400000,timezone);
+ const end=day(req.query.fim)||localDay(Date.now(),timezone);
+ const channel=Object.hasOwn(labels,req.query.canal)?req.query.canal:'';
+ const seller=members(id).find(m=>m.user_email===req.query.vendedor)?.user_email||'';
+ const rows=all(`SELECT l.created,l.data,p.lead_id,p.owner_email,s.first_reply_at,s.qualified_at,s.booked_at
+  FROM crm_sdr_state s JOIN crm_lead_pipeline p ON p.workspace_id=s.workspace_id AND p.lead_id=s.lead_id
+  JOIN leads l ON l.id=p.lead_id WHERE s.workspace_id=? AND p.pipeline_id=? AND (?='' OR p.owner_email=?)
+  AND (?='' OR json_extract(l.data,'$.source')=?) ORDER BY l.created DESC`,id,settings.pipeline,seller,seller,channel,channel)
+  .filter(r=>{const date=localDay(instant(r.created),timezone);return date>=start&&date<=end;});
+ const qualified=rows.filter(r=>r.qualified_at),booked=qualified.filter(r=>r.booked_at),replies=rows.filter(r=>r.first_reply_at);
+ const minutes=replies.length?Math.round(replies.reduce((sum,r)=>sum+Math.max(0,r.first_reply_at-instant(r.created)),0)/replies.length/60000):null;
+ const percent=(a,b)=>b?new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1}).format(a/b):'Sem base';
+ const totals=all('SELECT metric,SUM(units) AS total FROM crm_sdr_usage WHERE workspace_id=? AND day BETWEEN ? AND ? GROUP BY metric',id,start,end);
+ const filters={inicio:start,fim:end,canal:channel,vendedor:seller};
+ const interpretation=explain?await askCommercialAi('Explique os indicadores calculados em até três frases. Distinga o número de leads com resposta da base total. Aponte dados insuficientes quando aplicável. Não calcule números novos.',
+  {primeiraRespostaMinutos:minutes,total:rows.length,comResposta:replies.length,qualificados:qualified.length,agendados:booked.length,
+   taxaQualificacao:percent(qualified.length,rows.length),taxaAgendamento:percent(booked.length,qualified.length)},
+  ({tokens})=>{usage(id,'ai_requests');usage(id,'ai_tokens',tokens);}):'';
+ if(explain&&!members(id).some(m=>m.user_email===req.user.email&&manager(m.role)))return res.sendStatus(403);
+ const aiSection=res.locals.form(sdrUrl(id,'indicadores',filters),button('Explicar indicadores com IA'),'sdr-actions')+
+  (explain?`<p role="status">${esc(interpretation||'IA indisponível. Os totais calculados no CRM estão acima.')}</p>`:'');
+ const metrics={ai_requests:'Chamadas de IA',ai_tokens:'Tokens de IA',message_attempts:'Tentativas de envio',messages_sent:'Mensagens aceitas',messages_received:'Mensagens recebidas'};
+ page(req,res,'Indicadores do SDR',`<form method="get" class="sdr-actions">${hidden('workspace',id)}
+  ${input('inicio','Entrada a partir de',start,'date')}${input('fim','Entrada até',end,'date')}
+  ${select('canal','Canal',[['','Todos'],...Object.entries(labels)],channel)}
+  ${select('vendedor','Responsável',[['','Todos'],...members(id).map(m=>[m.user_email,m.user_email])],seller)}${button('Aplicar filtros')}</form>
+  <dl class="panel admin-panel sdr-stats"><div><dt>Tempo médio de primeira resposta</dt><dd>${minutes===null?'Sem resposta':minutes+' min'}</dd><small>${replies.length} leads com resposta</small></div>
+  <div><dt>Taxa de qualificação</dt><dd>${percent(qualified.length,rows.length)}</dd><small>${qualified.length} de ${rows.length} leads</small></div>
+  <div><dt>Taxa de agendamento</dt><dd>${percent(booked.length,qualified.length)}</dd><small>${booked.length} de ${qualified.length} qualificados</small></div></dl>
+  ${aiSection}
+  <section class="panel admin-panel"><h2>Prioridades e gargalos</h2>
+   <p><a href="${esc(kanbanUrl({workspace:id,pipeline:settings.pipeline,visao:'lideranca',vendedor:seller,origem:channel,inicio:start,fim:end}))}">Abrir alertas no Kanban</a></p></section>
+  <section class="panel admin-panel"><h2>Consumo da empresa</h2><p class="muted">Totais do workspace no período, em UTC.</p>
+   <ul>${totals.map(u=>`<li>${esc(metrics[u.metric]||u.metric)} · ${u.total}</li>`).join('')||'<li>Sem consumo registrado.</li>'}</ul></section>
+  <section class="panel admin-panel"><h2>Leads que compõem os indicadores</h2><ul>${rows.map(r=>`<li>
+   <a href="${esc(kanbanUrl({workspace:id,pipeline:settings.pipeline,lead:r.lead_id}))}">${esc(JSON.parse(r.data).name)}</a>
+   · ${r.booked_at?'Agendamento registrado':r.qualified_at?'Qualificado':r.first_reply_at?'Respondido':'Aguardando resposta'}</li>`).join('')||'<li>Sem leads no período.</li>'}</ul></section>`);
+}

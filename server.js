@@ -28,6 +28,8 @@ import {cnpjMessages,normalizeCnpj} from './cnpj-lookup.js';
 import {monthlyDeliveries} from './monthly-deliveries.js';
 import {crmRoutes,initializeCrm,linkCrmCompany} from './crm.js';
 import {linkLead} from './crm-lead-data.js';
+import {sdrWebhooks} from './crm-sdr-routes.js';
+import {startSdrWorker} from './crm-sdr.js';
 
 const app=express();
 const base=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000';
@@ -41,15 +43,19 @@ app.get('/healthz',(_req,res)=>{
 app.use(express.static('public',{index:false,setHeaders(res,file){
  if(file.endsWith('/marca-01.webp'))res.setHeader('Cache-Control','public, max-age=86400');
 }}));
+sdrWebhooks(app,express);
 app.use(express.urlencoded({extended:false,limit:'48kb',parameterLimit:180}));
 app.post('/webhooks/asaas',express.json({limit:'64kb'}),handleWebhook);
 app.post('/webhooks/jaas/settings',express.json({limit:'8kb'}),videoRoomSettings);
 app.use('/api/chat-comercial',express.json({limit:'8kb'}));
 app.use(sessions());
+const userLookup=`EXISTS(SELECT 1 FROM crm_scoped_users s WHERE s.email=u.email) AS crmScoped
+ FROM users u WHERE u.email=?`;
+const destination=user=>user.project?'/cliente':user.crmScoped?'/admin/crm':'/admin';
 app.use((req,res,next)=>{
  res.set('Cache-Control','no-store');
  if(!['/','/metodo'].includes(req.path))res.set('X-Robots-Tag','noindex, nofollow');
- req.user=req.session.email&&get('SELECT email,project FROM users WHERE email=?',req.session.email);
+ req.user=req.session.email&&get('SELECT u.email,u.project,'+userLookup,req.session.email);
  // The authenticated document route checks its token after parsing the bounded multipart body.
  const documentUpload=req.path==='/cliente/documentos'&&req.is('multipart/form-data');
  if(req.method==='POST'&&!documentUpload&&(!req.session.csrf||!same(req.body?._csrf,req.session.csrf))) return res.status(403).send('Sessão do formulário expirada. Recarregue a página.');
@@ -88,7 +94,7 @@ app.post('/contato',throttle(8),(req,res)=>{
 const authPage=(res,title,body)=>res.locals.page(title,`<section><div class="wrap narrow"><h1>${title}</h1>${body}</div></section>`);
 app.get('/',(_req,res)=>res.send(entryView(res.locals.csrf)));
 app.get('/entrar',(req,res)=>{
- if(req.user)return res.redirect(req.user.project?'/cliente':'/admin');
+ if(req.user)return res.redirect(destination(req.user));
  const notice=req.session.notice;
  delete req.session.notice;
  res.send(loginView(res.locals.csrf,notice));
@@ -96,12 +102,12 @@ app.get('/entrar',(req,res)=>{
 const dummy=await password(secret());
 app.post('/entrar',throttle(12),async(req,res)=>{
  const address=email.safeParse(req.body.email);
- const user=address.success&&get('SELECT * FROM users WHERE email=?',address.data);
+ const user=address.success&&get('SELECT u.email,u.project,u.password,'+userLookup,address.data);
  if(!await verify(user?.password||dummy,String(req.body.password||'').slice(0,300))||!user) return res.locals.go('/entrar','Confira o e-mail e a senha.');
  const returnTo=req.session.returnTo;
  await new Promise((resolve,reject)=>req.session.regenerate(e=>e?reject(e):resolve()));
  req.session.email=user.email;
- res.locals.go(user.project?(returnTo||'/cliente'):'/admin');
+ res.locals.go(user.project?(returnTo||'/cliente'):destination(user));
 });
 app.post('/sair',(req,res,next)=>req.session.destroy(e=>e?next(e):res.clearCookie('star90.sid').redirect(303,'/entrar')));
 function issue(address,project,kind,send=true){
@@ -160,7 +166,7 @@ const auth=(req,res,next)=>{
  if(req.originalUrl==='/cliente/videochamada'||/^\/cliente\/financeiro\/[a-f0-9-]{36}\?retorno=1$/.test(req.originalUrl))req.session.returnTo=req.originalUrl;
  res.redirect('/entrar');
 };
-const admin=(req,res,next)=>req.user&&!req.user.project?next():res.sendStatus(403);
+const admin=(req,res,next)=>req.user&&!req.user.project&&(!req.user.crmScoped||/^\/crm(?:\/|$)/.test(req.path))?next():res.sendStatus(403);
 const project=(req,res,next)=>{
  const id=req.params.id||req.user?.project;
  if(!req.user||(req.user.project&&req.user.project!==id))return res.sendStatus(403);
@@ -170,7 +176,7 @@ const project=(req,res,next)=>{
  next();
 };
 app.use('/admin',auth,admin);
-app.use('/cliente',auth,(req,res,next)=>req.user.project?project(req,res,next):res.redirect('/admin'));
+app.use('/cliente',auth,(req,res,next)=>req.user.project?project(req,res,next):res.redirect(destination(req.user)));
 adminDashboard(app);
 crmRoutes(app);
 monthlyDeliveries(app);
@@ -331,6 +337,7 @@ app.listen(port,args.host||process.env.HOST||'127.0.0.1',()=>console.log('STAR 9
 function startBackgroundWork(){
  startWorker();
  startCommercialPlans();
+ startSdrWorker();
 }
 if(process.env.NODE_ENV==='production')setTimeout(startBackgroundWork,5000).unref();
 else startBackgroundWork();

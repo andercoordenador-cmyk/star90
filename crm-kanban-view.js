@@ -1,3 +1,5 @@
+import {sdrLeadPanel,sdrUrl} from './crm-sdr-view.js';
+import {sdrPipeline} from './crm-sdr-settings.js';
 import {area,button,currency,esc,input} from './view.js';
 import {localDate} from './method.js';
 import {alertKeys,canWrite,fields,instant,kanbanPath,kanbanUrl,manager,sources,supportsAlert} from './crm-lead-data.js';
@@ -61,6 +63,7 @@ function leadDrawer(res,state,lead,history,notice){
   const d=event.data;
   const title=event.kind==='stage'?`${d.from} → ${d.to}`:event.kind==='contact'?`Atendimento por ${d.channel}`:event.kind==='inbox'?'Fila de solicitações':'Dados atualizados';
   return `<li><strong>${esc(title)}</strong><span>${esc(humanDate(event.occurred_at,state.workspace.timezone))} · ${esc(event.actor_email)}</span>
+   ${d.evidence?.messageId?`<p><a href="#sdr-msg-${Number(d.evidence.messageId)}">Mensagem de evidência ${Number(d.evidence.messageId)}</a></p>`:d.evidence?.note?`<p>${esc(d.evidence.note)}${d.evidence.appointment?' · '+esc(d.evidence.appointment):''}</p>`:''}
    ${d.note?`<p>${esc(d.note)}</p>`:''}${d.commitment?`<p>Compromisso · ${esc(d.commitment)}${d.followUp?' · '+esc(localDate(d.followUp)):''}</p>`:''}
    ${d.proposalReply?'<p>Resposta do cliente à proposta registrada.</p>':''}${d.reason?`<p>Motivo · ${esc(d.reason)}</p>`:''}${d.origin==='assistant'?'<p>Movimento sugerido pela IA e confirmado pelo usuário.</p>':''}</li>`;
  }).join('');
@@ -73,6 +76,7 @@ function leadDrawer(res,state,lead,history,notice){
   <section><h3>Observações</h3><p class="kb-pre">${display(lead.notes)}</p>
    ${lead.data.challenge?`<h3>Solicitação original</h3><p class="kb-pre">${esc(lead.data.challenge)}</p>`:''}</section>
   ${canWrite(state.workspace,lead)?editor(res,state,lead):''}
+  ${lead.pipeline_id===sdrPipeline?sdrLeadPanel(res,state,lead):''}
   <section><h3>Assistente comercial</h3><p class="muted">Ao analisar, o contexto registrado do lead pode ser processado pela OpenAI.</p>${res.locals.form(leadAction(state,lead,'assistente'),button('Analisar lead'),'kb-ai-form')}
    <p data-ai-status role="status"></p><div data-ai-output hidden>
     <p data-ai-source class="muted"></p><h4>Resumo do histórico</h4><p class="kb-pre" data-ai-summary></p>
@@ -102,7 +106,9 @@ function column(state,stage,leads,index){
      ${lead.data.company?`<p>${esc(lead.data.company)}</p>`:''}
     </div></div>
     <dl class="kb-card-meta"><div><dt>Estimado</dt><dd class="kb-card-value">${esc(moneyText(lead.estimated_cents))}</dd></div>
-     <div><dt>Responsável</dt><dd class="kb-card-owner" title="${esc(lead.owner_active?lead.owner_email:'Sem responsável')}">${lead.owner_active?esc(lead.owner_email):'Sem responsável'}</dd></div></dl>
+     <div><dt>Responsável</dt><dd class="kb-card-owner" title="${esc(lead.owner_active?lead.owner_email:'Sem responsável')}">${lead.owner_active?esc(lead.owner_email):'Sem responsável'}</dd></div>
+     <div><dt>Origem</dt><dd>${esc(lead.sourceName)}</dd></div>
+     <div><dt>Último contato</dt><dd>${esc(humanDate(lead.last_contact_at,state.workspace.timezone))}</dd></div></dl>
     <div class="kb-card-next"><span>Próxima ação</span><p>${lead.next_action?esc(lead.next_action):'A definir'}</p>
      ${lead.follow_up_on?`<time datetime="${esc(lead.follow_up_on)}">${esc(localDate(lead.follow_up_on))}</time>`:''}</div>
     ${lead.stage_kind==='open'&&!lead.last_contact_at?'<span class="kb-tag">Primeiro contato pendente</span>':''}
@@ -115,10 +121,10 @@ function column(state,stage,leads,index){
 }
 
 function priorityList(state){
- const items=state.filtered.filter(l=>['first','overdue','proposal'].some(key=>l.reasons[key]));
+ const items=state.filtered.filter(l=>['first','overdue','proposal','idle'].some(key=>l.reasons[key]));
  return `<section class="kb-priority-panel" aria-labelledby="kb-priorities"><h2 id="kb-priorities">Prioridades de hoje <span>${items.length}</span></h2>
   ${items.length?`<ul class="kb-priorities">${items.map(l=>`<li><a href="${esc(link(state,{lead:l.lead_id}))}">${esc(name(l))}</a>
-   <p>${esc(['first','overdue','proposal'].map(key=>l.reasons[key]).filter(Boolean).join(' · '))}</p></li>`).join('')}</ul>`:
+   <p>${esc(['first','overdue','proposal','idle'].map(key=>l.reasons[key]).filter(Boolean).join(' · '))}</p></li>`).join('')}</ul>`:
    '<p class="kb-priority-empty">Nenhuma prioridade nos filtros atuais.</p>'}</section>`;
 }
 function filters(state){
@@ -221,11 +227,12 @@ export function renderKanban(res,state,selected,history,notice){
    ${boardColumns(state)}</div>
   <p data-board-status role="status" class="kb-board-status"></p>
  </section>`;
- res.locals.page('Kanban comercial',`<link rel="stylesheet" href="/crm-kanban.css?v=3"><script src="/crm-kanban.js?v=4" defer></script>
-  <section class="admin-content kb-page" data-kanban><div class="wrap">
-   <div class="kb-heading"><div><a class="kb-back" href="/admin/agente-comercial">← Agente comercial</a>
+ res.locals.page('Kanban comercial',`<link rel="stylesheet" href="/crm-kanban.css?v=3"><link rel="stylesheet" href="/crm-sdr.css"><script src="/crm-kanban.js?v=5" defer></script>
+  <section class="admin-content kb-page" data-kanban${pipeline?.id===sdrPipeline?' data-sdr-live':''}><div class="wrap">
+   <div class="kb-heading"><div><a class="kb-back" href="/admin/crm?workspace=${encodeURIComponent(workspace.id)}">← CRM</a>
     <h1>Kanban comercial</h1><p class="kb-workspace">${esc(workspace.name)}</p></div>
     ${pipeline?`<nav class="kb-view-switch" aria-label="Visões do Kanban">
+     <a href="${esc(sdrUrl(workspace.id))}">Caixa de entrada SDR</a>
      <a href="${esc(link(state,{visao:'',alerta:'',lead:''}))}"${!f.visao?' aria-current="page"':''}>Quadro</a>
      ${manager(workspace.role)?`<a href="${esc(link(state,{visao:'lideranca',alerta:'',lead:''}))}"${f.visao?' aria-current="page"':''}>Liderança</a>`:''}
     </nav>`:''}
