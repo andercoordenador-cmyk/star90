@@ -71,8 +71,9 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const home=await publicSite('/metodo');
  assert.match(home.html,/Dia 30.*Dia 60.*Dia 90/s);
  const lead={id:randomUUID(),name:'Pessoa Teste',company:'Empresa Teste',email:'pessoa@example.test',phone:'',challenge:'Propostas sem responsável',website:''};
- assert.match(home.html,/name="intakeAi"/);
- const contact=await publicSite('/contato',{...lead,intakeAi:'1'});
+ assert.doesNotMatch(home.html,/name="intakeAi"/);
+ assert.match(home.html,/A Groq pode processar a descrição do desafio/);
+ const contact=await publicSite('/contato',lead);
  assert.equal(contact.status,303);
  assert.equal(contact.location,'/metodo#conteudo');
  assert.equal((await publicSite('/contato',lead)).status,303);

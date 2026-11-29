@@ -133,8 +133,8 @@ export function entryView(csrf=''){
   </div>
  </main>${salesChatWidget(csrf)}</body></html>`;
 }
-const intakeAiConsent=()=>process.env.GROQ_PUBLIC_API_KEY?.trim()
- ? '<label class="check"><input type="checkbox" name="intakeAi" value="1"> Autorizo o envio da descrição do desafio à Groq para ajudar a equipe a preparar a resposta.</label><p>Evite incluir dados pessoais ou confidenciais na descrição.</p>'
+const intakeAiNotice=()=>process.env.GROQ_PUBLIC_API_KEY?.trim()
+ ? '<p>A Groq pode processar a descrição do desafio para ajudar a equipe a preparar a resposta. Evite incluir dados pessoais ou confidenciais na descrição.</p>'
  : '';
 export function crmDemo(csrf,leadId){
  return `<section><div class="wrap contact"><div><h1>Veja seu funil na STAR 90</h1>
@@ -143,7 +143,7 @@ export function crmDemo(csrf,leadId){
    <div class="honey" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
    ${input('name','Nome')}${input('company','Empresa')}${input('email','E-mail profissional','','email')}
    ${input('phone','Telefone (opcional)','','tel',false)}${area('challenge','O que você quer organizar no atendimento ou nas vendas?')}
-   ${intakeAiConsent()}${button('Solicitar demonstração')}`,csrf,'panel')}</div></section>`;
+   ${intakeAiNotice()}${button('Solicitar demonstração')}`,csrf,'panel')}</div></section>`;
 }
 export function loginView(csrf,notice){
  const fields=`<label for="login-email">E-mail</label><input id="login-email" name="email" type="email" autocomplete="username" maxlength="254" placeholder="voce@empresa.com.br" required>
@@ -175,7 +175,7 @@ export function landing(csrf,leadId){
  ['Preciso trocar de CRM?','A primeira versão trabalha com dados informados a partir do CRM ou da planilha que a equipe já usa.'],
  ['Quando os 90 dias começam?','A contagem usa a data oficial definida pela consultoria. Você pode aceitar o convite e responder ao diagnóstico antes do início.']
  ].map(([q,a])=>`<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></section>
- <section id="diagnostico"><div class="wrap contact"><div><p class="eyebrow">CONVERSA INICIAL</p><h2>Solicitar diagnóstico comercial</h2><p>Conte o principal desafio da sua equipe. A consultoria usará os dados para entrar em contato sobre sua solicitação.</p></div>${form('/contato',`<input type="hidden" name="id" value="${leadId}"><div class="honey" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>${input('name','Nome')}${input('company','Empresa')}${input('email','E-mail profissional','','email')}${input('phone','Telefone (opcional)','','tel',false)}${area('challenge','Principal desafio comercial')}${intakeAiConsent()}${button('Enviar solicitação')}`,csrf,'panel')}</div></section>`;
+ <section id="diagnostico"><div class="wrap contact"><div><p class="eyebrow">CONVERSA INICIAL</p><h2>Solicitar diagnóstico comercial</h2><p>Conte o principal desafio da sua equipe. A consultoria usará os dados para entrar em contato sobre sua solicitação.</p></div>${form('/contato',`<input type="hidden" name="id" value="${leadId}"><div class="honey" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>${input('name','Nome')}${input('company','Empresa')}${input('email','E-mail profissional','','email')}${input('phone','Telefone (opcional)','','tel',false)}${area('challenge','Principal desafio comercial')}${intakeAiNotice()}${button('Enviar solicitação')}`,csrf,'panel')}</div></section>`;
 }
 export const currency=value=>Number(value/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 export const statusNames={draft:'Rascunho',sending:'Aguardando conciliação',pending:'Em aberto',overdue:'Vencida',paid:'Paga',cancelled:'Cancelada',refunded:'Estornada'};

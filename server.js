@@ -80,18 +80,18 @@ app.get('/metodo',(req,res)=>{res.set('Cache-Control','no-store');res.locals.pag
 app.get('/demonstracao-crm',(req,res)=>res.locals.page('Demonstração do CRM STAR 90',crmDemo(res.locals.csrf,randomUUID()),{publicPage:true}));
 const email=z.string().trim().toLowerCase().email().max(254);
 const required=z.string().trim().min(1).max(300);
-const lead=z.object({id:z.uuid(),name:required,company:required,email,phone:z.string().trim().regex(/^[0-9+(). -]{0,30}$/),challenge:z.string().trim().min(8).max(2000),interesse:z.literal('crm').optional(),intakeAi:z.literal('1').optional(),website:z.literal('')});
+const lead=z.object({id:z.uuid(),name:required,company:required,email,phone:z.string().trim().regex(/^[0-9+(). -]{0,30}$/),challenge:z.string().trim().min(8).max(2000),interesse:z.literal('crm').optional(),website:z.literal('')});
 app.post('/contato',throttle(8),(req,res)=>{
  const parsed=lead.safeParse(req.body);
  if(!parsed.success&&req.body.interesse==='crm')return res.locals.go('/demonstracao-crm','Confira os dados e descreva o que deseja organizar em pelo menos oito caracteres.');
  if(!parsed.success){res.status(422);return res.locals.page('Revise sua solicitação','<section><div class="wrap"><p>Confira o e-mail, telefone e descreva o desafio em pelo menos oito caracteres.</p>'+landing(res.locals.csrf,randomUUID())+'</div></section>');}
- const {id,website,intakeAi,...data}=parsed.data;
+ const {id,website,...data}=parsed.data;
  tx(()=>{
   if(!run('INSERT OR IGNORE INTO leads(id,data) VALUES(?,?)',id,JSON.stringify(data)).changes)return;
   linkLead(id);
   if(data.interesse==='crm')run('UPDATE crm_lead_pipeline SET interest=? WHERE workspace_id=? AND lead_id=?','Demonstração do CRM',defaultWorkspace,id);
   enqueue('lead:'+id,null,'lead',{id});
-  if(intakeAi&&process.env.GROQ_PUBLIC_API_KEY?.trim())enqueue('lead-ai:'+id,null,'leadAi',{id});
+  if(process.env.GROQ_PUBLIC_API_KEY?.trim())enqueue('lead-ai:'+id,null,'leadAi',{id});
  });
  res.locals.go(data.interesse==='crm'?'/demonstracao-crm':'/metodo#conteudo','Solicitação registrada. A equipe STAR 90 entrará em contato.');
 });
