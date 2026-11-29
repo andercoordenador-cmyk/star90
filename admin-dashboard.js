@@ -374,7 +374,7 @@ function finances(req,res){
  page(res,'Financeiro',empty('Asaas Sandbox · Ambiente de teste')+metrics+tabs('/admin/financeiro',financeFilters,active)+
   table(['Empresa','Serviço','Vencimento','Valor','Status','Ação'],data,'Nenhuma cobrança nesta situação.')+
   `<div id="nova">${panel('Nova cobrança',projectPicker('/admin/financeiro','Abrir cadastro','/financeiro#nova-cobranca',req.query.empresa))}</div>`,
-  `<div class="client-actions">${link('/admin/financeiro/tributos','Análise tributária','button')}${link('#nova','+ Nova cobrança','button')}</div>`);
+  `<div class="client-actions">${link('#nova','+ Nova cobrança','button')}</div>`);
 }
 function requests(req,res){
  const list=requestsInbox(req.user.email);

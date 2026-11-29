@@ -54,11 +54,6 @@ globalThis.fetch=async (resource,options={})=>{
    {type:'generic',value:'comercial@'+domain,sources:[{uri:'https://'+domain+'/contato'}]}
   ]}});
  }
- if(url.hostname==='rtc.example.test'){
-  if(url.pathname!=='/api/calculadora/observabilidade/regime-geral')return json({},404);
-  return json({objetos:[{estadoItem:'CALCULO_SIMULADO'},{estadoItem:'INCONSISTENCIA_ENTRADA'}],
-   total:{tribCalc:{IBSCBSTot:{gCBS:{vCBS:'42.24'},gIBS:{vIBS:'0.48'}}}}});
- }
  if(url.hostname==='api.groq.com'){
   if(url.pathname!=='/openai/v1/chat/completions'||options.headers.Authorization!=='Bearer test-groq-key')return json({},401);
   const body=JSON.parse(options.body);
