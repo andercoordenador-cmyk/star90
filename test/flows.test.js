@@ -90,12 +90,17 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(crmPage.html,/Pessoa Teste.*Valor ganho em seis meses.*Triagem com IA.*Aurora Equipamentos/s);
  assert.equal((await admin('/admin/crm?workspace=sem-acesso')).status,404);
  const agency='/admin/agentes';
- assert.match((await admin(agency)).html,/Biblioteca de Agentes IA.*Pipeline Analyst/s);
+ assert.match((await admin(agency)).html,/Equipe digital STAR.*Analista de Funil Comercial/s);
  const agencyProfile=agency+'/catalogo/sales-pipeline-analyst';
  assert.match((await admin(agencyProfile)).html,/Definição original no GitHub.*Instruções originais/s);
  const agencySaved=await admin(agencyProfile,{enabled:'1',instructions:'Priorize próximos passos.'});
  assert.equal(agencySaved.status,303);
  assert.match((await admin(agencySaved.location)).html,/Priorize próximos passos/);
+ const activeAgency=await admin(agency+'?escopo=ativos&etapa=S&visao=lista&q=Funil');
+ assert.equal(activeAgency.status,200);
+ assert.match(activeAgency.html,/agency-grid agency-list.*Analista de Funil Comercial/s);
+ assert.doesNotMatch(activeAgency.html,/Designer de Interfaces/);
+ assert.match((await admin(agency+'?escopo=ativos&etapa=R')).html,/Nenhum especialista encontrado/);
  assert.equal((await admin(agency+'?workspace=sem-acesso')).status,404);
 
  const companyCrm='/admin/crm?workspace=am-consultoria&empresa=aurora';
