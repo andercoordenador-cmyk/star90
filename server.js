@@ -26,6 +26,7 @@ import {outbound,outboundAdmin} from './outbound.js';
 import {taxAnalysis} from './tax-analysis.js';
 import {cnpjMessages,normalizeCnpj} from './cnpj-lookup.js';
 import {monthlyDeliveries} from './monthly-deliveries.js';
+import {crmRoutes,initializeCrm,linkCrmCompany} from './crm.js';
 
 const app=express();
 const base=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000';
@@ -166,6 +167,7 @@ const project=(req,res,next)=>{
 app.use('/admin',auth,admin);
 app.use('/cliente',auth,(req,res,next)=>req.user.project?project(req,res,next):res.redirect('/admin'));
 adminDashboard(app);
+crmRoutes(app);
 monthlyDeliveries(app);
 commercialAgent(app);
 outboundAdmin(app);
@@ -185,6 +187,7 @@ app.post('/admin/projetos',(req,res)=>{
  const profile={cnpj,legalName:company.legalName,location:company.location,primaryActivity:company.industry};
  tx(()=>{
   run('INSERT INTO projects(id,name) VALUES(?,?)',id,parsed.data);
+  linkCrmCompany(id);
   if(Object.values(profile).some(Boolean))save(id,'companyProfile','main',profile,req.user.email);
  });
  delete req.session.newCompany;
@@ -315,6 +318,8 @@ if(demo){
   if(!get('SELECT 1 FROM users WHERE email=?',address))run('INSERT INTO users VALUES(?,?,?)',address,await password('Estrela-demo-90!'),id);
  }
 }
+const crmOwner=email.safeParse(process.env.ADMIN_EMAIL);
+initializeCrm(crmOwner.success?crmOwner.data:null);
 const {values:args}=parseArgs({options:{port:{type:'string'},host:{type:'string'},strictPort:{type:'boolean'}}});
 const port=Number(args.port||process.env.PORT||3000);
 app.listen(port,args.host||process.env.HOST||'127.0.0.1',()=>console.log('STAR 90 disponível na porta '+port));

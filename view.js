@@ -77,7 +77,7 @@ export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath,p
  const isClient=preview&&!preview.admin||user?.project&&/^\/cliente(?:\/|$)/.test(adminPath||'');
  if(isAdmin||isClient){
   const adminGroups=[
-   ['Início',[['/admin','Início','home'],['/admin/agenda','Agenda','calendar']]],
+   ['Início',[['/admin','Início','home'],['/admin/crm','CRM','building'],['/admin/agenda','Agenda','calendar']]],
    ['Operacional',[['/admin/financeiro','Financeiro','wallet'],['/admin/solicitacoes','Solicitações','document'],['/admin/agente-comercial','Agente comercial','document'],['/admin/prospeccao','Prospecção','document']]]
   ];
   const section=adminPath.slice(clientRoot.length).split('/')[1];
