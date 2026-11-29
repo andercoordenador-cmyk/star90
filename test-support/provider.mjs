@@ -59,6 +59,14 @@ globalThis.fetch=async (resource,options={})=>{
   return json({objetos:[{estadoItem:'CALCULO_SIMULADO'},{estadoItem:'INCONSISTENCIA_ENTRADA'}],
    total:{tribCalc:{IBSCBSTot:{gCBS:{vCBS:'42.24'},gIBS:{vIBS:'0.48'}}}}});
  }
+ if(url.hostname==='api.groq.com'){
+  if(url.pathname!=='/openai/v1/chat/completions'||options.headers.Authorization!=='Bearer test-groq-key')return json({},401);
+  const body=JSON.parse(options.body);
+  const {context,question}=JSON.parse(body.messages[1].content);
+  if(body.model!=='openai/gpt-oss-20b'||!body.response_format.json_schema.strict||Object.keys(context).join()!=='publicKnowledge')return json({},400);
+  if(question==='Cota simulada')return json({},429);
+  return json({choices:[{message:{content:JSON.stringify({topic:question.includes('diagnóstico')?'diagnostico':'outro'})}}]});
+ }
  if(url.hostname==='api.openai.com'){
   const params=JSON.parse(options.body);
   let chatRateLimited=false;

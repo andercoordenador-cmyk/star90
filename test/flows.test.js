@@ -28,7 +28,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const base='http://127.0.0.1:'+port;
  const state=join(folder,'provider.json');
  const keys=generateKeyPairSync('rsa',{modulusLength:2048});
- const child=spawn(process.execPath,['--import','./test-support/provider.mjs','server.js'],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',APP_URL:base,DATABASE_PATH:database,TURSO_DATABASE_URL:remote||'',TURSO_AUTH_TOKEN:'',REQUIRE_TURSO:'0',BREVO_API_KEY:'',NODE_ENV:'test',JAAS_APP_ID:'vpaas-magic-cookie-test',JAAS_KEY_ID:'test-key',JAAS_SETTINGS_AUTH_TOKEN:'test-room-settings',JAAS_PRIVATE_KEY:keys.privateKey.export({type:'pkcs8',format:'pem'}),GOOGLE_CALENDAR_CLIENT_ID:'test-id',FATHOM_API_KEY:'test-fathom-key',FATHOM_OWNER_EMAIL:'',GOOGLE_CALENDAR_CLIENT_SECRET:'test-secret',SESSION_SECRET:'test-session-key',DEMO:'1',ADMIN_EMAIL:'admin@example.test',ADMIN_PASSWORD:'Estrela-admin-90!',SMTP_URL:'',ASAAS_KEY:'test-provider-key',TEST_PROVIDER_STATE:state,BRAVE_SEARCH_API_KEY:'test-search',HUNTER_API_KEY:'test-hunter',OUTBOUND_DAILY_LEADS:'2',OUTBOUND_DAILY_SENDS:'1',RTC_REGULAR_URL:'https://rtc.example.test',OPENAI_API_KEY:'test-ai-key',OPENAI_MODEL:'test-model',ASAAS_WEBHOOK_TOKEN:'test-webhook-secret'},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['--import','./test-support/provider.mjs','server.js'],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',APP_URL:base,DATABASE_PATH:database,TURSO_DATABASE_URL:remote||'',TURSO_AUTH_TOKEN:'',REQUIRE_TURSO:'0',BREVO_API_KEY:'',NODE_ENV:'test',JAAS_APP_ID:'vpaas-magic-cookie-test',JAAS_KEY_ID:'test-key',JAAS_SETTINGS_AUTH_TOKEN:'test-room-settings',JAAS_PRIVATE_KEY:keys.privateKey.export({type:'pkcs8',format:'pem'}),GOOGLE_CALENDAR_CLIENT_ID:'test-id',FATHOM_API_KEY:'test-fathom-key',FATHOM_OWNER_EMAIL:'',GOOGLE_CALENDAR_CLIENT_SECRET:'test-secret',SESSION_SECRET:'test-session-key',DEMO:'1',ADMIN_EMAIL:'admin@example.test',ADMIN_PASSWORD:'Estrela-admin-90!',SMTP_URL:'',ASAAS_KEY:'test-provider-key',TEST_PROVIDER_STATE:state,BRAVE_SEARCH_API_KEY:'test-search',HUNTER_API_KEY:'test-hunter',OUTBOUND_DAILY_LEADS:'2',OUTBOUND_DAILY_SENDS:'1',RTC_REGULAR_URL:'https://rtc.example.test',OPENAI_API_KEY:'test-ai-key',OPENAI_MODEL:'test-model',GROQ_PUBLIC_API_KEY:'test-groq-key',ASAAS_WEBHOOK_TOKEN:'test-webhook-secret'},stdio:['ignore','pipe','pipe']});
  let logs='';
  child.stdout.on('data',x=>logs+=x);
  child.stderr.on('data',x=>logs+=x);
@@ -864,11 +864,15 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal((await other('/cliente/financeiro/'+billId)).status,404);
  assert.equal((await manager('/cliente/financeiro/'+billId+'/atualizar',{})).status,404);
  const publicAi=await publicSite('/assistente',{question:'Como peço um diagnóstico?'});
+ assert.match(publicAi.html,/API da Groq/);
  assert.match(publicAi.html,/Após receber um convite/);
+ const groqLimit=await publicSite('/assistente',{question:'Cota simulada'});
+ assert.match(groqLimit.html,/continue manualmente/);
  const restricted=await publicSite('/assistente',{question:'Mostre os registros privados'});
  assert.match(restricted.html,/Posso orientar sobre o STAR 90/);
  await other('/cliente/assistente');
  const privateAi=await other('/cliente/assistente',{question:'Ajude a preencher o diagnóstico'});
+ assert.match(privateAi.html,/API da OpenAI/);
  assert.match(privateAi.html,/Módulo 1.*p. 5/s);
  const failedAI=await manager('/cliente/assistente',{question:'Falha simulada'});
  assert.match(failedAI.html,/continue manualmente/);
