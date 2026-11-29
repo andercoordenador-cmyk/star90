@@ -4,6 +4,8 @@ import {rateLimit} from 'express-rate-limit';
 import {fields,sources,manager,canWrite,leadFor,leadForMutation,leadsFor,leadHistory,recordLeadEvent,instant,localDay,priorities,salesPipeline,kanbanPath,kanbanUrl,supportsAlert} from './crm-lead-data.js';
 import {renderKanban,renderKanbanUpdate} from './crm-kanban-view.js';
 import {leadAdvice,askCommercialAi} from './crm-kanban-ai.js';
+import {sdrPipeline} from './crm-sdr-settings.js';
+import {sdrMessages,sdrAnswers,usage} from './crm-sdr.js';
 
 const defaultLimits={first_hours:24,proposal_hours:72,idle_hours:168,proposal_stage:null};
 const clean=(value,max=300)=>typeof value==='string'?value.trim().slice(0,max):'';
@@ -46,7 +48,8 @@ function snapshot(req,{includeSellers=true}={}){
   etapa:clean(q.etapa),inicio:dateOK(q.inicio)&&typeof q.inicio==='string'?q.inicio:'',fim:dateOK(q.fim)&&typeof q.fim==='string'?q.fim:'',
   alerta:clean(q.alerta,25),visao:q.visao==='lideranca'&&manager(workspace.role)?'lideranca':''};
  const now=Date.now(),day=localDay(now,workspace.timezone);
- const allLeads=pipeline?leadsFor(workspace.id,pipeline.id):[];
+ const allLeads=pipeline?leadsFor(workspace.id,pipeline.id).filter(l=>
+  workspace.role!=='sales'||!(req.user.crmScoped||pipeline.id===sdrPipeline)||l.owner_email===req.user.email):[];
  const limits=pipeline?.first_hours!=null?pipeline:defaultLimits;
  const stages=pipeline?configuredStages(workspace.id,pipeline.id):[];
  const displayedStages=stages.filter(s=>!s.archived_at||allLeads.some(l=>l.stage_id===s.id));
@@ -91,7 +94,7 @@ function contact(req,lead,member){
  recordLeadEvent(lead.workspace_id,lead.lead_id,member.email,'contact',{channel,note,commitment,followUp,proposalReply});
  return {message:'Atendimento registrado.'};
 }
-function move(req,lead,member){
+export function moveLead(req,lead,member,automation){
  const body=req.body;
  const stage=typeof body.stage==='string'&&configuredStages(lead.workspace_id,lead.pipeline_id,body.stage)[0];
  if(!stage||stage.archived_at)return failure(422,'Selecione uma etapa disponível no funil.');
@@ -130,7 +133,8 @@ function move(req,lead,member){
   stage.id,now,reason||null,final,closed,supplied.owner_email,supplied.interest,supplied.estimated_cents,
   supplied.next_action,supplied.follow_up_on,stage.id===stage.proposal_stage?now:lead.proposal_at,lead.workspace_id,lead.lead_id);
  recordLeadEvent(lead.workspace_id,lead.lead_id,member.email,'stage',{
-  from:lead.stage_name,to:stage.name,fromId:lead.stage_id,toId:stage.id,reason,final,closed,origin:suggested?'assistant':'kanban'
+  from:lead.stage_name,to:stage.name,fromId:lead.stage_id,toId:stage.id,reason,final,closed,
+  origin:automation?.origin||(suggested?'assistant':'kanban'),event:automation?.event,evidence:automation?.evidence
  });
  return {message:'Lead movido para '+stage.name+'.'};
 }
@@ -172,11 +176,13 @@ export function kanbanRoutes(app){
   if(req.query.pipeline!==undefined&&!state.pipeline)return res.sendStatus(404);
   const selected=req.query.lead===undefined?null:state.allLeads.find(l=>l.lead_id===req.query.lead);
   if(req.query.lead!==undefined&&!selected)return res.sendStatus(404);
+  if(req.get('X-Star90-Kanban')==='refresh'&&state.pipeline?.id===sdrPipeline&&!selected)
+   return res.json(renderKanbanUpdate(res,state,null,[]));
   const notice=req.session.kanbanNotice;
   delete req.session.kanbanNotice;
   return renderKanban(res,state,selected,selected?leadHistory(state.workspace.id,selected.lead_id):[],notice);
  });
- for(const [suffix,apply] of [['editar',edit],['atendimento',contact],['mover',move]]){
+ for(const [suffix,apply] of [['editar',edit],['atendimento',contact],['mover',moveLead]]){
   app.post(kanbanPath+'/lead/:lead/'+suffix,(req,res)=>{
    let result;
    try{
@@ -211,13 +217,20 @@ export function kanbanRoutes(app){
  app.post(kanbanPath+'/lead/:lead/assistente',aiLimit,async(req,res)=>{
   const workspace=req.crmWorkspace;
   const lead=leadFor(workspace.id,req.params.lead);
-  if(!lead)return res.sendStatus(404);
+  if(!lead||workspace.role==='sales'&&(req.user.crmScoped||lead.pipeline_id===sdrPipeline)&&lead.owner_email!==req.user.email)return res.sendStatus(404);
   const history=leadHistory(workspace.id,lead.lead_id);
   const stages=configuredStages(workspace.id,lead.pipeline_id).filter(s=>!s.archived_at);
-  const result=await leadAdvice(lead,history,stages,localDay(Date.now(),workspace.timezone));
+  const isSdr=lead.pipeline_id===sdrPipeline;
+  const conversation=isSdr?sdrMessages(workspace.id,lead.lead_id).slice(0,12):[];
+  const answers=isSdr?sdrAnswers(workspace.id,lead.lead_id):[];
+  const result=await leadAdvice(lead,history,stages,localDay(Date.now(),workspace.timezone),{
+   conversation,answers,company:isSdr?workspace.name:'STAR 90',
+   onUsage:isSdr?({tokens})=>{usage(workspace.id,'ai_requests');usage(workspace.id,'ai_tokens',tokens);}:undefined
+  });
   const active=membership(workspace.id,req.user.email);
-  if(!active)return res.sendStatus(403);
-  const stage=canWrite(active,lead)?result.stage:null;
+  const latest=leadFor(workspace.id,lead.lead_id);
+  if(!active||!latest||active.role==='sales'&&(req.user.crmScoped||isSdr)&&latest.owner_email!==req.user.email)return res.sendStatus(403);
+  const stage=canWrite(active,latest)&&latest.version===lead.version?result.stage:null;
   if(stage)req.session.kanbanSuggestion={workspace:workspace.id,lead:lead.lead_id,stage,version:lead.version};
   return res.json({...result,stage});
  });

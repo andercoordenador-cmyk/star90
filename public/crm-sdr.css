@@ -1,0 +1,15 @@
+.sdr-page{display:grid;gap:1rem}
+.sdr-actions{display:flex;align-items:end;flex-wrap:wrap;gap:.75rem;margin-block:.75rem}
+.sdr-actions label{min-width:9rem;flex:1}
+.sdr-actions .button,.sdr-page summary,.sdr-lead summary{min-height:44px}
+.sdr-page summary{cursor:pointer;padding:.6rem 0;font-weight:700}
+.sdr-page fieldset{min-width:0;border:1px solid currentColor;border-radius:.5rem}
+.sdr-page input,.sdr-page select,.sdr-page textarea{max-width:100%}
+.sdr-page code,.sdr-inbox li,.sdr-lead{overflow-wrap:anywhere}
+.sdr-form{display:grid;gap:.9rem;margin-block:.75rem}
+.sdr-form label{display:grid;gap:.3rem}
+.sdr-page label.sdr-check,.sdr-lead label.sdr-check{display:flex;align-items:center;gap:.5rem;min-width:auto;min-height:44px}
+.sdr-page .sdr-check input,.sdr-lead .sdr-check input{width:auto}
+.sdr-stage-row,.sdr-question,.sdr-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.75rem}
+.sdr-stage-row,.sdr-question{margin-block:.6rem}
+.sdr-stats dd{margin:0;font-size:1.5rem;font-weight:700}

@@ -84,7 +84,7 @@ function initializeKanban(root){
   if(!response.ok||response.redirected)throw Error(result.error||'Não foi possível concluir. Verifique sua sessão e tente novamente.');
   return result;
  }
- function updateBoard(update){
+ function updateBoard(update,focusCard=true){
   if(!update||typeof update.columns!=='string'||typeof update.counts!=='string'||typeof update.summary!=='string'||
    (drawer&&!update.drawer))return false;
   const scrollLeft=board.scrollLeft;
@@ -109,10 +109,25 @@ function initializeKanban(root){
    drawer=refreshed;
    initializeDrawer(drawer);
    drawer.scrollTop=drawerTop;
-  }else{
+  }else if(focusCard){
    (board.querySelector('[data-card="'+CSS.escape(currentLeadId)+'"] .kb-card-name')||board).focus({preventScroll:true});
   }
   return true;
+ }
+ if(root.hasAttribute('data-sdr-live')){
+  let refreshInProgress=false,lastRefresh='';
+  const canRefresh=()=>!document.hidden&&!drawer&&!dialog.open&&!moving&&!drag&&
+   !root.contains(document.activeElement)&&!board.querySelector('details[open]');
+  setInterval(async()=>{
+   if(refreshInProgress||!canRefresh())return;
+   refreshInProgress=true;
+   try{
+    const response=await fetch(location.href,{headers:{'X-Star90-Kanban':'refresh'},signal:AbortSignal.timeout(6000)});
+    if(!response.ok||response.redirected||!response.headers.get('Content-Type')?.includes('application/json'))return;
+    const payload=await response.text();
+    if(payload!==lastRefresh&&canRefresh()&&updateBoard(JSON.parse(payload),false))lastRefresh=payload;
+   }catch{}finally{refreshInProgress=false;}
+  },12000);
  }
  async function submitMove(feedback){
   if(moving)return;

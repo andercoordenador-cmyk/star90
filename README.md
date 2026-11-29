@@ -154,3 +154,54 @@ Cole uma operação JSON conforme o exemplo do repositório. O painel mostra os 
 A STAR 90 usa Turso/libSQL como banco persistente no Render. Verifique a janela de recuperação do plano no painel Turso. Para validar um backup, restaure o ponto desejado em **um banco separado**, gere um token exclusivo e aponte uma instância de teste para a cópia. Confira integridade, login, cadastros, documentos e cobranças antes de considerar o backup recuperável. Mantenha as cópias com acesso restrito. O banco de produção continua sendo a fonte de dados durante esse teste.
 
 Referência do provedor: [restauração no Turso](https://turso.tech/blog/turso-now-supports-database-branching-and-point-in-time-restore-eaadb8c4dce5).
+
+## CRM comercial e SDR
+
+Abra **CRM → Caixa de entrada SDR → Configuração** e instale **Móveis planejados**. O modelo entra como um funil adicional. As etapas, as perguntas, a etapa de entrada e as regras de transição podem ser ajustadas por workspace. Configure os horários, a base de conhecimento e o responsável padrão antes de ativar as respostas automáticas. O prazo de follow-up sem resposta fica na configuração do SDR. Os SLAs de alertas do funil ficam em **Kanban → Liderança**.
+
+### Demonstração
+
+1. Use um banco separado e inicialize a aplicação com `SDR_DEMO=1 npm start`. A demonstração funciona sem credenciais externas.
+2. Em **Configuração**, instale o modelo e habilite o SDR em um horário de atendimento que inclua o momento do teste.
+3. Em **Caixa de entrada → Simular mensagem recebida**, escolha WhatsApp via OpenWA e envie `Olá` com um identificador fictício.
+4. Simule `ambiente: cozinha; cidade: São Paulo; fase: obra; prazo: dezembro` para o mesmo identificador. Abra a ficha e confira **Qualificado**, as mensagens de evidência e a tarefa de revisão.
+5. Para testar atendimento humano, crie outra conversa e selecione **Assumir atendimento**. Envie uma mensagem simulada. A ficha registra a mensagem e o SDR fica pausado até a reativação explícita.
+
+### Configuração do WhatsApp via OpenWA
+
+Esta implementação usa o gateway `ridbay/openwa`, que conecta pelo WhatsApp Web. Use a integração Cloud abaixo para conectar um número pela API oficial da Meta.
+
+1. Hospede um gateway OpenWA com HTTPS e armazenamento persistente para as sessões. Crie uma sessão para o workspace e vincule o WhatsApp pelo fluxo do próprio gateway.
+2. No Render, preencha `OPENWA_GATEWAY_URL` com a origem HTTPS do gateway e `SDR_TOKEN_KEY` com 32 bytes em hexadecimal. Gere a chave com `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. Preserve a mesma chave entre deploys para manter os canais conectados.
+3. Crie uma API key limitada à sessão, com permissão de consultar a sessão e enviar mensagens. Cadastre o webhook `https://SEU-DOMINIO/webhooks/sdr/openwa` para `message.received`, com um segredo exclusivo e pelo menos 32 caracteres.
+4. Em **CRM → Caixa de entrada SDR → Configuração**, salve o ID da sessão, a API key e o mesmo segredo definido no webhook. Confirme a recepção com um segundo número de teste e envie uma resposta manual pela ficha antes de ativar a automação.
+5. Para análise automática de conversas reais, configure `OPENAI_API_KEY` e, opcionalmente, `OPENAI_MODEL`. Se a IA estiver indisponível, a conversa é encaminhada à equipe e a caixa de entrada continua disponível.
+
+A STAR 90 verifica o HMAC SHA-256 do corpo recebido com o segredo da sessão. Cada sessão só pode pertencer a um workspace. O CRM registra aceitação do envio pelo gateway, e envios sem resposta voltam para revisão. Mensagens de texto, histórico e qualificação estão disponíveis. No recebimento de mídia, a ficha registra que chegou uma mensagem sem texto.
+
+- [Autenticação do OpenWA](https://docs.open-wa.org/guides/authentication)
+- [Webhooks do OpenWA](https://docs.open-wa.org/guides/webhooks)
+- [API de mensagens do OpenWA](https://docs.open-wa.org/guides/sending-messages)
+
+### Canais oficiais opcionais
+
+| Canal | Variáveis no servidor | Configuração do aplicativo |
+| --- | --- | --- |
+| WhatsApp Business Cloud API | `META_APP_ID`, `META_APP_SECRET`, `META_WHATSAPP_CONFIG_ID`, `META_WHATSAPP_VERIFY_TOKEN`, `SDR_TOKEN_KEY` | Embedded Signup com Facebook Login for Business, domínio autorizado, webhook `/webhooks/sdr/whatsapp` com campo `messages` e acesso a `business_management`, `whatsapp_business_management` e `whatsapp_business_messaging`. |
+| Instagram Login | `META_INSTAGRAM_APP_ID`, `META_INSTAGRAM_APP_SECRET`, `META_INSTAGRAM_VERIFY_TOKEN`, `SDR_TOKEN_KEY` | Conta profissional, URI HTTPS `/admin/crm/sdr/instagram/callback` na origem `APP_URL` e webhook `/webhooks/sdr/instagram` com campo `messages`. Permissões `instagram_business_basic` e `instagram_business_manage_messages`. |
+
+Revise o acesso avançado, App Review, a verificação da empresa e os requisitos de provedor de tecnologia aplicáveis antes de conectar empresas externas. Defina `META_GRAPH_VERSION` quando precisar usar a versão aprovada no aplicativo. Os webhooks usam `X-Hub-Signature-256` e os tokens de acesso são cifrados e vinculados a workspace e canal. Canais Cloud que exigirem renovação podem ser reconectados na configuração.
+
+O texto livre exige uma mensagem recebida nas últimas 24 horas. Fora da janela, o envio pelo WhatsApp Cloud exige autorização registrada e um modelo de texto aprovado sem variáveis. Pedidos de interrupção bloqueiam novos envios e propagam para identidades vinculadas e verificadas pela equipe.
+
+- [WhatsApp Embedded Signup](https://developers.facebook.com/docs/whatsapp/embedded-signup/)
+- [WhatsApp Cloud API](https://developers.facebook.com/docs/whatsapp/cloud-api/)
+- [Instagram API com Instagram Login](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/)
+
+### Piloto e verificações
+
+O administrador da plataforma cria o workspace e copia o link de senha do proprietário. Os gestores podem criar acessos de equipe de um único workspace. A função de vendedor limita o acesso a conversas atribuídas. A função de leitura permite consultar os registros da empresa. A atribuição de responsável aparece no Kanban e as ações registram o usuário e a evidência correspondente.
+
+Em **Indicadores do SDR**, o período usa a data de entrada do lead. O tempo de primeira resposta considera os leads com envio aceito, a taxa de qualificação acompanha o evento registrado pelo SDR e a taxa de agendamento considera reuniões confirmadas entre os qualificados. O consumo é registrado em UTC por workspace, com contagem de mensagens e uso de IA. Essa medição serve ao piloto e à futura definição de franquias.
+
+`npm test` valida o processamento de webhook assinado do OpenWA, deduplicação, envio confirmado a um gateway simulado, opt-out, mudança de etapa com evidência, persistência, pausa, métricas e isolamento. A conexão por QR, as chamadas aos provedores com credenciais reais e a revisão OAuth da Meta devem ser validadas no ambiente de homologação. Em um host que suspende o serviço, o processamento da fila só ocorre enquanto a aplicação está ativa. Para atendimento contínuo, use uma instância sempre ativa.
