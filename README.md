@@ -212,3 +212,13 @@ O administrador da plataforma cria o workspace e copia o link de senha do propri
 Em **Indicadores do SDR**, o período usa a data de entrada do lead. O tempo de primeira resposta considera os leads com envio aceito, a taxa de qualificação acompanha o evento registrado pelo SDR e a taxa de agendamento considera reuniões confirmadas entre os qualificados. O consumo é registrado em UTC por workspace, com contagem de mensagens e uso de IA. Essa medição serve ao piloto e à futura definição de franquias.
 
 `npm test` valida o processamento de webhook assinado do OpenWA, deduplicação, envio confirmado a um gateway simulado, opt-out, mudança de etapa com evidência, persistência, pausa, métricas e isolamento. A conexão por QR, as chamadas aos provedores com credenciais reais e a revisão OAuth da Meta devem ser validadas no ambiente de homologação. Em um host que suspende o serviço, o processamento da fila só ocorre enquanto a aplicação está ativa. Para atendimento contínuo, use uma instância sempre ativa.
+
+## Biblioteca de Agentes IA
+
+Proprietários e administradores de workspace acessam **CRM → Biblioteca de Agentes IA**. O catálogo foi importado de [Agency Agents](https://github.com/msitarzewski/agency-agents), sob licença MIT. O snapshot contém o commit completo, caminhos e Markdown original. A licença acompanha o catálogo em `knowledge/agency-agents/`.
+
+A importação é local e revisada. Para preparar uma atualização, clone o repositório oficial separadamente, escolha o commit e execute `node scripts/import-agency-agents.mjs /caminho/agency-agents <sha-completo>`. Revise o diff do catálogo e da licença antes de publicar. Versões já registradas no banco ficam disponíveis a perfis e tarefas vinculados àquele commit. Personalizações são armazenadas no perfil do workspace.
+
+Para habilitar a execução de tarefas internas, configure `AGENCY_GROQ_API_KEY` no servidor. Habilite um agente na biblioteca e delegue uma tarefa manualmente. Envie somente dados autorizados para processamento pelo provedor. A fila registra o resultado e o consumo de tokens informado pela Groq. Aprovar encerra a revisão do rascunho. O motor processa uma tarefa por vez, aceita até 10 delegações por workspace a cada 24 horas e limita a duração de cada chamada a 25 segundos. Pausar um agente cancela as tarefas pendentes e descarta resultados de chamadas que já tenham começado. Uma chamada em trânsito ainda pode consumir tokens.
+
+O piloto cobre entregas internas de texto com revisão humana. Ferramentas de CRM, delegação entre agentes, conciliação monetária de consumo, publicação e envio de mensagens dependem das etapas seguintes.

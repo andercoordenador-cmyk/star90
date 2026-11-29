@@ -88,6 +88,15 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(crmPage.html,/AM Consultoria.*CRM comercial.*Leads do mês.*Funil comercial.*Vendas.*Qualificação.*Ganha.*Perdida/s);
  assert.match(crmPage.html,/Pessoa Teste.*Valor ganho em seis meses.*Triagem com IA.*Aurora Equipamentos/s);
  assert.equal((await admin('/admin/crm?workspace=sem-acesso')).status,404);
+ const agency='/admin/crm/agentes';
+ assert.match((await admin(agency)).html,/Biblioteca de Agentes IA.*Pipeline Analyst/s);
+ const agencyProfile=agency+'/catalogo/sales-pipeline-analyst';
+ assert.match((await admin(agencyProfile)).html,/Definição original no GitHub.*Instruções originais/s);
+ const agencySaved=await admin(agencyProfile,{enabled:'1',instructions:'Priorize próximos passos.'});
+ assert.equal(agencySaved.status,303);
+ assert.match((await admin(agencySaved.location)).html,/Priorize próximos passos/);
+ assert.equal((await admin(agency+'?workspace=sem-acesso')).status,404);
+
  const companyCrm='/admin/crm?workspace=am-consultoria&empresa=aurora';
  const companyAction=suffix=>'/admin/crm/aurora/'+suffix+'?workspace=am-consultoria';
  assert.match((await admin(companyCrm)).html,/Novo contato.*Nova oportunidade/s);
@@ -420,6 +429,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const crmReader=browser();
  await login(crmReader,'crm-reader@example.test','Estrela-admin-90!');
  assert.match((await crmReader('/admin/crm')).html,/Empresa de outro workspace/);
+ assert.equal((await crmReader('/admin/crm/agentes')).status,403);
  assert.equal((await crmReader('/admin/crm?workspace=second&empresa=aurora')).status,404);
  await crmReader('/admin/crm?workspace=second&empresa=segredo');
  assert.equal((await crmReader(kanban)).status,200);

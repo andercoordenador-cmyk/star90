@@ -1,3 +1,5 @@
+import {startAgencyWorker} from './agency-engine.js';
+import {manager as crmManager} from './crm-lead-data.js';
 import {salesDashboardRoutes} from './sales-dashboard.js';
 import {discRoutes,discCompanyHeader} from './disc.js';
 import {recognitionRoutes} from './recognition.js';
@@ -67,7 +69,7 @@ app.use((req,res,next)=>{
  res.locals.page=(title,body,opts={})=>{
   const notice=req.session.notice;
   delete req.session.notice;
-  res.send(layout(title,body,{user:req.user,csrf:req.session.csrf,notice,adminPath:pagePath,preview:req.clientPreview,...opts}));
+  res.send(layout(title,body,{user:req.user,csrf:req.session.csrf,notice,adminPath:pagePath,preview:req.clientPreview,agencyWorkspace:crmManager(req.crmWorkspace?.role)?req.crmWorkspace.id:undefined,...opts}));
  };
  res.locals.go=(url,notice)=>{if(notice)req.session.notice=notice;res.redirect(303,url);};
  next();
@@ -342,6 +344,7 @@ function startBackgroundWork(){
  startWorker();
  startCommercialPlans();
  startSdrWorker();
+ startAgencyWorker();
 }
 if(process.env.NODE_ENV==='production')setTimeout(startBackgroundWork,5000).unref();
 else startBackgroundWork();
