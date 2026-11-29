@@ -114,19 +114,13 @@ export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath,p
 export function entryView(csrf=''){
  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
- <title>STAR 90 CRM | Atendimento e vendas para pequenas empresas</title>
- <meta name="description" content="Organize leads, acompanhe seu funil e reúna conversas de WhatsApp e Instagram no CRM STAR 90.">
- <link rel="stylesheet" href="/style.css?v=3"><link rel="stylesheet" href="/entry.css?v=8"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1">${salesChatAssets}</head>
+ <title>Método STAR Comercial | AM Consultoria</title>
+ <meta name="description" content="Conheça a consultoria comercial da AM e acesse a área do cliente para acompanhar seu projeto.">
+ <link rel="stylesheet" href="/style.css?v=3"><link rel="stylesheet" href="/entry.css?v=9"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1">${salesChatAssets}</head>
  <body class="entry-page"><a class="skip" href="#conteudo">Ir ao conteúdo</a>
  <header><div class="wrap"><div class="brand"><img src="/marca-01.webp" width="850" height="177" alt="Anderson Magalhães | Método STAR Comercial"></div></div></header>
  <main class="wrap entry-content" id="conteudo">
-  <section class="entry-hero" aria-labelledby="entry-crm">
-   <div class="entry-intro"><h1 id="entry-crm">Saiba quem precisa de <em>retorno hoje</em></h1>
-    <p>O CRM STAR 90 ajuda pequenas equipes comerciais a organizar leads no Kanban, reunir conversas de WhatsApp e Instagram e usar um SDR com IA para apoiar o primeiro atendimento.</p>
-    <div class="entry-actions"><a class="button" href="/demonstracao-crm">Solicitar demonstração do CRM</a>
-     <a class="entry-login" href="/entrar">Entrar no CRM</a></div></div>
-   <figure class="entry-preview"><img src="/crm-kanban-demonstracao.webp" width="705" height="376" alt="Kanban da STAR 90 com leads fictícios em etapas de venda"><figcaption>Kanban da STAR 90 com dados fictícios</figcaption></figure>
-  </section>
+  <h1 class="entry-title">Método STAR Comercial</h1>
   <div class="entry-options">
   <article class="entry-card" aria-labelledby="entry-method"><h2 id="entry-method">Consultoria comercial</h2>
   <p>Conheça a consultoria e descubra seus dois estilos DISC predominantes ao contratar.</p><a class="button" href="/metodo">Conhecer o método</a></article>
