@@ -65,6 +65,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const entry=await publicSite('/');
  assert.equal(entry.status,200);
  assert.match(entry.html,/href="\/metodo">Conhecer o método/);
+ assert.doesNotMatch(entry.html,/Saiba quem precisa de|crm-kanban-demonstracao|href="\/demonstracao-crm"/);
  assert.match(entry.html,/href="\/entrar">Entrar no portal/);
  assert.doesNotMatch(entry.html,/<form/);
  assert.equal(entry.headers.get('cache-control'),'no-store');

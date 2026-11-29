@@ -84,7 +84,6 @@
     padding-block: clamp(3rem, 8vw, 7rem);
   }
 
-  .entry-page .entry-intro h1 { max-width: 16ch; }
   .entry-page .entry-card {
     background: var(--star-panel);
     border-color: var(--star-line);
