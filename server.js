@@ -25,7 +25,6 @@ import {assistant} from './assistant.js';
 import {commercialAgent,startCommercialPlans} from './commercial-agent.js';
 import {salesChat,salesChatDiagnostics} from './sales-chat.js';
 import {outbound,outboundAdmin} from './outbound.js';
-import {taxAnalysis} from './tax-analysis.js';
 import {cnpjMessages,normalizeCnpj} from './cnpj-lookup.js';
 import {monthlyDeliveries} from './monthly-deliveries.js';
 import {crmRoutes,initializeCrm,linkCrmCompany} from './crm.js';
@@ -188,7 +187,6 @@ crmRoutes(app);
 monthlyDeliveries(app);
 commercialAgent(app);
 outboundAdmin(app);
-taxAnalysis(app);
 salesChatDiagnostics(app);
 app.get('/admin/documentos',adminDocumentIndex);
 app.post('/admin/projetos',(req,res)=>{
@@ -282,7 +280,7 @@ app.get(['/admin/area-cliente','/admin/area-cliente/:section'],(req,res)=>{
 const client=express.Router();
 const clientPreview=(fromAdminMenu)=>(req,res,next)=>{
  if(!['GET','HEAD'].includes(req.method))return res.sendStatus(405);
- const readable=/^\/(?:diagnostico|reunioes|suporte|dashboard|financeiro(?:\/(?:tributos|[a-f0-9-]{36}))?|materiais(?:\/(?:apostila|reconhecimento|disc))?|documentos(?:\/[a-f0-9-]{36}(?:\/baixar)?)?|fichas\/[1-7]|marcos\/(?:30|60|90)|relatorio(?:\/baixar)?)?\/?$/;
+ const readable=/^\/(?:diagnostico|reunioes|suporte|dashboard|financeiro(?:\/[a-f0-9-]{36})?|materiais(?:\/(?:apostila|reconhecimento|disc))?|documentos(?:\/[a-f0-9-]{36}(?:\/baixar)?)?|fichas\/[1-7]|marcos\/(?:30|60|90)|relatorio(?:\/baixar)?)?\/?$/;
  if(!readable.test(req.path))return res.sendStatus(404);
  const root=req.root+(fromAdminMenu?'/area-cliente':'/visualizar-cliente');
  const section='/'+req.path.split('/')[1];
@@ -298,7 +296,6 @@ adminProjects.use('/visualizar-cliente',clientPreview(false),client);
 adminProjects.use('/area-cliente',clientPreview(true),client);
 app.use('/cliente',client);
 operations(adminProjects,true);operations(client,false);
-taxAnalysis(client,true);
 finance(adminProjects,true);finance(client,false);
 documents(adminProjects,true);documents(client,false);
 supportRoutes(client);
