@@ -1,4 +1,4 @@
-import {renderAgencyResult} from './agency-result-view.js';
+import {renderAgencyTask,taskDateTime,taskPending,taskProgress,taskStatus,taskTabs} from './agency-task-view.js';
 import {randomUUID} from 'node:crypto';
 import {all,get,run,tx} from './db.js';
 import {agencyConfigured,enqueueAgencyTask} from './agency-engine.js';
@@ -6,7 +6,6 @@ import {manager} from './crm-lead-data.js';
 import {area,button,esc} from './view.js';
 
 const path='/admin/crm/agentes';
-const activeTask=status=>status==='queued'||status==='running';
 const labels={queued:'Na fila',running:'Trabalhando',review:'Concluído',done:'Concluído',rejected:'Reprovado',error:'Erro',cancelled:'Cancelado'};
 const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const url=(workspace,suffix='',params={})=>path+suffix+'?'+new URLSearchParams({workspace,...params});
@@ -91,23 +90,35 @@ export function agencyRoutes(app,revision){
   res.status(status==='quota'?429:409).send(status==='quota'?'Limite de 10 tarefas por workspace nas últimas 24 horas.':'Agente ou provedor indisponível.');
  });
  app.get(path+'/tarefas/:id/status',(req,res)=>{
-  const task=get('SELECT status FROM agency_tasks WHERE workspace_id=? AND id=?',req.crmWorkspace.id,req.params.id);
+  const task=get(`SELECT t.status,t.started_at,c.name FROM agency_tasks t JOIN agency_catalog c
+   ON c.id=t.agent_id AND c.revision=t.revision WHERE t.workspace_id=? AND t.id=?`,req.crmWorkspace.id,req.params.id);
   if(!task)return res.sendStatus(404);
-  res.json({pending:activeTask(task.status),status:labels[task.status]});
+  res.json({pending:taskPending(task.status),status:taskStatus(task.status),state:task.status,progress:taskProgress(task.status),
+   processing:task.name+' · Iniciada',startedAt:taskDateTime(task.started_at,req.crmWorkspace.timezone)});
+ });
+ app.get(path+'/tarefas/:id/resultado.md',(req,res)=>{
+  const task=get('SELECT result FROM agency_tasks WHERE workspace_id=? AND id=?',req.crmWorkspace.id,req.params.id);
+  if(!task?.result)return res.sendStatus(404);
+  res.attachment('resultado-da-tarefa.md').type('text/plain').send(task.result);
  });
  app.get(path+'/tarefas/:id',(req,res)=>{
-  const ws=req.crmWorkspace.id;
-  const t=get(`SELECT t.*,c.name FROM agency_tasks t JOIN agency_catalog c ON c.id=t.agent_id AND c.revision=t.revision
-   WHERE t.workspace_id=? AND t.id=?`,ws,req.params.id);
-  if(!t)return res.sendStatus(404);
-  const pending=activeTask(t.status),taskPath='/tarefas/'+t.id;
-  const statusAttributes=pending?` data-agency-status="${esc(url(ws,taskPath+'/status'))}"`:'';
-  page(res,'Tarefa de '+t.name,`${link(url(ws),'Voltar à biblioteca')}<p role="status">Status: <span${statusAttributes}>${esc(labels[t.status])}</span></p>
-   ${pending?`<script src="/agency-task-status.js?v=1" defer></script><p class="muted">O resultado aparece aqui quando a tarefa terminar. ${link(url(ws,taskPath),'Atualizar agora')}</p>`:''}
-   <h2>Tarefa</h2><p class="admin-message">${esc(t.prompt)}</p>
-   ${t.result?`<link rel="stylesheet" href="/agency-result.css?v=1"><section class="agency-result"><h2>Resultado</h2><div class="agency-result-body">${renderAgencyResult(t.result)}</div></section>`:''}
-   ${t.model?`<p>Modelo: ${esc(t.model)} · Tokens de entrada: ${t.input_tokens??'—'} · Saída: ${t.output_tokens??'—'}</p>`:''}
-   ${pending?res.locals.form(url(ws,taskPath),'<button class="button" name="status" value="cancelled">Cancelar tarefa</button>',''):''}`);
+  const workspace=req.crmWorkspace, id=req.params.id;
+  const requested=typeof req.query.aba==='string'&&Object.hasOwn(taskTabs,req.query.aba)?req.query.aba:'';
+  const task=get(`SELECT t.id,t.agent_id,t.status,t.prompt,t.actor,t.created_at,t.started_at,t.updated_at,t.reviewed_by,
+   t.attempts,t.model,t.input_tokens,t.output_tokens,t.result IS NOT NULL AS has_result,
+   CASE WHEN ? IN ('','resultados') THEN t.result END AS result,
+   CASE WHEN ?='geral' OR (?='' AND t.result IS NULL) THEN t.instructions END AS instructions,c.name,
+   json_extract(c.data,'$.avatar') AS avatar,json_extract(c.data,'$.departmentName') AS department,
+   json_extract(c.data,'$.specialty') AS specialty
+   FROM agency_tasks t JOIN agency_catalog c ON c.id=t.agent_id AND c.revision=t.revision
+   WHERE t.workspace_id=? AND t.id=?`,requested,requested,requested,workspace.id,id);
+  if(!task)return res.sendStatus(404);
+  const path='/tarefas/'+id;
+  renderAgencyTask(res,{task,workspace,tab:requested||(task.has_result?'resultados':'geral'),urls:{
+   library:url(workspace.id),task:url(workspace.id,path),status:url(workspace.id,path+'/status'),
+   download:url(workspace.id,path+'/resultado.md'),agent:url(workspace.id,'/catalogo/'+task.agent_id),
+   tab:tab=>url(workspace.id,path,{aba:tab})
+  }});
  });
  app.post(path+'/tarefas/:id',(req,res)=>{
   const ws=req.crmWorkspace.id,id=req.params.id;

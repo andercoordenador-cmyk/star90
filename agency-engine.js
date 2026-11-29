@@ -49,8 +49,8 @@ function claimAgencyTask(now){
    JOIN agency_catalog c ON c.id=t.agent_id AND c.revision=t.revision
    WHERE t.status='queued' ORDER BY t.created_at,t.workspace_id,t.id LIMIT 1`);
   if(!task)return null;
-  run(`UPDATE agency_tasks SET status='running',lease_until=?,updated_at=?,attempts=attempts+1
-   WHERE workspace_id=? AND id=?`,now+60_000,now,task.workspace_id,task.id);
+  run(`UPDATE agency_tasks SET status='running',lease_until=?,started_at=?,updated_at=?,attempts=attempts+1
+   WHERE workspace_id=? AND id=?`,now+60_000,now,now,task.workspace_id,task.id);
   return task;
  });
 }
