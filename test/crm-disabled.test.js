@@ -57,7 +57,7 @@ test('instalação padrão retira CRM e SDR e preserva o portal e a Biblioteca d
  assert.equal((await visit('/admin/crm/kanban')).status,404);
  assert.equal((await visit('/admin/financeiro')).status,200);
  assert.equal((await visit('/admin/solicitacoes')).status,200);
- assert.match((await visit('/admin/agentes')).html,/Biblioteca de Agentes IA.*Pipeline Analyst/s);
+ assert.match((await visit('/admin/agentes')).html,/Equipe digital STAR.*Analista de Funil Comercial/s);
  assert.equal((await visit('/admin/crm/agentes/catalogo/sales-pipeline-analyst?workspace=am-consultoria')).path,
   '/admin/agentes/catalogo/sales-pipeline-analyst?workspace=am-consultoria');
 });
