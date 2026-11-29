@@ -27,6 +27,7 @@ import {taxAnalysis} from './tax-analysis.js';
 import {cnpjMessages,normalizeCnpj} from './cnpj-lookup.js';
 import {monthlyDeliveries} from './monthly-deliveries.js';
 import {crmRoutes,initializeCrm,linkCrmCompany} from './crm.js';
+import {linkLead} from './crm-lead-data.js';
 
 const app=express();
 const base=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000';
@@ -77,7 +78,11 @@ app.post('/contato',throttle(8),(req,res)=>{
  const parsed=lead.safeParse(req.body);
  if(!parsed.success){res.status(422);return res.locals.page('Revise sua solicitação','<section><div class="wrap"><p>Confira o e-mail, telefone e descreva o desafio em pelo menos oito caracteres.</p>'+landing(res.locals.csrf,randomUUID())+'</div></section>');}
  const {id,website,...data}=parsed.data;
- tx(()=>{if(run('INSERT OR IGNORE INTO leads(id,data) VALUES(?,?)',id,JSON.stringify(data)).changes) enqueue('lead:'+id,null,'lead',{id});});
+ tx(()=>{
+  if(!run('INSERT OR IGNORE INTO leads(id,data) VALUES(?,?)',id,JSON.stringify(data)).changes)return;
+  linkLead(id);
+  enqueue('lead:'+id,null,'lead',{id});
+ });
  res.locals.go('/metodo#conteudo','Solicitação registrada. A consultoria usará seus dados para entrar em contato.');
 });
 const authPage=(res,title,body)=>res.locals.page(title,`<section><div class="wrap narrow"><h1>${title}</h1>${body}</div></section>`);

@@ -82,7 +82,7 @@ export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath,p
   ];
   const section=adminPath.slice(clientRoot.length).split('/')[1];
   const active=isAdmin?(preview?.admin?'':adminPath.startsWith('/admin/projetos/')?
-   (adminPath.includes('/financeiro')?'/admin/financeiro':'/admin/empresas'):adminPath.replace(/\/$/,'')):
+   (adminPath.includes('/financeiro')?'/admin/financeiro':'/admin/empresas'):(adminPath.startsWith('/admin/crm/')?'/admin/crm':adminPath.replace(/\/$/,''))):
    (section?clientRoot+'/'+(section==='videochamada'?'reunioes':section):clientRoot);
   const navLinks=(entries,current)=>entries.map(([path,label,icon])=>{
    const graphic=icon?`<svg class="admin-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${adminIcons[icon]}</svg>`:'';

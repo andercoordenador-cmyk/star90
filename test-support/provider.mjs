@@ -82,6 +82,14 @@ globalThis.fetch=async (resource,options={})=>{
    return new Response(events.map(event=>'data: '+JSON.stringify(event)).join('\n\n'),{headers:{'Content-Type':'text/event-stream'}});
   }
   const input=JSON.parse(params.input);
+  if(input.possibleStages){
+   const last=input.history.find(item=>item.kind==='contact');
+   if(!last||params.store!==false||'email' in input||'phone' in input)return json({},400);
+   return json({output:[{content:[{type:'output_text',text:JSON.stringify({
+    summary:last.data.note,next:'Revisar o pedido hoje.',whatsapp:'Olá, vamos revisar o escopo?',email:'Revisão de escopo',stage:'lost'
+   })}]}]});
+  }
+  if(input.criterio)return json({output:[{content:[{type:'output_text',text:'Veja a seleção do CRM.'}]}]});
   if(input.totais){
    if(input.objetivo==='Falha simulada')return json({},503);
    const keys=Object.keys(input.totais).sort().join(',');

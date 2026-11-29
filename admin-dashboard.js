@@ -1,7 +1,8 @@
 import {randomUUID} from 'node:crypto';
 import {rateLimit} from 'express-rate-limit';
 import {supportInbox,updateSupportRequest} from './support.js';
-import {all,get,run} from './db.js';
+import {all,get,run,tx} from './db.js';
+import {recordInboxEvent} from './crm-lead-data.js';
 import {open,negotiating} from './finance.js';
 import {dateOK,localDate,today,timeGreeting} from './method.js';
 import {embeddedEnabled} from './video.js';
@@ -402,11 +403,17 @@ export function adminDashboard(app){
   }
   const id='lead:'+req.params.id;
   if(req.body.action==='start'){
-   run("UPDATE jobs SET status='handling' WHERE id=? AND kind='lead' AND status='pending'",id);
+   tx(()=>{
+    if(run("UPDATE jobs SET status='handling' WHERE id=? AND kind='lead' AND status='pending'",id).changes)
+     recordInboxEvent(req.params.id,req.user.email,'Atendimento iniciado na fila de solicitações.');
+   });
    return res.locals.go(query('/admin/solicitacoes',{status:'handling',id:req.params.id}),'Atendimento iniciado.');
   }
   if(req.body.action==='finish'||req.body.action===undefined){
-   run("UPDATE jobs SET status='done' WHERE id=? AND kind='lead' AND status IN ('pending','handling')",id);
+   tx(()=>{
+    if(run("UPDATE jobs SET status='done' WHERE id=? AND kind='lead' AND status IN ('pending','handling')",id).changes)
+     recordInboxEvent(req.params.id,req.user.email,'Acompanhamento concluído na fila de solicitações.');
+   });
    return res.locals.go(query('/admin/solicitacoes',{status:'done',id:req.params.id}),'Acompanhamento concluído.');
   }
   res.sendStatus(400);
