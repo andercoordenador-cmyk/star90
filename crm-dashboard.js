@@ -1,3 +1,4 @@
+import {readSdrSettings} from './crm-sdr-settings.js';
 import {all} from './db.js';
 import {snapshot} from './crm-kanban.js';
 import {defaultWorkspace,instant,kanbanUrl,localDay,manager,normalizeSearch} from './crm-lead-data.js';
@@ -26,7 +27,6 @@ export function renderCrmDashboard(req,res,companies,memberships,workspaceUrl){
  const base={workspace:workspace.id,pipeline:pipeline?.id};
  const boardUrl=kanbanUrl(base);
  const leadUrl=lead=>kanbanUrl({...base,lead:lead.lead_id});
- const inbox='/admin/crm/sdr?'+new URLSearchParams({workspace:workspace.id});
  const previousMonth=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5))-2,1)).toISOString().slice(0,7);
  const closedIn=(period,kind)=>leads.filter(lead=>lead.stage_kind===kind&&lead.closed_on?.startsWith(period));
  const won=closedIn(month,'won');
@@ -60,10 +60,10 @@ export function renderCrmDashboard(req,res,companies,memberships,workspaceUrl){
   return [monthDate.toISOString().slice(0,7),new Intl.DateTimeFormat('pt-BR',{month:'short',timeZone:'UTC'}).format(monthDate)];
  });
  const ceiling=Math.max(1,...series.map(([key])=>gains.get(key)||0));
- const performance=panel('Valor ganho em seis meses',`<ul class="crm-dash-performance">${series.map(([key,label])=>{
+ const performance=panel('Desempenho comercial',`<ul class="crm-dash-performance">${series.map(([key,label])=>{
   const value=gains.get(key)||0;
   return `<li><span>${esc(label)}</span><meter min="0" max="${ceiling}" value="${value}" aria-label="${esc(label)}"></meter><strong>${esc(currency(value))}</strong></li>`;
- }).join('')}</ul>`);
+ }).join('')}</ul><p class="crm-chart-legend">Valor ganho por mês</p>`);
  const pending=leads.filter(lead=>lead.stage_kind==='open'&&lead.follow_up_on)
   .sort((a,b)=>a.follow_up_on.localeCompare(b.follow_up_on));
  const agendaAllowed=!req.user.crmScoped&&workspace.id===defaultWorkspace&&manager(workspace.role);
@@ -86,18 +86,19 @@ export function renderCrmDashboard(req,res,companies,memberships,workspaceUrl){
   ['Conversão',conversion==null?'—':percent.format(conversion),'Ganhos sobre negócios encerrados',3,change(conversion,previousConversion,true)],
   ['Valor ganho',currency(wonValue),'Negócios ganhos neste mês',4,change(wonValue,cents(priorWon,'final_cents'))]
  ].map(([label,value,note,icon,comparison])=>`<div class="crm-dash-metric"><i>${metricIcon(icon)}</i><div><span>${esc(label)}</span><strong>${esc(value)}</strong>${comparison||`<small>${esc(note)}</small>`}</div></div>`).join('');
+ const canCreate=pipeline&&(manager(workspace.role)||workspace.role==='sales');
+ const newLead=canCreate?link(kanbanUrl({...base,novo:'1'}),'+ Novo lead','button crm-dash-new'):'';
  const lanes=stages.map((stage,index)=>{
   const rows=filtered.filter(lead=>lead.stage_id===stage.id);
   return `<section class="crm-dash-lane" data-stage-tone="${index%6}"><h3>${esc(stage.name)} <span>${rows.length}</span></h3>
-   ${items(rows.slice(0,3),lead=>`${link(leadUrl(lead),name(lead))}<span>${esc(lead.data.company||lead.sourceName)}</span>
+   ${items(rows.slice(0,2),lead=>`${link(leadUrl(lead),name(lead))}<span>${esc(lead.data.company||lead.sourceName)}</span>
     <strong>${esc((stage.kind==='won'?lead.final_cents:lead.estimated_cents)==null?'Valor a definir':currency(stage.kind==='won'?lead.final_cents:lead.estimated_cents))}</strong>`,'Sem leads')}
-   ${rows.length>3?link(kanbanUrl({...base,etapa:stage.id}),`Ver os ${rows.length} leads`,'crm-dash-link'):''}</section>`;
+   ${rows.length>2?link(kanbanUrl({...base,etapa:stage.id}),`Ver os ${rows.length} leads`,'crm-dash-link'):''}</section>`;
  }).join('');
- const controls=pipeline?`<form class="crm-dash-filter" action="/admin/crm"><input type="hidden" name="workspace" value="${esc(workspace.id)}">
+ const controls=pipeline?`<details class="crm-dash-options"><summary>Filtros do funil</summary><form class="crm-dash-filter" action="/admin/crm"><input type="hidden" name="workspace" value="${esc(workspace.id)}">
   <label>Funil<select name="pipeline">${available.map(p=>`<option value="${esc(p.id)}"${p.id===pipeline.id?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
   <label>Buscar lead<input type="search" name="busca" maxlength="120" value="${esc(filters.busca)}"></label>
-  <button class="button">Aplicar</button></form>`:'';
- const timeline=items(leads.slice(0,5),lead=>`${link(leadUrl(lead),name(lead))}<span>Entrada no CRM · ${esc(lead.stage_name)}</span>`,'Nenhuma entrada neste funil.');
+  <button class="button">Aplicar</button></form></details>`:'';
  const followups=items(pending.slice(0,5),lead=>`${link(leadUrl(lead),name(lead))}<span>${esc(localDate(lead.follow_up_on))} · ${esc(lead.next_action||'Follow-up')}</span>`,'Nenhum follow-up com prazo registrado.');
  const search=normalizeSearch(filters.busca);
  const companyList=items(companies.filter(company=>normalizeSearch(company.name).includes(search)),company=>`${link(workspaceUrl(workspace.id,company.id),company.name)}${companyStatus(company.inactive)}`,'Nenhuma empresa neste workspace.');
@@ -108,14 +109,27 @@ export function renderCrmDashboard(req,res,companies,memberships,workspaceUrl){
   JOIN jobs j ON j.id='lead-ai:'||p.lead_id AND j.kind='leadAi' AND j.status='done'
   WHERE p.workspace_id=? AND p.pipeline_id=? ORDER BY j.rowid DESC`,workspace.id,pipeline.id)
   .map(({lead_id})=>visible.get(lead_id)).filter(Boolean).slice(0,4):[];
- const automation=panel('Triagem com IA',`<p>${groq?'Groq configurada para solicitações do site.':'Triagem automática indisponível neste workspace.'}</p>`+
-  items(triaged,lead=>`${link(leadUrl(lead),name(lead))}<span>Resumo e rascunho disponíveis</span>`,'Nenhuma triagem concluída neste funil.'),link(inbox,'Abrir caixa SDR','crm-dash-link'));
- res.locals.page('CRM comercial',`<section class="admin-content crm-dash"><div class="wrap">
-  <div class="crm-dash-heading"><div><h1>CRM comercial</h1><p>Funil e produtividade · ${esc(workspace.name)}</p></div><div class="crm-dash-actions">${link(inbox,'Caixa de entrada SDR','crm-dash-link')}${pipeline&&(manager(workspace.role)||workspace.role==='sales')?link(kanbanUrl({...base,novo:'1'}),'Novo lead','button'):''}</div></div>
-  ${nav}<div class="crm-dash-metrics">${metrics}</div>
-  <div class="crm-dash-main"><div>${panel('Funil comercial',controls+(lanes?`<div class="crm-dash-board" tabindex="0" role="region" aria-label="Etapas do funil">${lanes}</div>`:empty('Nenhum pipeline ativo neste workspace.')),pipeline?link(boardUrl,'Abrir Kanban comercial','crm-dash-link'):'')}
-  <div class="crm-dash-bottom">${performance}<div id="crm-inteligencia">${automation}</div>${panel('Entradas recentes',timeline)}</div></div>
-  <aside>${agenda}<div id="crm-tarefas">${panel('Tarefas pendentes',taskList)}</div><div id="crm-followups">${panel('Próximos follow-ups',followups)}</div><div id="crm-empresas">${panel('Empresas',companyList)}</div></aside></div>
+ const priorities=leads.filter(lead=>Object.values(lead.reasons).some(Boolean)).length;
+ const channelRows=all('SELECT platform,enabled FROM crm_sdr_channels WHERE workspace_id=? AND mode=?',workspace.id,'live');
+ const integrations=panel('Integrações',`<ul class="crm-dash-integrations">${[
+  ['WhatsApp',channelRows.some(row=>['whatsapp','openwa'].includes(row.platform)&&row.enabled)],
+  ['Instagram',channelRows.some(row=>row.platform==='instagram'&&row.enabled)],
+  ['SDR IA',Boolean(readSdrSettings(workspace.id)?.auto)]
+ ].map(([label,active])=>`<li>${label}<span data-active="${active}" aria-label="${active?'Habilitado':'Desabilitado'}"></span></li>`).join('')}</ul>`);
+ const analysisUrl=pipeline&&manager(workspace.role)?kanbanUrl({...base,visao:'lideranca'}):boardUrl;
+ const automation=panel('Gerente Comercial IA',`<p class="crm-ai-label">Prioridades de hoje</p><strong class="crm-ai-total">${priorities}</strong><p class="crm-ai-label">Oportunidades com alertas</p>
+  ${pipeline?link(analysisUrl,'Ver análise','crm-ai-link'):''}`+
+  (triaged.length?`<details class="crm-triage-details"><summary>Triagens da Groq</summary>
+   ${items(triaged,lead=>link(leadUrl(lead),name(lead)),'')}</details>`:'')+
+  (groq?'':'<p class="crm-ai-label">Triagem Groq indisponível.</p>'));
+ res.locals.page('Dashboard comercial',`<section class="admin-content crm-dash"><div class="wrap">
+  ${nav}<div class="crm-dash-metrics" aria-label="Indicadores de ${esc(workspace.name)}">${metrics}</div>
+  <div class="crm-dash-main"><div>
+   <div id="crm-funil">${panel('Funil comercial — Kanban',(lanes?`<div class="crm-dash-board" tabindex="0" role="region" aria-label="Etapas do funil">${lanes}</div>`:empty('Nenhum pipeline ativo neste workspace.'))+
+    `<div class="crm-dash-board-footer">${controls}${pipeline?link(boardUrl,'Abrir Kanban completo','crm-dash-link'):''}</div>`,newLead)}</div>
+   <div class="crm-dash-bottom">${performance}<div id="crm-integracoes">${integrations}</div><div id="crm-inteligencia">${automation}</div></div></div>
+   <aside>${agenda}<div id="crm-tarefas">${panel('Tarefas pendentes',taskList)}</div><div id="crm-followups">${panel('Próximos follow-ups',followups)}</div></aside>
+  </div><details id="crm-empresas" class="crm-dash-companies"${search?' open':''}><summary>Empresas</summary>${companyList}</details>
  </div></section>`,{themeScope:'crm-dashboard',crmDashboard:{
    id:workspace.id,pipeline:pipeline?.id,search:filters.busca,role:roleLabels[workspace.role]||workspace.role,agenda:agendaAllowed
   }});

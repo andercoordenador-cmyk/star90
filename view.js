@@ -30,6 +30,7 @@ function portalHeader(isAdmin,user,csrf,crmDashboard){
  const initials=isAnderson?'AM':Array.from(name).slice(0,2).join('').toLocaleUpperCase('pt-BR');
  return `<header class="admin-top admin-toolbar">
   <button type="button" class="admin-toolbar-control" data-admin-sidebar-toggle aria-label="Alternar menu lateral" aria-controls="admin-sidebar" aria-expanded="true">${topIcon('sidebar')}</button>
+  ${crmDashboard?'<h1 class="crm-top-title">Dashboard comercial</h1>':''}
   ${crmDashboard?`<form class="crm-top-search" action="/admin/crm" role="search">
    <input type="hidden" name="workspace" value="${esc(crmDashboard.id)}"><input type="hidden" name="pipeline" value="${esc(crmDashboard.pipeline)}"${crmDashboard.pipeline?'':' disabled'}>
    <input type="search" name="busca" maxlength="120" aria-label="Buscar leads ou empresas" placeholder="Buscar leads ou empresas" value="${esc(crmDashboard.search)}">
@@ -37,7 +38,7 @@ function portalHeader(isAdmin,user,csrf,crmDashboard){
   <div class="admin-toolbar-actions">
    ${user.crmScoped?'':`<a class="admin-toolbar-control" href="/admin/solicitacoes" aria-label="Solicitações">${topIcon('inbox')}</a>`}
    <details class="admin-account-menu">
-    <summary><span class="admin-account-avatar" aria-hidden="true">${esc(initials)}</span>
+    <summary${crmDashboard?` aria-label="Conta de ${esc(name)}"`:''}><span class="admin-account-avatar" aria-hidden="true">${esc(initials)}</span>
      <span class="admin-account-name"><strong>${esc(name)}</strong><small>${esc(crmDashboard?.role||(isAnderson?'Consultor':'Administração'))}</small></span>${topIcon('chevron')}</summary>
     <div class="admin-account-panel"><p>${esc(user.email)}</p>${themePicker}${logout}</div>
    </details>
@@ -101,12 +102,14 @@ export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath,p
   const portfolioOpen=portfolio.some(([path])=>path===active)||adminPath.startsWith('/admin/projetos/');
   const crmLinks=crmDashboard?[
    ['/admin/crm','Dashboard','home'],
+   ['#crm-funil','Leads','document'],
    ['/admin/crm/kanban?workspace='+encodeURIComponent(crmDashboard.id),'Funil comercial','building'],
    ['/admin/crm/sdr?workspace='+encodeURIComponent(crmDashboard.id),'Caixa de entrada','document'],
-   ['#crm-empresas','Empresas','building'],
+   ['#crm-empresas','Clientes','building'],
    ...(crmDashboard.agenda?[['/admin/agenda','Agenda','calendar']]:[]),
    ['#crm-tarefas','Tarefas','document'],['#crm-followups','Follow-ups','calendar'],
-   ['#crm-inteligencia','Triagem com IA','document'],
+   ['#crm-inteligencia','Gerente IA','document'],
+   ['#crm-integracoes','Integrações','document'],
    ...(!user.crmScoped?[['/admin','Painel STAR 90','home'],['/admin/financeiro','Financeiro','wallet']]:[])
   ]:null;
   const nav=crmLinks?navLinks(crmLinks,'/admin/crm'):isAdmin&&user.crmScoped?navLinks([['/admin/crm','CRM','building'],['/admin/crm/sdr','Caixa de entrada','document']],active):isAdmin?adminGroups.map(([label,entries])=>
@@ -118,7 +121,7 @@ export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath,p
    clientSections.map(([path,label,icon])=>[adminClientRoot+path,label,icon]),
    preview?.admin?clientRoot+(section?'/'+section:''):adminPath.replace(/\/$/,'')
   )}</nav></div>`:'';
-  return `<!doctype html><html lang="pt-BR" data-theme-area="${isAdmin?'admin':'cliente'}"${themeScope?` data-theme-scope="${esc(themeScope)}"`:''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(title)} | Anderson Magalhães</title><script src="/portal-theme.js?v=3"></script><link rel="stylesheet" href="/style.css?v=3"><link rel="stylesheet" href="/admin.css?v=53"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><script src="/app.js?v=4" defer></script>${crmDashboard?'<link rel="stylesheet" href="/crm-dashboard.css?v=2">':''}</head><body class="admin-shell${isClient?' client-shell':''}"><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside class="admin-sidebar" id="admin-sidebar"><a class="brand" aria-label="${isAdmin?'STAR 90 · Início':'Área do cliente · Início'}" href="${isAdmin?(user.crmScoped?'/admin/crm':'/admin'):esc(clientRoot)}"><img src="/marca-01.webp" width="850" height="177" alt="Anderson Magalhães | Método Star Comercial"></a><nav aria-label="${isAdmin?'Administração':'Área do cliente'}">${nav}</nav>${clientMenu}</aside><div class="admin-workspace">${portalHeader(isAdmin,user,csrf,crmDashboard)}<main id="conteudo">${preview?`<div class="wrap notice client-preview"><div><strong>${preview.admin?'Empresa: '+esc(preview.name):'Área do cliente'}</strong> · Modo de consulta</div><div class="client-actions">${preview.admin?`<a href="${esc(preview.switchUrl)}">Trocar empresa</a>`:''}<a href="${esc(preview.back)}">← Voltar à ficha da empresa</a></div></div>`:''}${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main></div></body></html>`;
+  return `<!doctype html><html lang="pt-BR" data-theme-area="${isAdmin?'admin':'cliente'}"${themeScope?` data-theme-scope="${esc(themeScope)}"`:''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(title)} | Anderson Magalhães</title><script src="/portal-theme.js?v=3"></script><link rel="stylesheet" href="/style.css?v=3"><link rel="stylesheet" href="/admin.css?v=53"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><script src="/app.js?v=4" defer></script>${crmDashboard?'<link rel="stylesheet" href="/crm-dashboard.css?v=3">':''}</head><body class="admin-shell${isClient?' client-shell':''}"><a class="skip" href="#conteudo">Ir ao conteúdo</a><aside class="admin-sidebar" id="admin-sidebar"><a class="brand" aria-label="${isAdmin?'STAR 90 · Início':'Área do cliente · Início'}" href="${isAdmin?(user.crmScoped?'/admin/crm':'/admin'):esc(clientRoot)}"><img src="/marca-01.webp" width="850" height="177" alt="Anderson Magalhães | Método Star Comercial"></a><nav aria-label="${isAdmin?'Administração':'Área do cliente'}">${nav}</nav>${clientMenu}</aside><div class="admin-workspace">${portalHeader(isAdmin,user,csrf,crmDashboard)}<main id="conteudo">${preview?`<div class="wrap notice client-preview"><div><strong>${preview.admin?'Empresa: '+esc(preview.name):'Área do cliente'}</strong> · Modo de consulta</div><div class="client-actions">${preview.admin?`<a href="${esc(preview.switchUrl)}">Trocar empresa</a>`:''}<a href="${esc(preview.back)}">← Voltar à ficha da empresa</a></div></div>`:''}${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main></div></body></html>`;
  }
  const desc='Implante uma rotina de acompanhamento de propostas B2B e compare a evolução do Dia 1 ao Dia 90.';
  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} | STAR 90</title><meta name="description" content="${desc}"><meta property="og:title" content="${esc(title)} | STAR 90"><meta property="og:description" content="${desc}">${publicPage?'':'<meta name="robots" content="noindex,nofollow">'}<link rel="stylesheet" href="/style.css?v=3"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><script src="/app.js?v=2" defer></script>${publicPage?salesChatAssets:''}</head><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><header><div class="wrap nav">${brand}<nav aria-label="Principal">${user?`<a href="${user.project?'/cliente':user.crmScoped?'/admin/crm':'/admin'}">Início</a>${user.project?'<a href="/cliente/financeiro">Financeiro</a>':''}${form('/sair','<button class="link">Sair</button>',csrf)}`:'<a href="/entrar">Área do cliente</a><a class="button top-cta" href="/metodo#diagnostico">Solicitar diagnóstico comercial</a>'}</nav></div></header><main id="conteudo">${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main><footer><div class="wrap footer">${brand}<a href="/assistente">Assistente STAR 90</a><a href="/entrar">Área do cliente</a></div></footer>${publicPage?salesChatWidget(csrf):''}</body></html>`;

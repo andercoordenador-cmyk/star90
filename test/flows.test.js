@@ -85,8 +85,8 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const crmPage=await admin('/admin/crm');
  assert.equal(crmPage.status,200);
  assert.match(crmPage.html,/<a href="\/admin\/crm" aria-current="page">.*?Dashboard<\/a>/s);
- assert.match(crmPage.html,/CRM comercial.*AM Consultoria.*Leads do mês.*Funil comercial.*Vendas.*Qualificação.*Ganha.*Perdida/s);
- assert.match(crmPage.html,/Pessoa Teste.*Valor ganho em seis meses.*Triagem com IA.*Aurora Equipamentos/s);
+ assert.match(crmPage.html,/Dashboard comercial.*AM Consultoria.*Leads do mês.*Funil comercial.*Qualificação.*Ganha.*Perdida/s);
+ assert.match(crmPage.html,/Pessoa Teste.*Desempenho comercial.*Integrações.*Gerente Comercial IA.*Aurora Equipamentos/s);
  assert.match(crmPage.html,/Buscar leads ou empresas/);
  assert.match(crmPage.html,/Tarefas pendentes.*Próximos follow-ups/s);
  const companySearch=await admin('/admin/crm?busca=Aurora');
