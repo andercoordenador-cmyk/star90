@@ -1,3 +1,4 @@
+import {agendaBlocked} from './agenda-absence.js';
 import {embeddedEnabled,newRoom} from './video.js';
 import {createCipheriv,createDecipheriv,createHash,randomBytes,randomUUID} from 'node:crypto';
 import {get,run,read,save,tx} from './db.js';
@@ -232,7 +233,12 @@ export function calendarRoutes(router){
    const end=new Date(Date.parse(start+'Z')+Number(duration)*60000).toISOString().slice(0,19);
    const useRoom=embeddedEnabled()&&(platform===undefined||platform==='room');
    meeting={id:randomUUID().replace(/-/g,''),owner:email,google:integration.google_email,start,end,...(useRoom?{room:newRoom()}:{}),...(platform==='fathom'?{fathom:true}:{})};
-   tx(()=>save(project,'calendarPending','main',meeting,email));
+   const reserved=tx(()=>{
+    if(agendaBlocked(email,start,end))return false;
+    save(project,'calendarPending','main',meeting,email);
+    return true;
+   });
+   if(!reserved)return res.locals.go(req.root+'/reunioes','Esse horário coincide com uma ausência na sua agenda. Escolha outro horário.');
   }
   if(meeting.owner!==email||meeting.google!==integration.google_email)return res.locals.go(req.root+'/reunioes','Use a conta Google que iniciou a reunião.');
   try{

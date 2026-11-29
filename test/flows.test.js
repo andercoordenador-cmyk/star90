@@ -640,6 +640,16 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match((await admin(fathom+'?buscar=1')).html,/Reunião exemplo/);
  assert.equal((await admin(callback)).status,400);
  assert.equal((await manager('/cliente/agenda/criar',{date:'2099-04-05',time:'11:30',duration:'30'})).status,404);
+ const absencePath='/admin/agenda/ausencias';
+ assert.notEqual((await manager(absencePath,{start:'2099-04-05T11:45',end:'2099-04-05T12:30'})).status,200);
+ assert.equal((await admin(absencePath,{start:'2099-04-05T11:45',end:'2099-04-05T12:30'})).location,'/admin/agenda#ausencias');
+ const absences=(await admin('/admin/agenda')).html;
+ assert.match(absences,/05\/04\/2099 às 11:45 até 05\/04\/2099 às 12:30/);
+ const removeAbsence=absences.match(/action="(\/admin\/agenda\/ausencias\/[\w-]+)"/)?.[1];
+ assert.ok(removeAbsence);
+ await admin(project+'/agenda/criar',{date:'2099-04-05',time:'11:30',duration:'30'});
+ assert.match((await admin(project+'/reunioes')).html,/coincide com uma ausência/);
+ assert.equal((await admin(removeAbsence,{})).location,'/admin/agenda#ausencias');
  await admin(project+'/agenda/criar',{date:'2099-04-05',time:'11:30',duration:'30'});
  assert.match((await admin(project+'/reunioes')).html,/Concluir geração do link/);
  await admin(project+'/agenda/criar',{});
