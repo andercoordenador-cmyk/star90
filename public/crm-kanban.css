@@ -230,3 +230,12 @@
   .kb-form { display: grid; grid-template-columns: minmax(0,1fr); align-items: stretch; }
   .kb-board { grid-auto-columns: min(76vw,15rem); }
 }
+
+.kb-pipeline-scroll { flex-wrap: wrap; justify-content: flex-end; align-items: end; }
+.kb-pipeline-scroll label { display: grid; gap: .2rem; font-size: .8rem; }
+.kb-pipeline-scroll select { min-height: 44px; max-width: min(11rem, 45vw); }
+.kb-view-switch { flex-wrap: wrap; }
+@media (max-width: 600px) {
+  .kb-pipeline-head { flex-wrap: wrap; }
+  .kb-pipeline-scroll { justify-content: flex-start; }
+}

@@ -3,6 +3,7 @@ import {rateLimit} from 'express-rate-limit';
 import {z} from 'zod';
 import {all,get,run,tx} from './db.js';
 import {today} from './method.js';
+import {defaultWorkspace} from './crm-lead-data.js';
 import {button,esc,input} from './view.js';
 import {cnpjMessages,lookupCnpj} from './cnpj-lookup.js';
 
@@ -48,7 +49,7 @@ const siteBase=()=>safeUrl(process.env.APP_URL||process.env.RENDER_EXTERNAL_URL|
 function existingContacts(){
  const domains=new Set();
  const names=new Set(all('SELECT name FROM projects').map(row=>companyKey(row.name)));
- for(const row of all("SELECT json_extract(data,'$.company') AS company,json_extract(data,'$.email') AS email FROM leads")){
+ for(const row of all("SELECT json_extract(data,'$.company') AS company,json_extract(data,'$.email') AS email FROM leads l JOIN crm_lead_pipeline p ON p.lead_id=l.id WHERE p.workspace_id=?",defaultWorkspace)){
   names.add(companyKey(row.company));
   const domain=String(row.email??'').split('@')[1]?.toLowerCase();
   if(domain&&!ignoredDomains.test(domain))domains.add(domain);

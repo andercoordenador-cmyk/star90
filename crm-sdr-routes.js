@@ -6,7 +6,7 @@ import {hash,password,same,secret} from './auth.js';
 import {canWrite,leadFor,manager,kanbanUrl} from './crm-lead-data.js';
 import {installSdrTemplate,readSdrSettings,sdrStages,settingsSchema,seedSdrTemplate} from './crm-sdr-settings.js';
 import {drainSdr,ingestSdrMessage,setSdrMode,sendSdrManual,grantTemplateConsent,completeSdrTask,confirmSdrIdentity,recordTrustedSdrEvent} from './crm-sdr.js';
-import {metaMessages,verifyMeta,sealChannel,seal,unseal,scopedKey,waConfig,igConfig,publicBase,exchangeWhatsApp,exchangeInstagram} from './crm-sdr-meta.js';
+import {metaMessages,verifyMeta,sealChannel,seal,unseal,scopedKey,waConfig,igConfig,publicBase,tokenFor,exchangeWhatsApp,exchangeInstagram} from './crm-sdr-meta.js';
 import {openwaId,openwaMessages,verifyOpenwa,openwaGateway,verifyOpenwaSession} from './crm-sdr-openwa.js';
 import {sdrUrl,sdrHome,sdrSettingsPage,sdrMetricsPage,sdrMetricsLimit} from './crm-sdr-view.js';
 
@@ -53,7 +53,9 @@ const goSettings=(req,res,message)=>res.locals.go(sdrUrl(workspace(req),'configu
 const leadGo=(req,res,message)=>{
  const settings=readSdrSettings(workspace(req));
  req.session.kanbanNotice=message;
- return res.locals.go(kanbanUrl({workspace:workspace(req),pipeline:settings?.pipeline,lead:req.params.lead}));
+ const q=req.query;
+ const back=q.caixa==='1'?{caixa:'1',canal:trim(q.canal,30),buscaCaixa:trim(q.buscaCaixa,120),pagina:trim(q.pagina,20)}:{};
+ return res.locals.go(kanbanUrl({workspace:workspace(req),pipeline:settings?.pipeline,lead:req.params.lead,...back}));
 };
 const onlyManagers=(req,res,next)=>manager(req.crmWorkspace.role)?next():res.sendStatus(403);
 const trim=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
@@ -66,11 +68,11 @@ function reserveChannel(id,record,mode='live'){
  return get(`INSERT INTO crm_sdr_channels (id,workspace_id,platform,external_id,business_id,label,mode,enabled)
   VALUES (?,?,?,?,?,?,?,0) RETURNING *`,randomUUID(),id,record.platform,record.external,record.business??null,record.label,mode);
 }
-function saveChannel(id,record,hook){
+function saveChannel(id,record,hook,connection=null){
  const channel=reserveChannel(id,record);
  const encrypted=sealChannel(record.token,id,record.platform,record.external);
- run(`UPDATE crm_sdr_channels SET label=?,business_id=?,secret=?,webhook_secret=?,enabled=1 WHERE workspace_id=? AND id=?`,
-  record.label,record.business??null,encrypted,hook?seal(hook,webhookScope(channel)):null,id,channel.id);
+ run(`UPDATE crm_sdr_channels SET label=?,business_id=?,secret=?,webhook_secret=?,enabled=1,connection_state=?,checked_at=? WHERE workspace_id=? AND id=?`,
+  record.label,record.business??null,encrypted,hook?seal(hook,webhookScope(channel)):null,connection,connection?Date.now():null,id,channel.id);
 }
 const stageInput=z.array(z.object({id:z.string().regex(/^[a-z0-9_-]{1,80}$/),name:z.string().trim().min(1).max(70)})).min(1).max(25);
 function updateSettings(id,body){
@@ -129,7 +131,8 @@ async function provision(req,res,newWorkspace){
 }
 const demoEnabled=()=>process.env.SDR_DEMO==='1'&&process.env.NODE_ENV!=='production';
 const readyWa=()=>Boolean(waConfig().app&&waConfig().config&&process.env.META_APP_SECRET);
-const readyIg=()=>Boolean(process.env.META_INSTAGRAM_APP_ID&&process.env.META_INSTAGRAM_APP_SECRET);
+const readyIg=()=>Boolean(process.env.META_INSTAGRAM_APP_ID&&process.env.META_INSTAGRAM_APP_SECRET&&process.env.META_INSTAGRAM_VERIFY_TOKEN&&
+ /^[a-f0-9]{64}$/i.test(process.env.SDR_TOKEN_KEY||process.env.META_TOKEN_KEY||''));
 const connectCsp=helmet.contentSecurityPolicy({directives:{
  imgSrc:["'self'","data:"],scriptSrc:["'self'",'https://connect.facebook.net'],frameSrc:['https://www.facebook.com','https://web.facebook.com'],
  connectSrc:["'self'",'https://www.facebook.com','https://graph.facebook.com','https://connect.facebook.net']
@@ -161,13 +164,15 @@ export function sdrRoutes(app){
   if(!readSdrSettings(workspace(req))||!openwaGateway()||!openwaId(external)||token.length<16||hook.length<32)
    return goSettings(req,res,'Confira o gateway, o ID da sessão e os segredos do OpenWA.');
   try{
-   if(!await verifyOpenwaSession(external,token))return goSettings(req,res,'O gateway não confirmou a sessão para essa chave de API.');
+   const connection=await verifyOpenwaSession(external,token);
+   if(!connection)return goSettings(req,res,'O gateway não confirmou a sessão para essa chave de API.');
    tx(()=>{
     const role=get('SELECT role FROM crm_memberships WHERE workspace_id=? AND user_email=? AND active=1',workspace(req),req.user.email)?.role;
     if(!manager(role))throw Error('Acesso alterado.');
-    saveChannel(workspace(req),{external,token,platform:'openwa',label:trim(req.body.label,80)||'WhatsApp via OpenWA'},hook);
+    saveChannel(workspace(req),{external,token,platform:'openwa',label:trim(req.body.label,80)||'WhatsApp via OpenWA'},hook,connection);
    });
-   return goSettings(req,res,'Canal salvo. Envie uma mensagem de teste pelo WhatsApp para validar o webhook.');
+   return goSettings(req,res,connection==='connected'?'Sessão conectada. Envie uma mensagem de teste pelo WhatsApp.':
+    'Canal salvo. Vincule o número no OpenWA e use Verificar sessão.');
   }catch{return goSettings(req,res,'Não foi possível salvar o canal. Confira o ID da sessão e a configuração do servidor.');}
  });
  app.post(path+'/whatsapp',onlyManagers,async(req,res)=>{
@@ -196,11 +201,29 @@ export function sdrRoutes(app){
   const role=req.crmMemberships.find(m=>m.id===state?.workspace)?.role;
   if(!state||state.expires<Date.now()||!manager(role)||typeof req.query.state!=='string'||!same(req.query.state,state.state))return res.sendStatus(403);
   const target=sdrUrl(state.workspace,'configuracao');
+  if(req.query.error)return res.locals.go(target,'Autorização do Instagram cancelada.');
+  if(!readyIg())return res.locals.go(target,'A configuração do Instagram no servidor está incompleta.');
   try{
    const record=await exchangeInstagram(req.query.code,candidate=>tx(()=>reserveChannel(state.workspace,candidate)));
-   tx(()=>saveChannel(state.workspace,record));
-   return res.locals.go(target,'Instagram conectado.');
+   tx(()=>{
+    const current=get(`SELECT m.role FROM crm_memberships m JOIN crm_workspaces w ON w.id=m.workspace_id AND w.active=1
+     WHERE m.workspace_id=? AND m.user_email=? AND m.active=1`,state.workspace,req.user.email);
+    if(!manager(current?.role))throw Error('Acesso alterado.');
+    saveChannel(state.workspace,record);
+   });
+   return res.locals.go(target,'Instagram autorizado. Envie uma mensagem de teste para confirmar o recebimento.');
   }catch{return res.locals.go(target,'Não foi possível conectar o Instagram. Confira a conta profissional e as permissões.');}
+ });
+ app.post(path+'/canais/:id/verificar',onlyManagers,async(req,res)=>{
+  const id=workspace(req);
+  const channel=get("SELECT * FROM crm_sdr_channels WHERE workspace_id=? AND id=? AND platform='openwa' AND mode='live' AND secret IS NOT NULL",id,req.params.id);
+  if(!channel)return res.sendStatus(404);
+  let connection='unavailable';
+  try{connection=await verifyOpenwaSession(channel.external_id,tokenFor(channel))||'unavailable';}catch{}
+  const updated=run(`UPDATE crm_sdr_channels SET connection_state=?,checked_at=? WHERE workspace_id=? AND id=? AND secret=?
+   AND EXISTS (SELECT 1 FROM crm_memberships m WHERE m.workspace_id=? AND m.user_email=? AND m.active=1 AND m.role IN ('owner','admin'))`,
+    connection,Date.now(),id,channel.id,channel.secret,id,req.user.email);
+  return updated.changes?goSettings(req,res,'Estado da sessão atualizado.'):res.sendStatus(404);
  });
  app.post(path+'/canais/:id',onlyManagers,(req,res)=>{
   const result=run('UPDATE crm_sdr_channels SET enabled=? WHERE workspace_id=? AND id=? AND (secret IS NOT NULL OR mode=\'demo\')',

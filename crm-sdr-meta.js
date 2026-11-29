@@ -27,7 +27,7 @@ export function unseal(value,scope){
 }
 export const scopedKey=(workspace,platform,id)=>JSON.stringify([workspace,platform,id]);
 export const sealChannel=(token,workspace,platform,id)=>seal(token,scopedKey(workspace,platform,id));
-const tokenFor=channel=>unseal(channel.secret,scopedKey(channel.workspace_id,channel.platform,channel.external_id));
+export const tokenFor=channel=>unseal(channel.secret,scopedKey(channel.workspace_id,channel.platform,channel.external_id));
 export function verifyMeta(platform,raw,signature){
  const secret=platform==='instagram'?process.env.META_INSTAGRAM_WEBHOOK_SECRET||process.env.META_INSTAGRAM_APP_SECRET:process.env.META_APP_SECRET;
  if(!secret||!Buffer.isBuffer(raw)||!/^sha256=[a-f0-9]{64}$/i.test(signature||''))return false;
@@ -139,6 +139,7 @@ export async function exchangeInstagram(code,reserve){
  if(!metaId(id))throw Error('Conta profissional não identificada.');
  const record={platform:'instagram',external:id,business:null,label:account.username||'Instagram Direct',token};
  await reserve(record);
- await metaRequest(`${ig}/${version()}/${id}/subscribed_apps`,{token,body:{subscribed_fields:'messages'}});
+ const subscription=await metaRequest(`${ig}/${version()}/${id}/subscribed_apps`,{token,body:{subscribed_fields:'messages'}});
+ if(subscription.success!==true)throw Error('Inscrição do webhook do Instagram sem confirmação.');
  return record;
 }

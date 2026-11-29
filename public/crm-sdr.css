@@ -13,3 +13,9 @@
 .sdr-stage-row,.sdr-question,.sdr-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.75rem}
 .sdr-stage-row,.sdr-question{margin-block:.6rem}
 .sdr-stats dd{margin:0;font-size:1.5rem;font-weight:700}
+
+@media (max-width: 600px) {
+  .admin-table.crm-company-table table { min-width: 0; }
+  .crm-company-table th, .crm-company-table td { padding: .6rem; overflow-wrap: anywhere; }
+  .crm-company-table :is(th,td):last-child { width: 6.5rem; }
+}

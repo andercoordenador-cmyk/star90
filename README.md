@@ -198,6 +198,9 @@ O texto livre exige uma mensagem recebida nas últimas 24 horas. Fora da janela,
 - [WhatsApp Cloud API](https://developers.facebook.com/docs/whatsapp/cloud-api/)
 - [Instagram API com Instagram Login](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/)
 
+Para validar o Instagram da empresa, use uma conta profissional. No app Meta, informe a URL de retorno do Instagram Login e cadastre a URL do webhook com o mesmo token de verificação que o servidor usa. Inscreva o campo **messages**. No CRM, abra **Caixa de entrada SDR → Configuração → Conectar Instagram profissional** e confirme o perfil exibido pela Meta. Envie uma mensagem a partir de uma segunda conta de teste e responda pelo CRM. Confira os horários de recebimento e envio na configuração do canal. A autorização e os testes de entrega aparecem como estados distintos.
+
+
 ### Piloto e verificações
 
 O administrador da plataforma cria o workspace e copia o link de senha do proprietário. Os gestores podem criar acessos de equipe de um único workspace. A função de vendedor limita o acesso a conversas atribuídas. A função de leitura permite consultar os registros da empresa. A atribuição de responsável aparece no Kanban e as ações registram o usuário e a evidência correspondente.

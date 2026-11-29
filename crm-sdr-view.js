@@ -3,7 +3,7 @@ import {all} from './db.js';
 import {area,button,esc,input} from './view.js';
 import {rateLimit} from 'express-rate-limit';
 import {askCommercialAi} from './crm-kanban-ai.js';
-import {canWrite,instant,kanbanUrl,localDay,manager,sources} from './crm-lead-data.js';
+import {canWrite,instant,normalizeSearch,kanbanUrl,localDay,manager,sources} from './crm-lead-data.js';
 import {automaticEvents,readSdrSettings,sdrStages,trustedEvents} from './crm-sdr-settings.js';
 import {leadSdrState,sdrAnswers,sdrContacts,sdrIdentityLinks,sdrMessages,sdrTasks,usage} from './crm-sdr.js';
 
@@ -16,7 +16,18 @@ const labels={whatsapp:sources.whatsapp,instagram:sources.instagram,openwa:sourc
 const stamp=(value,tz)=>new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:tz}).format(value);
 const members=id=>all("SELECT user_email,role FROM crm_memberships WHERE workspace_id=? AND active=1 ORDER BY user_email",id);
 const sdrRoles=[['sales','Vendedor'],['reader','Leitura'],['admin','Gestor']];
-const channelRows=(id)=>all('SELECT id,platform,label,external_id,enabled,mode,secret IS NOT NULL AS configured FROM crm_sdr_channels WHERE workspace_id=? ORDER BY platform,label',id);
+const channelRows=id=>all(`SELECT c.id,c.platform,c.label,c.enabled,c.mode,c.checked_at,c.connection_state,
+ c.secret IS NOT NULL AS configured,
+ (SELECT MAX(m.occurred_at) FROM crm_sdr_messages m WHERE m.workspace_id=c.workspace_id AND m.channel_id=c.id AND m.direction='in') AS received_at,
+ (SELECT MAX(m.occurred_at) FROM crm_sdr_messages m WHERE m.workspace_id=c.workspace_id AND m.channel_id=c.id AND m.direction='out' AND m.status='accepted') AS sent_at
+ FROM crm_sdr_channels c WHERE c.workspace_id=? ORDER BY c.platform,c.label`,id);
+const inboxPageSize=40;
+const searchText=value=>typeof value==='string'?value.trim().slice(0,120):'';
+const inboxSearch=sql=>[...'áàâãéêíóôõúç'].reduce((value,char,index)=>{
+ const plain='aaaaeeiooouc'[index];
+ return `replace(replace(${value},'${char}','${plain}'),'${char.toUpperCase()}','${plain}')`;
+},`lower(${sql})`);
+const inboxDigits=sql=>[...' +().-'].reduce((value,char)=>`replace(${value},'${char}','')`,sql);
 function page(req,res,title,content){
  const {id,name,role}=req.crmWorkspace,settings=readSdrSettings(id);
  res.locals.page(title,`<link rel="stylesheet" href="/crm-sdr.css"><section class="admin-content"><div class="wrap sdr-page">
@@ -30,7 +41,11 @@ export function sdrHome(req,res,settings,demo){
  const {id,role,timezone}=req.crmWorkspace;
  if(!settings)return page(req,res,'Caixa de entrada',
   manager(role)?res.locals.form(sdrUrl(id,'instalar'),button('Instalar modelo de móveis planejados'),'panel admin-panel'):'<p>O gestor pode configurar o atendimento neste workspace.</p>');
- const channel=Object.hasOwn(labels,req.query.canal)?req.query.canal:'';
+ const channel=typeof req.query.canal==='string'&&Object.hasOwn(labels,req.query.canal)?req.query.canal:'';
+ const search=searchText(req.query.busca);
+ const text=normalizeSearch(search);
+ const digits=/^[0-9+(). -]+$/.test(search)?search.replace(/\D/g,''):'';
+ const pageNumber=typeof req.query.pagina==='string'&&/^[1-9][0-9]{0,4}$/.test(req.query.pagina)?Number(req.query.pagina):1;
  const ownerOnly=role==='sales';
  const rows=all(`SELECT l.data,p.lead_id,p.owner_email,s.mode,s.opted_out_at,s.summary,c.platform,m.occurred_at,m.body
   FROM crm_sdr_state s JOIN crm_lead_pipeline p ON p.workspace_id=s.workspace_id AND p.lead_id=s.lead_id
@@ -39,22 +54,44 @@ export function sdrHome(req,res,settings,demo){
    JOIN crm_sdr_channels c2 ON c2.workspace_id=m2.workspace_id AND c2.id=m2.channel_id
    WHERE m2.workspace_id=s.workspace_id AND m2.lead_id=s.lead_id AND (?='' OR c2.platform=?) ORDER BY m2.id DESC LIMIT 1)
   JOIN crm_sdr_channels c ON c.workspace_id=m.workspace_id AND c.id=m.channel_id
-  WHERE s.workspace_id=? AND (?=0 OR p.owner_email=?) ORDER BY m.id DESC LIMIT 100`,channel,channel,id,Number(ownerOnly),req.user.email);
- const messages=rows.map(row=>`<li><div><a href="${esc(kanbanUrl({workspace:id,pipeline:settings.pipeline,lead:row.lead_id}))}">${esc(JSON.parse(row.data).name)}</a>
+  WHERE s.workspace_id=? AND (?=0 OR p.owner_email=?)
+   AND (?='' OR instr(${inboxSearch("coalesce(json_extract(l.data,'$.name'),'')||' '||coalesce(json_extract(l.data,'$.company'),'')")},?)>0
+    OR (?<>'' AND (instr(${inboxDigits("coalesce(json_extract(l.data,'$.phone'),'')")},?)>0 OR instr(${inboxDigits("coalesce(p.whatsapp,'')")},?)>0)))
+  ORDER BY m.id DESC LIMIT ? OFFSET ?`,channel,channel,id,Number(ownerOnly),req.user.email,text,text,digits,digits,digits,
+  inboxPageSize+1,(pageNumber-1)*inboxPageSize);
+ const hasNext=rows.length>inboxPageSize;
+ const query={canal:channel,busca:search,pagina:String(pageNumber)};
+ const messages=rows.slice(0,inboxPageSize).map(row=>`<li><div><a href="${esc(kanbanUrl({workspace:id,pipeline:settings.pipeline,lead:row.lead_id,caixa:'1',canal:channel,buscaCaixa:search,pagina:pageNumber}))}">${esc(JSON.parse(row.data).name)}</a>
  <span class="muted"> · ${esc(labels[row.platform])} · ${esc(stamp(row.occurred_at,timezone))}</span>
  <p>${esc(row.body.slice(0,220))}</p></div><span>${row.opted_out_at?'Contato bloqueado':row.mode==='human'?'Atendimento humano':'SDR'}</span></li>`).join('');
  page(req,res,'Caixa de entrada',`<form method="get" class="sdr-actions">${hidden('workspace',id)}
+  ${input('busca','Buscar por nome ou telefone',search,'search',false)}
   ${select('canal','Canal',[['','Todos'],...Object.entries(labels)],channel)}${button('Filtrar')}</form>
   ${messages?`<ul class="admin-list sdr-inbox">${messages}</ul>`:'<p class="muted">Nenhuma conversa neste filtro.</p>'}
+  ${hasNext||pageNumber>1?`<nav class="sdr-actions" aria-label="Páginas de conversas">
+   ${pageNumber>1?link(sdrUrl(id,'',{...query,pagina:pageNumber-1}),'Página anterior'):''}
+   <span>Página ${pageNumber}</span>${hasNext?link(sdrUrl(id,'',{...query,pagina:pageNumber+1}),'Próxima página'):''}</nav>`:''}
   ${demo&&manager(role)?`<details class="panel admin-panel"><summary>Simular mensagem recebida</summary>
    ${res.locals.form(sdrUrl(id,'demo'),select('platform','Canal',Object.entries(labels),'openwa')+
    input('contact','Identificador fictício','5511999999999')+area('text','Mensagem')+button('Simular'),'sdr-form')}</details>`:''}`);
+}
+function channelStatus(row,timezone){
+ if(row.mode==='demo')return 'Demonstração';
+ if(!row.configured)return 'Configuração pendente';
+ const state={connected:'Sessão conectada',disconnected:'Sessão desconectada',unavailable:'Gateway indisponível'};
+ const connection=row.platform==='openwa'?(state[row.connection_state]||'Sessão ainda não verificada'):'Conta autorizada';
+ const report=[row.enabled?'Habilitado':'Pausado',connection,
+  row.checked_at?'Verificado em '+stamp(row.checked_at,timezone):'',
+  row.received_at?'Último recebimento '+stamp(row.received_at,timezone):'Recebimento pendente',
+  row.sent_at?'Último envio aceito '+stamp(row.sent_at,timezone):'Envio pendente'];
+ return report.filter(Boolean).join(' · ');
 }
 export function sdrSettingsPage(req,res,options){
  const {id}=req.crmWorkspace,{settings,wa,nonce,ig,openwa,canProvision,invite}=options;
  const editor=settings?settingsEditor(res,id,settings):res.locals.form(sdrUrl(id,'instalar'),button('Instalar modelo de móveis planejados'),'panel admin-panel');
  const channels=settings?channelRows(id).map(row=>`<li><div><strong>${esc(row.label)}</strong><p>${esc(labels[row.platform])}
- · ${row.mode==='demo'?'Demonstração':row.enabled?'Ativo':row.configured?'Pausado':'Conexão pendente'}</p></div>
+ · ${esc(channelStatus(row,req.crmWorkspace.timezone))}</p></div>
+ ${row.configured&&row.platform==='openwa'&&openwa?res.locals.form(sdrUrl(id,'canais/'+row.id+'/verificar'),button('Verificar sessão'),'sdr-actions'):''}
  ${row.configured||row.mode==='demo'?res.locals.form(sdrUrl(id,'canais/'+row.id),hidden('enabled',row.enabled?'0':'1')+button(row.enabled?'Pausar':'Ativar'),'sdr-actions'):''}</li>`).join(''):'';
  const openwaForm=openwa?res.locals.form(sdrUrl(id,'openwa'),input('label','Nome do canal','','text',false)+
   input('session','ID da sessão')+
@@ -66,7 +103,7 @@ export function sdrSettingsPage(req,res,options){
     '<label>PIN do número, se for registrar agora<input name="pin" type="password" pattern="[0-9]{6}" inputmode="numeric" maxlength="6" autocomplete="off"></label>'+
     `<button type="button" class="button" data-sdr-meta data-app="${esc(wa.app)}" data-config="${esc(wa.config)}" data-version="${esc(wa.version)}">Conectar com a Meta</button><p role="status" data-meta-status></p>`,'sdr-form')}
   </details>`:'';
- const metaIg=ig?res.locals.form(sdrUrl(id,'instagram'),button('Conectar Instagram profissional'),'sdr-actions'):'<p class="muted">Instale o aplicativo Meta para conectar o Instagram profissional.</p>';
+ const metaIg=ig?res.locals.form(sdrUrl(id,'instagram'),button('Conectar Instagram profissional'),'sdr-actions'):'<p class="muted">Para conectar o Instagram, configure o aplicativo Meta, o token de verificação do webhook e a chave do SDR no servidor.</p>';
  const memberList=members(id).map(m=>`<li>${esc(m.user_email)} · ${esc(m.role==='owner'?'Proprietário':sdrRoles.find(r=>r[0]===m.role)?.[1])}</li>`).join('');
  page(req,res,'Configuração do SDR',`<script src="/crm-sdr.js" defer></script>
   ${settings?`<section class="panel admin-panel"><h2>Canais</h2>${channels?`<ul class="admin-list">${channels}</ul>`:''}
@@ -118,7 +155,8 @@ export function sdrLeadPanel(res,state,lead){
  if(!sdr)return '';
  const read=readSdrSettings(id);
  const write=canWrite(state.workspace,lead);
- const action=key=>sdrUrl(id,'lead/'+leadId+'/'+key);
+ const back=state.inboxBack;
+ const action=key=>sdrUrl(id,'lead/'+leadId+'/'+key,back?{caixa:'1',canal:back.canal,buscaCaixa:back.busca,pagina:back.pagina}:{});
  const messages=sdrMessages(id,leadId),answers=sdrAnswers(id,leadId),tasks=sdrTasks(id,leadId);
  const contacts=sdrContacts(id,leadId).filter(c=>c.enabled);
  const statuses={accepted:'Aceita pelo canal',sending:'Enviando',failed:'Recusada',uncertain:'Sem confirmação',received:'Recebida'};
