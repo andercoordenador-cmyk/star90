@@ -6,6 +6,15 @@ A AM Consultoria ajuda empresas com vendas B2B a organizar e acompanhar sua oper
 
 O STAR 90 é uma implantação comercial acompanhada. O diagnóstico orienta a escolha da prioridade. Os três ciclos são implantação do piloto, ajuste da rotina e transferência da gestão ao responsável. A equipe estabelece uma linha de base, acompanha indicadores e compara a evolução entre o Dia 1 e o Dia 90. A data oficial de início é definida pela consultoria.
 
+## Os quatro pilares da apostila
+
+- Situação. Localize onde a proposta trava e registre a evidência e a linha de base.
+- Tarefa. Escolha a primeira prioridade e registre indicador, responsável e prazo.
+- Ação. Organize a revisão semanal. Cada próximo passo tem ação, responsável e data.
+- Resultado. Compare Dia 1 e Dia 90 e registre quem assume a continuidade.
+
+Na primeira reunião, a equipe escolhe uma proposta em andamento e identifica o gestor que vai conduzir a rotina. As fichas registram os acordos e o checklist orienta a validação de cada ciclo.
+
 ## Perguntas frequentes
 
 - O que acontece depois do contato? Um consultor conhece o desafio. Após receber um convite, o cliente cria a senha e pode preencher o diagnóstico completo no portal.

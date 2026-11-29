@@ -71,6 +71,8 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal(entry.headers.get('cache-control'),'no-store');
  const home=await publicSite('/metodo');
  assert.match(home.html,/Dia 30.*Dia 60.*Dia 90/s);
+ assert.match(home.html,/Situação.*Evidência e linha de base.*Transfira a gestão para a equipe/s);
+ assert.equal((await publicSite('/landing-star90.html')).location,'/metodo');
  const lead={id:randomUUID(),name:'Pessoa Teste',company:'Empresa Teste',email:'pessoa@example.test',phone:'',challenge:'Propostas sem responsável',website:''};
  assert.doesNotMatch(home.html,/name="intakeAi"/);
  assert.match(home.html,/A Groq pode processar a descrição do desafio/);
@@ -291,7 +293,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const clientPreview=await admin(preview);
  assert.equal(clientPreview.status,200);
  assert.match(clientPreview.html,/Modo de consulta.*Voltar à ficha da empresa/s);
- assert.match(clientPreview.html,/Seu ciclo de 90 dias/);
+ assert.match(clientPreview.html,/Jornada STAR 90.*Ver critérios do Dia 30.*Ver critérios do Dia 60.*Ver critérios do Dia 90/s);
  assert.ok(clientPreview.html.includes('href="'+preview+'/reunioes"'));
  assert.equal((await admin(preview+'/diagnostico')).status,200);
  assert.equal((await admin(preview+'/financeiro')).status,200);
@@ -721,7 +723,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(videoCard,/Sala disponível.*Entrar na sala de vídeo.*Gerenciar sala.*Retirar sala do portal/s);
  const meetingDashboard=(await manager('/cliente')).html;
  assert.match(meetingDashboard,/class="admin-shell client-shell"/);
- assert.match(meetingDashboard,/Seu ciclo de 90 dias/);
+ assert.match(meetingDashboard,/Jornada STAR 90.*Ver critérios do Dia 30.*Ver critérios do Dia 60.*Ver critérios do Dia 90/s);
  assert.doesNotMatch(meetingDashboard,/Cadastro de obrigação|Gerenciar sala|\/admin\/projetos/);
  for(const path of ['/cliente/diagnostico','/cliente/reunioes','/cliente/financeiro','/cliente/materiais']){
   const screen=await manager(path);

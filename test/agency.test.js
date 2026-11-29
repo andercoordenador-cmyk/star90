@@ -34,8 +34,9 @@ test('biblioteca fixa origem, delega no workspace e conclui automaticamente',asy
   const body=JSON.parse(options.body);
   assert.equal(body.model,'openai/gpt-oss-20b');
   assert.equal(body.tools,undefined);
-  const {definition,workspaceInstructions,task}=JSON.parse(body.messages[1].content);
+  const {definition,starReference,workspaceInstructions,task}=JSON.parse(body.messages[1].content);
   assert.match(definition,/Pipeline Analyst/);
+  assert.deepEqual(starReference.map(({module,page})=>({module,page})),[{module:1,page:5}]);
   assert.equal(workspaceInstructions,'Instruções da empresa A');
   assert.equal(task,'Priorize ações.');
   return Response.json({choices:[{message:{content:'Revise propostas com prazos vencidos.'}}],usage:{prompt_tokens:123,completion_tokens:12}});

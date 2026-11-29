@@ -1,17 +1,8 @@
 import {rateLimit} from 'express-rate-limit';
 import {z} from 'zod';
 import {get,run,read,save,tx} from './db.js';
-import {diagnostic,modules,dateOK,today} from './method.js';
+import {diagnostic,modules,moduleGuidance,dateOK,today} from './method.js';
 import {esc,area,button} from './view.js';
-const reference=[
- 'Situação. Faça um recorte do piloto, confira as etapas e critérios e separe o impedimento confirmado da informação a confirmar.',
- 'Tarefa. Selecione um gargalo tratável. Registre indicador, linha de base, meta acordada, responsável e data de revisão.',
- 'Ação. Escreva o próximo passo com verbo, finalidade, responsável e prazo. Revise primeiro ações vencidas e decisões da liderança.',
- 'Ação. Priorize por possibilidade de agir, prazo e decisão da liderança. Separe motivo confirmado e hipótese.',
- 'Ação. Meça proporção de propostas abertas sem próximo passo completo, mediana de dias em aberto e conversão entre propostas decididas. Registre fonte, período, volume e lacunas.',
- 'Resultado. Compare Dia 1 e Dia 90 no mesmo recorte e definição. Apresente volumes e limites. Registre o desfecho da proposta inicial.',
- 'Resultado. O gestor conduz a revisão e registra a próxima reunião, o indicador, os responsáveis e os prazos.'
-];
 const schema=z.object({
  answer:z.string().max(1600),facts:z.array(z.string().max(300)).max(6),hypotheses:z.array(z.string().max(300)).max(6),
  missing:z.string().max(300),references:z.array(z.number().int().min(1).max(7)).max(7),
@@ -32,7 +23,7 @@ const consume=(project)=>{
 const title='Assistente STAR 90';
 const publicAnswers={
  programa:'O STAR 90 é uma implantação comercial acompanhada para empresas B2B. Começa com o diagnóstico e segue em três ciclos. O escopo é apresentado pela consultoria em conversa comercial.',
- diagnostico:'Use o formulário da página inicial para solicitar um contato. Após receber um convite da consultoria, crie sua senha e preencha o diagnóstico completo na área do cliente.',
+ diagnostico:'Use o formulário da página do Método STAR Comercial para solicitar um contato. Após receber um convite da consultoria, crie sua senha e preencha o diagnóstico completo na área do cliente.',
  jornada:'Nos primeiros 30 dias, a equipe implanta o piloto. Até o Dia 60, ajusta a rotina. No Dia 90, compara os indicadores e transfere a gestão para o responsável.',
  outro:'Posso orientar sobre o STAR 90, o diagnóstico ou a jornada de 90 dias.'
 };
@@ -73,7 +64,7 @@ async function response(question,project){
 async function openAIResponse(question,project){
  const context=project?{
   knowledgeVersion:'Apostila STAR 90, edição 2026, síntese v1',
-  manual:reference.map((text,i)=>({module:i+1,page:i+5,text})),
+  manual:moduleGuidance.map((text,i)=>({module:i+1,page:i+5,text})),
   fields:labels,
   metrics:[1,30,60,90].map(n=>({day:n,data:read(project,'measurement',String(n))?.data.result?.data||null,hasGaps:Boolean(read(project,'measurement',String(n))?.data.result?.gaps)}))
  }:{publicKnowledge};

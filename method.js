@@ -1,3 +1,13 @@
+// Apostila STAR 90 (2026), p. 4; módulos nas pp. 5–11 e fichas nas pp. 12–14.
+export const starPillars = [
+ ['S','Situação','Onde a proposta trava e como sabemos disso?','Evidência e linha de base.'],
+ ['T','Tarefa','Qual dificuldade vamos atacar primeiro?','Prioridade, indicador, responsável e prazo.'],
+ ['A','Ação','O que a equipe vai fazer de forma diferente?','Rotina de revisão e ações com data.'],
+ ['R','Resultado','O que mudou e quem assume a continuidade?','Comparativo e transferência ao gestor.']
+];
+export const cycleModules = [[0,3],[3,5],[5,7]];
+export const moduleStages = ['S','T','A','A','A','R','R'];
+export const officialMilestones = [30,60,90];
 export const modules = [
  'Enxergue o funil como ele funciona','Escolha a primeira prioridade','Coloque o acompanhamento em prática',
  'Destrave as propostas prioritárias','Ajuste a rotina usando indicadores','Compare o Dia 1 com o Dia 90','Transfira a gestão para a equipe'
@@ -6,6 +16,15 @@ export const cycles = [
  ['Implantar o piloto','Mapa do funil, meta e primeira revisão.','Carla confirma com o comprador quem aprova o orçamento e quando será a decisão.'],
  ['Ajustar a rotina','Propostas priorizadas, painel revisto e ajuste com data.','Marcos confirma a data da validação técnica antes da próxima revisão.'],
  ['Transferir a gestão','Comparativo Dia 1 × Dia 90 e plano de continuidade.','O gestor conduz a próxima reunião e revisa o indicador acordado.']
+];
+export const moduleGuidance=[
+ 'Situação. Faça um recorte do piloto, confira as etapas e critérios e separe o impedimento confirmado da informação a confirmar.',
+ 'Tarefa. Selecione um gargalo tratável. Registre indicador, linha de base, meta acordada, responsável e data de revisão.',
+ 'Ação. Escreva o próximo passo com verbo, finalidade, responsável e prazo. Revise primeiro ações vencidas e decisões da liderança.',
+ 'Ação. Priorize por possibilidade de agir, prazo e decisão da liderança. Separe motivo confirmado e hipótese.',
+ 'Ação. Meça proporção de propostas abertas sem próximo passo completo, mediana de dias em aberto e conversão entre propostas decididas. Registre fonte, período, volume e lacunas.',
+ 'Resultado. Compare Dia 1 e Dia 90 no mesmo recorte e definição. Apresente volumes e limites. Registre o desfecho da proposta inicial.',
+ 'Resultado. O gestor conduz a revisão e registra a próxima reunião, o indicador, os responsáveis e os prazos.'
 ];
 export const diagnostic = [
  ['Recorte do piloto','Equipe, carteira ou unidade','Gestor responsável','Ponto focal dos dados'],
