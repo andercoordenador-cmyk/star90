@@ -1,3 +1,5 @@
+import {agencyRoutes} from './agency-routes.js';
+import {initializeAgencyCatalog} from './agency-engine.js';
 import {all,get,run,tx} from './db.js';
 import {companyDetails,crmActions} from './crm-company.js';
 import {renderCrmDashboard} from './crm-dashboard.js';
@@ -53,6 +55,7 @@ export function crmRoutes(app){
   req.crmMemberships=memberships;
   next();
  });
+ agencyRoutes(app,initializeAgencyCatalog());
  kanbanRoutes(app);
  sdrRoutes(app);
  crmActions(app,crmPath,workspaceUrl);
