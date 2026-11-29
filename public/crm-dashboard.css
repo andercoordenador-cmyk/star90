@@ -1,0 +1,55 @@
+.crm-dash {
+  --crm-surface: var(--surface, #182231);
+  --crm-border: var(--line, #344457);
+  --crm-subtle: var(--muted, #b5c2d3);
+  --crm-highlight: var(--gold, #f4d45e);
+}
+.crm-dash .wrap { max-width: 104rem; }
+.crm-dash-heading, .crm-dash-actions, .crm-dash-panel > header {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap;
+}
+.crm-dash-heading { margin-bottom: 1rem; }
+.crm-dash-heading h1 { margin: 0; font: 760 clamp(1.9rem, 4vw, 2.8rem)/1.1 system-ui, sans-serif; letter-spacing: -.045em; }
+.crm-dash-heading p, .crm-dash-panel p { margin: .3rem 0; }
+.crm-dash-heading p, .crm-dash-metric small, .crm-dash-empty, .crm-dash-list span, .crm-dash-list time { color: var(--crm-subtle); }
+.crm-dash-metrics, .crm-dash-bottom { display: grid; gap: .75rem; margin-bottom: .75rem; }
+.crm-dash-metrics { grid-template-columns: repeat(auto-fit, minmax(min(10.5rem, 100%), 1fr)); }
+.crm-dash-metric, .crm-dash-panel {
+  min-width: 0; padding: .9rem 1rem; border: 1px solid var(--crm-border);
+  border-radius: .85rem; background: var(--crm-surface);
+}
+.crm-dash-metric { display: grid; gap: .2rem; }
+.crm-dash-metric strong { font-size: clamp(1.2rem, 2.5vw, 1.8rem); overflow-wrap: anywhere; }
+.crm-dash-metric:last-child strong { color: var(--crm-highlight); }
+.crm-dash-metric small { font-size: .76rem; letter-spacing: 0; font-weight: 500; }
+.crm-dash-main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(14rem, 1fr); gap: .75rem; align-items: start; }
+.crm-dash-main > *, .crm-dash-bottom > * { min-width: 0; }
+.crm-dash-panel { margin-bottom: .75rem; }
+.crm-dash-panel > header { border: 0; background: transparent; margin: 0 0 .75rem; }
+.crm-dash-panel h2 { font: 720 1rem/1.2 system-ui, sans-serif; margin: 0; }
+.crm-dash-link { font-size: .84rem; font-weight: 680; }
+.crm-dash-filter { display: flex; align-items: end; gap: .55rem; margin-bottom: .75rem; flex-wrap: wrap; }
+.crm-dash-filter label { min-width: 0; margin: 0; flex: 1 1 8rem; font-size: .8rem; }
+.crm-dash-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(7.8rem, 1fr); gap: .45rem; overflow-x: auto; padding-bottom: .35rem; }
+.crm-dash-lane { min-width: 0; padding: .45rem; border-radius: .65rem; background: color-mix(in srgb, var(--crm-border) 28%, transparent); }
+.crm-dash-lane h3 { display: flex; align-items: center; justify-content: space-between; gap: .25rem; margin: 0 0 .55rem; font-size: .8rem; overflow-wrap: anywhere; }
+.crm-dash-lane h3 span { padding: .15rem .35rem; border-radius: .3rem; background: color-mix(in srgb,var(--stage,#e8bb52) 20%,transparent); }
+.crm-dash-lane[data-stage-tone="1"] { --stage: #59c3cd; }
+.crm-dash-lane[data-stage-tone="2"] { --stage: #b297f4; }
+.crm-dash-lane[data-stage-tone="3"] { --stage: #79a9ee; }
+.crm-dash-lane[data-stage-tone="4"] { --stage: #6bd3a1; }
+.crm-dash-lane[data-stage-tone="5"] { --stage: #ef8fa5; }
+.crm-dash-list { display: grid; gap: .45rem; list-style: none; padding: 0; margin: 0; }
+.crm-dash-list li { display: grid; gap: .15rem; padding: .5rem; border: 1px solid var(--crm-border); border-radius: .5rem; background: var(--crm-surface); overflow-wrap: anywhere; }
+.crm-dash-list a { font-weight: 680; font-size: .86rem; }
+.crm-dash-list :is(span,time,strong), .crm-dash-empty { font-size: .77rem; }
+.crm-dash-bottom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1000px) { .crm-dash-main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 580px) {
+  .crm-dash-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .crm-dash-bottom { grid-template-columns: minmax(0, 1fr); }
+}
+.crm-dash-performance { display: grid; gap: .5rem; padding: 0; margin: 0; list-style: none; }
+.crm-dash-performance li { display: grid; align-items: center; grid-template-columns: 2.5rem minmax(0, 1fr) auto; gap: .6rem; font-size: .75rem; }
+.crm-dash-performance meter { inline-size: 100%; accent-color: var(--crm-highlight); }
+.crm-dash-performance meter::-webkit-meter-optimum-value { background: var(--crm-highlight); }
