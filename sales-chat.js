@@ -1,3 +1,4 @@
+import {linkLead} from './crm-lead-data.js';
 import {readFileSync} from 'node:fs';
 import {once} from 'node:events';
 import {rateLimit} from 'express-rate-limit';
@@ -204,6 +205,7 @@ export function salesChat(app){
   tx(()=>{
    const record={...data,company:data.company||'Contato pelo chat',source:'chat_comercial',consentedAt:new Date().toISOString(),human};
    if(!run('INSERT OR IGNORE INTO leads(id,data) VALUES(?,?)',id,JSON.stringify(record)).changes)return;
+   linkLead(id);
    enqueue('lead:'+id,null,'lead',{id});
    if(!human)track('lead_qualificado');
   });

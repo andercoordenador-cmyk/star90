@@ -40,10 +40,10 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  }
  function browser(){
   let cookie='',csrf='';
-  return async function request(path,data){
+  return async function request(path,data,accept){
    const multipart=data instanceof FormData;
    if(multipart&&!data.has('_csrf'))data.set('_csrf',csrf);
-   const res=await fetch(base+path,{redirect:'manual',headers:{cookie,...(data&&!multipart?{'Content-Type':path.startsWith('/api/chat-comercial/')?'application/json':'application/x-www-form-urlencoded'}:{})},method:data?'POST':'GET',body:multipart?data:data?(path.startsWith('/api/chat-comercial/')?JSON.stringify({_csrf:csrf,...data}):new URLSearchParams({_csrf:csrf,...data})):undefined});
+   const res=await fetch(base+path,{redirect:'manual',headers:{cookie,...(accept?{Accept:accept}:{}),...(data&&!multipart?{'Content-Type':path.startsWith('/api/chat-comercial/')?'application/json':'application/x-www-form-urlencoded'}:{})},method:data?'POST':'GET',body:multipart?data:data?(path.startsWith('/api/chat-comercial/')?JSON.stringify({_csrf:csrf,...data}):new URLSearchParams({_csrf:csrf,...data})):undefined});
    if(res.headers.get('set-cookie'))cookie=res.headers.get('set-cookie').split(';')[0];
    const html=await res.text();
    csrf=html.match(/(?:name="_csrf" value|data-csrf)="([^"]+)/)?.[1]||csrf;
@@ -340,11 +340,69 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.doesNotMatch((await admin('/admin/crm')).html,/Empresa de outro workspace/);
  db.prepare("INSERT INTO users (email,password) SELECT 'crm-reader@example.test',password FROM users WHERE email='admin@example.test'").run();
  db.prepare("INSERT INTO crm_memberships (workspace_id,user_email,role) VALUES ('second','crm-reader@example.test','reader')").run();
+
+ const kanban='/admin/crm/kanban';
+ const kbLead=uuid=>kanban+'?lead='+uuid;
+ const kbAction=(uuid,action)=>kanban+'/lead/'+uuid+'/'+action;
+ const kbApi=(action,values)=>admin(kbAction(lead.id,action),values,'application/json');
+ db.prepare("UPDATE leads SET created=datetime('now','-36 hours') WHERE id=?").run(lead.id);
+ db.prepare("UPDATE crm_lead_pipeline SET stage_since=datetime('now','-36 hours') WHERE lead_id=?").run(lead.id);
+ assert.equal((await publicSite(kanban)).location,'/entrar');
+ assert.match((await admin('/admin/agente-comercial')).html,/href="\/admin\/crm\/kanban">Abrir Kanban/);
+ const board=await admin(kanban);
+ assert.equal(board.status,200);
+ assert.match(board.html,/Prioridades de hoje.*Aguardando primeiro contato há 36 horas/s);
+ assert.equal(board.html.split('data-card="'+lead.id+'"').length-1,1);
+ assert.match(board.html,/data-column="qualification".*data-column="discovery".*data-column="proposal".*data-column="lost"/s);
+ assert.match((await admin(kbLead(lead.id))).html,/dados-do-lead|Detalhes|Histórico/);
+ assert.equal((await kbApi('mover',{version:'1',stage:'lost',closed_on:'2026-10-01'})).status,422);
+ assert.equal(db.prepare('SELECT stage_id FROM crm_lead_pipeline WHERE lead_id=?').get(lead.id).stage_id,'qualification');
+ db.exec(`CREATE TRIGGER kb_test_failure BEFORE INSERT ON crm_lead_events WHEN NEW.kind='stage'
+  BEGIN SELECT RAISE(ABORT,'test failure'); END`);
+ assert.equal((await kbApi('mover',{version:'1',stage:'discovery'})).status,500);
+ assert.equal(db.prepare('SELECT stage_id FROM crm_lead_pipeline WHERE lead_id=?').get(lead.id).stage_id,'qualification');
+ db.exec('DROP TRIGGER kb_test_failure');
+ assert.equal((await kbApi('atendimento',{version:'1',channel:'Ligação',note:'Cliente pediu revisão do escopo.',commitment:'Retomar proposta',follow_up_on:'2020-01-01'})).status,200);
+ assert.match((await admin(kanban+'?atrasados=1')).html,/Follow-up vencido desde 01\/01\/2020/);
+ const advice=JSON.parse((await kbApi('assistente',{})).html);
+ assert.match(advice.summary,/Cliente pediu revisão do escopo/);
+ assert.equal(advice.stage,'lost');
+ assert.equal(db.prepare('SELECT stage_id FROM crm_lead_pipeline WHERE lead_id=?').get(lead.id).stage_id,'qualification');
+ assert.equal((await kbApi('mover',{version:'2',stage:advice.stage,origin:'assistant',closed_on:'2026-10-01'})).status,422);
+ assert.equal((await kbApi('mover',{version:'2',stage:advice.stage,origin:'assistant',reason:'Projeto adiado',closed_on:'2026-10-01'})).status,200);
+ assert.equal((await kbApi('mover',{version:'2',stage:'discovery'})).status,409);
+ const kbDetails=await admin(kbLead(lead.id));
+ assert.match(kbDetails.html,/Qualificação → Perdida.*admin@example.test.*Projeto adiado.*Movimento sugerido pela IA.*Atendimento por Ligação/s);
+ assert.equal(kbDetails.html.split('data-card="'+lead.id+'"').length-1,1);
+ assert.match(kbDetails.html,new RegExp('data-column="lost"[\\s\\S]*data-card="'+lead.id+'"'));
+ const nowAtOffice=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ db.prepare("UPDATE leads SET created=datetime('now','-9 days') WHERE id=?").run(chatLead.id);
+ db.prepare("UPDATE crm_lead_pipeline SET stage_since=datetime('now','-8 days'),proposal_at=datetime('now','-4 days'),follow_up_on=?,stage_id='proposal' WHERE lead_id=?").run(nowAtOffice,chatLead.id);
+ const question=await admin(kanban+'/pergunta?visao=lideranca',{pergunta:'Quais propostas precisam de retorno hoje?'},'application/json');
+ assert.equal(question.status,200);
+ const response=JSON.parse(question.html);
+ assert.match(response.message,/^1 lead/);
+ assert.match(response.link,/alerta=return-today/);
+ assert.match((await admin(response.link)).html,/Propostas com retorno hoje · 1.*Visitante Comercial/s);
+ assert.match((await admin(kanban+'?visao=lideranca')).html,/Etapas com negócios parados.*Proposta · 1 lead/s);
+ assert.equal((await admin(kanban+'/configurar',{first_hours:'24',proposal_hours:'72',idle_hours:'168',proposal_stage:'proposal',requirement_stage:'discovery',required:'interest'})).status,303);
+ const missingField=await admin(kbAction(chatLead.id,'mover'),{version:'1',stage:'discovery'},'application/json');
+ assert.equal(missingField.status,422);
+ assert.match(missingField.html,/Produto ou serviço/);
+ assert.equal((await admin(kbAction(chatLead.id,'mover'),{version:'1',stage:'discovery',interest:'Consultoria'},'application/json')).status,200);
+ const leadership=await admin(kanban+'?visao=lideranca&alerta=first');
+ assert.match(leadership.html,/Visão da liderança.*Primeiro contato fora do prazo/s);
+ db.prepare("INSERT INTO crm_pipelines (workspace_id,id,name) VALUES ('second','sales','Segunda operação')").run();
+ db.prepare("INSERT INTO crm_pipeline_stages (workspace_id,pipeline_id,id,name,position,kind) VALUES ('second','sales','new','Entrada',0,'open')").run();
  const crmReader=browser();
  await login(crmReader,'crm-reader@example.test','Estrela-admin-90!');
  assert.match((await crmReader('/admin/crm')).html,/Empresa de outro workspace/);
  assert.equal((await crmReader('/admin/crm?workspace=second&empresa=aurora')).status,404);
  await crmReader('/admin/crm?workspace=second&empresa=segredo');
+ assert.equal((await crmReader(kanban)).status,200);
+ assert.equal((await crmReader(kbLead(lead.id))).status,404);
+ assert.equal((await crmReader(kbAction(lead.id,'mover'),{stage:'lost',version:'3'})).status,404);
+ assert.equal((await crmReader(kanban+'/pergunta',{pergunta:'Quais propostas precisam de retorno hoje?'})).status,403);
  assert.equal((await crmReader('/admin/crm/segredo/contatos?workspace=second',{name:'Sem permissão'})).status,403);
  assert.equal((await admin('/admin/crm/segredo/contatos?workspace=second',{name:'Sem vínculo'})).status,404);
  assert.equal((await crmReader('/admin/crm?workspace=am-consultoria')).status,404);
@@ -357,6 +415,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal(await login(manager,'gestor@example.test','Estrela-90!b'),'/cliente');
  assert.equal((await manager('/admin/agente-comercial')).status,403);
  assert.equal((await manager('/admin/crm')).status,403);
+ assert.equal((await manager('/admin/crm/kanban')).status,403);
  const customerTax='/cliente/financeiro/tributos';
  assert.equal((await publicSite(customerTax)).location,'/entrar');
  assert.match((await manager('/cliente/financeiro')).html,/href="\/cliente\/financeiro\/tributos"/);
