@@ -24,8 +24,7 @@ const sourceName=source=>Object.hasOwn(sources,source)?sources[source]:source||s
 const leadQuery=`SELECT c.*,l.created,l.data,s.name AS stage_name,s.kind AS stage_kind,
  COALESCE(m.active,0) AS owner_active FROM crm_lead_pipeline c JOIN leads l ON l.id=c.lead_id
  JOIN crm_pipeline_stages s ON s.workspace_id=c.workspace_id AND s.pipeline_id=c.pipeline_id AND s.id=c.stage_id
- LEFT JOIN crm_memberships m ON m.workspace_id=c.workspace_id AND m.user_email=c.owner_email
- WHERE c.workspace_id=?`;
+ LEFT JOIN crm_memberships m ON m.workspace_id=c.workspace_id AND m.user_email=c.owner_email`;
 function decode(row){
  if(!row)return null;
  const data=JSON.parse(row.data);
@@ -33,8 +32,15 @@ function decode(row){
  if(source==='chat_comercial'&&data.company==='Contato pelo chat')data.company='';
  return {...row,data,source,sourceName:sourceName(source)};
 }
-export const leadsFor=(workspace,pipeline)=>all(leadQuery+' AND c.pipeline_id=? ORDER BY l.created DESC,l.id',workspace,pipeline).map(decode);
-export const leadFor=(workspace,id)=>decode(get(leadQuery+' AND c.lead_id=?',workspace,id));
+export const leadsFor=(workspace,pipeline)=>all(leadQuery+' WHERE c.workspace_id=? AND c.pipeline_id=? ORDER BY l.created DESC,l.id',workspace,pipeline).map(decode);
+export const leadFor=(workspace,id)=>decode(get(leadQuery+' WHERE c.workspace_id=? AND c.lead_id=?',workspace,id));
+export function leadForMutation(workspace,id,email){
+ const row=get(`SELECT lead.*,actor.role AS actor_role FROM (${leadQuery} WHERE c.workspace_id=? AND c.lead_id=?) lead
+  JOIN crm_pipelines p ON p.workspace_id=lead.workspace_id AND p.id=lead.pipeline_id AND p.archived_at IS NULL
+  JOIN crm_workspaces w ON w.id=lead.workspace_id
+  LEFT JOIN crm_memberships actor ON actor.workspace_id=lead.workspace_id AND actor.user_email=? AND actor.active=1 AND w.active=1`,workspace,id,email);
+ return decode(row);
+}
 export const leadHistory=(workspace,id)=>all(`SELECT kind,actor_email,occurred_at,data FROM crm_lead_events
  WHERE workspace_id=? AND lead_id=? ORDER BY id DESC LIMIT 100`,workspace,id)
  .map(row=>({...row,data:JSON.parse(row.data)}));

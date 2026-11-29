@@ -1,7 +1,7 @@
 import {all,get,run,tx} from './db.js';
 import {dateOK} from './method.js';
 import {rateLimit} from 'express-rate-limit';
-import {fields,sources,manager,canWrite,leadFor,leadsFor,leadHistory,recordLeadEvent,instant,localDay,priorities,salesPipeline,kanbanPath,kanbanUrl,supportsAlert} from './crm-lead-data.js';
+import {fields,sources,manager,canWrite,leadFor,leadForMutation,leadsFor,leadHistory,recordLeadEvent,instant,localDay,priorities,salesPipeline,kanbanPath,kanbanUrl,supportsAlert} from './crm-lead-data.js';
 import {renderKanban,renderKanbanUpdate} from './crm-kanban-view.js';
 import {leadAdvice,askCommercialAi} from './crm-kanban-ai.js';
 
@@ -21,11 +21,17 @@ const membership=(workspace,email)=>get(`SELECT m.role,m.user_email AS email FRO
  ON w.id=m.workspace_id WHERE m.workspace_id=? AND m.user_email=? AND m.active=1 AND w.active=1`,workspace,email);
 const sellers=workspace=>all(`SELECT m.user_email AS email FROM crm_memberships m JOIN users u ON u.email=m.user_email
  WHERE m.workspace_id=? AND m.active=1 AND m.role IN ('owner','admin','sales') AND u.project IS NULL ORDER BY m.user_email`,workspace);
-const pipelines=workspace=>all('SELECT id,name FROM crm_pipelines WHERE workspace_id=? AND archived_at IS NULL ORDER BY name,id',workspace);
-function configuredStages(workspace,pipeline){
- const required=all(`SELECT stage_id,field FROM crm_lead_stage_requirements WHERE workspace_id=? AND pipeline_id=?`,workspace,pipeline);
- return all(`SELECT id,name,kind,archived_at FROM crm_pipeline_stages WHERE workspace_id=? AND pipeline_id=? ORDER BY position,id`,
-  workspace,pipeline).map(s=>({...s,required:required.filter(r=>r.stage_id===s.id).map(r=>r.field)}));
+const pipelines=workspace=>all(`SELECT p.id,p.name,l.first_hours,l.proposal_hours,l.idle_hours,l.proposal_stage
+ FROM crm_pipelines p LEFT JOIN crm_pipeline_lead_limits l ON l.workspace_id=p.workspace_id AND l.pipeline_id=p.id
+ WHERE p.workspace_id=? AND p.archived_at IS NULL ORDER BY p.name,p.id`,workspace);
+function configuredStages(workspace,pipeline,stageId=null){
+ return all(`SELECT s.id,s.name,s.kind,s.archived_at,l.proposal_stage,group_concat(r.field) AS required_fields
+  FROM crm_pipeline_stages s LEFT JOIN crm_lead_stage_requirements r
+   ON r.workspace_id=s.workspace_id AND r.pipeline_id=s.pipeline_id AND r.stage_id=s.id
+  LEFT JOIN crm_pipeline_lead_limits l ON l.workspace_id=s.workspace_id AND l.pipeline_id=s.pipeline_id
+  WHERE s.workspace_id=? AND s.pipeline_id=? AND (? IS NULL OR s.id=?)
+  GROUP BY s.id ORDER BY s.position,s.id`,workspace,pipeline,stageId,stageId)
+ .map(({required_fields,...stage})=>({...stage,required:required_fields?required_fields.split(',').sort():[]}));
 }
 function scope(req){
  const workspace=req.crmWorkspace;
@@ -41,7 +47,7 @@ function snapshot(req,{includeSellers=true}={}){
   alerta:clean(q.alerta,25),visao:q.visao==='lideranca'&&manager(workspace.role)?'lideranca':''};
  const now=Date.now(),day=localDay(now,workspace.timezone);
  const allLeads=pipeline?leadsFor(workspace.id,pipeline.id):[];
- const limits=pipeline?get('SELECT * FROM crm_pipeline_lead_limits WHERE workspace_id=? AND pipeline_id=?',workspace.id,pipeline.id)||defaultLimits:defaultLimits;
+ const limits=pipeline?.first_hours!=null?pipeline:defaultLimits;
  const stages=pipeline?configuredStages(workspace.id,pipeline.id):[];
  const displayedStages=stages.filter(s=>!s.archived_at||allLeads.some(l=>l.stage_id===s.id));
  const rows=allLeads.map(lead=>({...lead,reasons:priorities(lead,limits,day,now),
@@ -87,8 +93,8 @@ function contact(req,lead,member){
 }
 function move(req,lead,member){
  const body=req.body;
- const stage=configuredStages(lead.workspace_id,lead.pipeline_id).find(s=>s.id===body.stage&&!s.archived_at);
- if(!stage)return failure(422,'Selecione uma etapa disponível no funil.');
+ const stage=typeof body.stage==='string'&&configuredStages(lead.workspace_id,lead.pipeline_id,body.stage)[0];
+ if(!stage||stage.archived_at)return failure(422,'Selecione uma etapa disponível no funil.');
  if(stage.id===lead.stage_id)return {message:'O lead já está nessa etapa.'};
  if(lead.stage_kind!=='open'&&(!manager(member.role)||stage.kind!=='open'))return failure(403,'Somente a liderança pode reabrir um lead encerrado.');
  const suggested=body.origin==='assistant';
@@ -118,12 +124,11 @@ function move(req,lead,member){
  }
  const required=stage.required.filter(field=>field==='owner_email'?!supplied.owner_active:supplied[field]===null||!String(supplied[field]).trim());
  if(required.length)return failure(422,'Preencha antes de mover: '+required.map(field=>fields[field]).join(', ')+'.');
- const proposalStage=get('SELECT proposal_stage FROM crm_pipeline_lead_limits WHERE workspace_id=? AND pipeline_id=?',lead.workspace_id,lead.pipeline_id)?.proposal_stage;
  const now=new Date().toISOString();
  run(`UPDATE crm_lead_pipeline SET stage_id=?,stage_since=?,loss_reason=?,final_cents=?,closed_on=?,owner_email=?,
   interest=?,estimated_cents=?,next_action=?,follow_up_on=?,proposal_at=?,version=version+1 WHERE workspace_id=? AND lead_id=?`,
   stage.id,now,reason||null,final,closed,supplied.owner_email,supplied.interest,supplied.estimated_cents,
-  supplied.next_action,supplied.follow_up_on,stage.id===proposalStage?now:lead.proposal_at,lead.workspace_id,lead.lead_id);
+  supplied.next_action,supplied.follow_up_on,stage.id===stage.proposal_stage?now:lead.proposal_at,lead.workspace_id,lead.lead_id);
  recordLeadEvent(lead.workspace_id,lead.lead_id,member.email,'stage',{
   from:lead.stage_name,to:stage.name,fromId:lead.stage_id,toId:stage.id,reason,final,closed,origin:suggested?'assistant':'kanban'
  });
@@ -177,10 +182,10 @@ export function kanbanRoutes(app){
    try{
     result=tx(()=>{
      const workspace=req.crmWorkspace.id;
-     const lead=leadFor(workspace,req.params.lead);
-     if(!lead||!get('SELECT 1 FROM crm_pipelines WHERE workspace_id=? AND id=? AND archived_at IS NULL',workspace,lead.pipeline_id))return failure(404,'Lead indisponível.');
-     const member=membership(workspace,req.user.email);
-     if(!member||!canWrite(member,lead))return failure(403,'Você não tem permissão para alterar este lead.');
+     const lead=leadForMutation(workspace,req.params.lead,req.user.email);
+     if(!lead)return failure(404,'Lead indisponível.');
+     const member={role:lead.actor_role,email:req.user.email};
+     if(!canWrite(member,lead))return failure(403,'Você não tem permissão para alterar este lead.');
      if(String(lead.version)!==req.body.version)return failure(409,'O lead mudou em outra sessão. Recarregue o quadro e tente novamente.');
      return apply(req,lead,member);
     });
