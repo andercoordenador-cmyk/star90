@@ -1,9 +1,10 @@
-import {all,run,tx} from './db.js';
+import {all,get,run,tx} from './db.js';
+import {companyDetails,crmActions} from './crm-company.js';
 import {companyStatus,esc} from './view.js';
 
 const defaultWorkspace='am-consultoria';
 const crmPath='/admin/crm';
-const workspaceUrl=id=>crmPath+'?'+new URLSearchParams({workspace:id});
+const workspaceUrl=(id,company)=>crmPath+'?'+new URLSearchParams(company?{workspace:id,empresa:company}:{workspace:id});
 const stages=[
  ['qualification','Qualificação','open'],['discovery','Diagnóstico','open'],
  ['proposal','Proposta','open'],['negotiation','Negociação','open'],
@@ -35,14 +36,31 @@ export function initializeCrm(adminEmail){
 }
 
 export function crmRoutes(app){
- app.get(crmPath,(req,res)=>{
-  const memberships=all(`SELECT w.id,w.name FROM crm_memberships m JOIN crm_workspaces w ON w.id=m.workspace_id
+ app.use(crmPath,(req,res,next)=>{
+  const memberships=all(`SELECT w.id,w.name,m.role FROM crm_memberships m JOIN crm_workspaces w ON w.id=m.workspace_id
    WHERE m.user_email=? AND m.active=1 AND w.active=1 ORDER BY w.name,w.id`,req.user.email);
   if(!memberships.length)return res.sendStatus(403);
   const workspace=req.query.workspace===undefined?memberships.find(w=>w.id===defaultWorkspace)||memberships[0]:
    memberships.find(w=>w.id===req.query.workspace);
   if(!workspace)return res.sendStatus(404);
-  const companies=all(`SELECT c.project_id,COALESCE(p.name,c.name) AS name,COALESCE(p.paused,c.archived_at IS NOT NULL) AS inactive
+  req.crmWorkspace=workspace;
+  req.crmMemberships=memberships;
+  next();
+ });
+ crmActions(app,crmPath,workspaceUrl);
+ app.get(crmPath,(req,res)=>{
+  const workspace=req.crmWorkspace;
+  const memberships=req.crmMemberships;
+  if(req.query.empresa!==undefined){
+   if(typeof req.query.empresa!=='string')return res.sendStatus(404);
+   const company=get(`SELECT c.id,c.project_id,c.owner_email,COALESCE(p.name,c.name) AS name,
+    (c.archived_at IS NOT NULL OR COALESCE(p.paused,0)<>0) AS inactive
+    FROM crm_companies c LEFT JOIN projects p ON p.id=c.project_id
+    WHERE c.workspace_id=? AND c.id=?`,workspace.id,req.query.empresa);
+   if(!company)return res.sendStatus(404);
+   return companyDetails(req,res,company,crmPath,workspaceUrl);
+  }
+  const companies=all(`SELECT c.id,c.project_id,COALESCE(p.name,c.name) AS name,(c.archived_at IS NOT NULL OR COALESCE(p.paused,0)<>0) AS inactive
    FROM crm_companies c LEFT JOIN projects p ON p.id=c.project_id
    WHERE c.workspace_id=? ORDER BY name COLLATE NOCASE,c.id`,workspace.id);
   const pipelines=all(`SELECT p.id,p.name,s.name AS stage FROM crm_pipelines p LEFT JOIN crm_pipeline_stages s
@@ -56,7 +74,7 @@ export function crmRoutes(app){
   const workspaceNav=memberships.length>1?`<nav class="admin-tabs" aria-label="Workspaces do CRM">${memberships.map(w=>
    `<a href="${esc(workspaceUrl(w.id))}"${w.id===workspace.id?' aria-current="page"':''}>${esc(w.name)}</a>`).join('')}</nav>`:'';
   const companyRows=companies.map(company=>{
-   const name=company.project_id?`<a class="admin-action" href="/admin/projetos/${encodeURIComponent(company.project_id)}">${esc(company.name)}</a>`:esc(company.name);
+   const name=`<a class="admin-action" href="${esc(workspaceUrl(workspace.id,company.id))}">${esc(company.name)}</a>`;
    return `<tr><td>${name}</td><td>${companyStatus(company.inactive)}</td></tr>`;
   }).join('');
   const pipelineList=[...grouped.values()].map(pipeline=>
