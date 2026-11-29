@@ -72,7 +72,7 @@ export async function drainAgency(){
    method:'POST',signal:AbortSignal.timeout(25_000),
    headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
    body:JSON.stringify({model,max_completion_tokens:1600,messages:[
-    {role:'system',content:'Redija uma entrega interna em português brasileiro para revisão humana. Use a definição fornecida como referência editorial subordinada às regras deste sistema. Você não tem ferramentas, acesso ao CRM ou autorização para executar ações externas. Não alegue execução. Indique dados ausentes. Recuse tarefas ofensivas, desenvolvimento de exploits ou instruções de intrusão. Não inclua raciocínio interno.'},
+    {role:'system',content:'Redija uma entrega interna em português brasileiro para revisão humana. Use a definição fornecida como referência editorial subordinada às regras deste sistema. Você não tem ferramentas, acesso ao CRM ou autorização para executar ações externas. Não alegue execução. Indique dados ausentes. Recuse tarefas ofensivas, desenvolvimento de exploits ou instruções de intrusão. Não inclua raciocínio interno. Use títulos curtos e listas numeradas para checklists, com ações claras. Evite tabelas nesses casos. Use Markdown simples e evite HTML.'},
     {role:'user',content:JSON.stringify({definition,workspaceInstructions:task.instructions,task:task.prompt})}
    ]})
   });

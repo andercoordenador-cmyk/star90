@@ -1,0 +1,25 @@
+.agency-result {
+  max-width: 72rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: .85rem;
+  padding: clamp(.85rem, 2.5vw, 1.5rem);
+}
+.agency-result > h2 { font: 750 1.25rem/1.25 system-ui, sans-serif; margin: 0 0 .85rem; }
+.agency-result-body { line-height: 1.6; overflow-wrap: anywhere; }
+.agency-result-body h3 { font-size: 1.04rem; margin: 1.15rem 0 .4rem; }
+.agency-result-body p { margin: .65rem 0; }
+.agency-result-body :is(ol, ul) { padding-inline-start: 1.5rem; margin: .65rem 0; }
+.agency-result-body li + li { margin-top: .6rem; }
+.agency-result-body pre { overflow-x: auto; padding: .8rem; background: var(--night); border-radius: .5rem; }
+.agency-result-table {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  margin: .85rem 0;
+}
+.agency-result-table table { min-width: 34rem; font-size: .9rem; }
+.agency-result-table th { background: var(--night); text-align: left; }
+.agency-result-table :is(td, th) { vertical-align: top; padding: .6rem .7rem; }
+.agency-result-table tr:last-child td { border-bottom: 0; }

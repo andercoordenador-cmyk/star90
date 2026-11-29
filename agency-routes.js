@@ -1,3 +1,4 @@
+import {renderAgencyResult} from './agency-result-view.js';
 import {randomUUID} from 'node:crypto';
 import {all,get,run,tx} from './db.js';
 import {agencyConfigured,enqueueAgencyTask} from './agency-engine.js';
@@ -96,7 +97,7 @@ export function agencyRoutes(app,revision){
   const actions=t.status==='review'?[['done','Aprovar resultado'],['rejected','Reprovar resultado']]:['queued','running'].includes(t.status)?[['cancelled','Cancelar tarefa']]:[];
   page(res,'Tarefa de '+t.name,`${link(url(ws),'Voltar à biblioteca')}<p>Status: ${esc(labels[t.status])}</p>
    <h2>Tarefa</h2><p class="admin-message">${esc(t.prompt)}</p>
-   ${t.result?`<h2>Resultado</h2><p class="admin-message">${esc(t.result)}</p>`:''}
+   ${t.result?`<link rel="stylesheet" href="/agency-result.css?v=1"><section class="agency-result"><h2>Resultado</h2><div class="agency-result-body">${renderAgencyResult(t.result)}</div></section>`:''}
    ${t.model?`<p>Modelo: ${esc(t.model)} · Tokens de entrada: ${t.input_tokens??'—'} · Saída: ${t.output_tokens??'—'}</p>`:''}
    ${actions.length?res.locals.form(url(ws,'/tarefas/'+t.id),actions.map(([status,label])=>`<button class="button" name="status" value="${status}">${label}</button>`).join(''),''):''}`);
  });
