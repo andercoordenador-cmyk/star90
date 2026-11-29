@@ -15,7 +15,7 @@ test('OpenWA and SDR preserve signed ingress, tenant scope, stage evidence and o
  const channelKey='openwa-session-test-key';
  const customer='5511999001234';
  const sent=[];
- let connection='connected';
+ let connection='ready';
  const gateway=createServer(async(req,res)=>{
   if(req.method==='GET'){
    res.writeHead(req.headers['x-api-key']===channelKey?200:401,{'Content-Type':'application/json'});
@@ -109,7 +109,7 @@ test('OpenWA and SDR preserve signed ingress, tenant scope, stage evidence and o
  connection='disconnected';
  assert.equal((await admin(path('canais/'+channel+'/verificar'),{})).status,303);
  assert.match((await admin(path('configuracao'))).html,/Sessão desconectada/);
- connection='connected';
+ connection='ready';
  assert.equal((await admin(path('canais/'+channel+'/verificar'),{})).status,303);
  assert.match((await admin(path('configuracao'))).html,/Sessão conectada/);
  const send={channel,recipient:customer+'@c.us',text:'Vamos conversar sobre seu ambiente?',nonce:randomUUID(),confirm:'yes'};
