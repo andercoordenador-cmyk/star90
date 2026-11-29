@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import {processIntakeAi} from './intake-ai.js';
 import {all,get,run,read,list,save,enqueue,tx} from './db.js';
 import {today,milestone,dayDiff,localDate} from './method.js';
 const smtp=process.env.SMTP_URL&&nodemailer.createTransport(process.env.SMTP_URL,{connectionTimeout:10000,socketTimeout:15000});
@@ -83,6 +84,10 @@ export async function tick(){
    const data=JSON.parse(job.data);
    const access=['invite','reset'].includes(job.kind);
    try{
+    if(job.kind==='leadAi'){
+     await processIntakeAi(job,data.id);
+     continue;
+    }
     if(!applicable(job,data)){run("UPDATE jobs SET status='skipped',data=? WHERE id=?",JSON.stringify({message:data.message||'Acesso expirado'}),job.id);continue;}
     if(smtp||brevo){
      const recipients=access?[data.email]:['review','milestoneNotice'].includes(job.kind)?adminEmails():projectEmails(job.project);
@@ -95,7 +100,7 @@ export async function tick(){
     }else if(access)throw Error('SMTP indisponível');
     run("UPDATE jobs SET status='done',data=? WHERE id=?",JSON.stringify({message:data.message||'Instruções enviadas'}),job.id);
    }catch{
-    run('UPDATE jobs SET status=?,next=? WHERE id=?',job.tries>=2?'failed':'pending',now+2**job.tries*60000,job.id);
+    run('UPDATE jobs SET status=?,next=? WHERE id=? AND status=? AND tries=?',job.tries>=2?'failed':'pending',now+2**job.tries*60000,job.id,'pending',job.tries+1);
    }
   }
   run('DELETE FROM sessions WHERE expires<?',Date.now());

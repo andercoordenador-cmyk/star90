@@ -385,9 +385,17 @@ function requests(req,res){
  let body=empty('Selecione uma solicitação para consultar os detalhes.');
  if(selected){
   const d=selected.data;
+  const job=selected.support?null:get("SELECT status,data FROM jobs WHERE id=? AND kind='leadAi'",'lead-ai:'+selected.id);
+  let advice='';
+  if(job?.status==='done'){
+   const ai=JSON.parse(job.data);
+   advice=`<h3>Triagem por IA</h3><p><strong>Interesse sugerido</strong> · ${esc(ai.interest)}</p><p class="admin-message">${esc(ai.summary)}</p>
+    <label>Rascunho para revisar e copiar<textarea rows="6">${esc(ai.draft)}</textarea></label>`;
+  }else if(job?.status==='pending')advice=empty('Triagem por IA em processamento.');
+  else if(job?.status==='failed')advice=empty('A triagem por IA está indisponível. O atendimento manual continua disponível.');
   const action=active==='done'?'':res.locals.form('/admin/solicitacoes/'+encodeURIComponent(selected.id),
    `<button class="button" name="action" value="${active==='pending'?'start':'finish'}">${active==='pending'?'Iniciar atendimento':'Concluir acompanhamento'}</button>`,'');
-  body=`<p>${selected.support?'Suporte · '+esc(d.email):esc(d.name)+' · '+esc(d.email)+' '+esc(d.phone)}</p>${selected.support?`<h3>${esc(d.subject)}</h3>`:''}<p class="admin-message">${esc(d.challenge)}</p>${d.source==='chat_comercial'?`<p>Origem: Chat comercial · ${d.human?'Atendimento humano solicitado':'Lead qualificado'}</p>${d.timeframe?`<p>Prazo informado: ${esc(d.timeframe)}</p>`:''}`:''}${action}`;
+  body=`<p>${selected.support?'Suporte · '+esc(d.email):esc(d.name)+' · '+esc(d.email)+' '+esc(d.phone)}</p>${selected.support?`<h3>${esc(d.subject)}</h3>`:''}<p class="admin-message">${esc(d.challenge)}</p>${d.source==='chat_comercial'?`<p>Origem: Chat comercial · ${d.human?'Atendimento humano solicitado':'Lead qualificado'}</p>${d.timeframe?`<p>Prazo informado: ${esc(d.timeframe)}</p>`:''}`:''}${advice}${action}`;
  }
  const filters=leadFilters.map(([key,label])=>[key,`${label} (${list.filter(l=>l.status===key).length})`]);
  page(res,'Solicitações',tabs('/admin/solicitacoes',filters,active)+

@@ -91,6 +91,7 @@ app.post('/contato',throttle(8),(req,res)=>{
   linkLead(id);
   if(data.interesse==='crm')run('UPDATE crm_lead_pipeline SET interest=? WHERE workspace_id=? AND lead_id=?','Demonstração do CRM',defaultWorkspace,id);
   enqueue('lead:'+id,null,'lead',{id});
+  if(process.env.GROQ_PUBLIC_API_KEY?.trim())enqueue('lead-ai:'+id,null,'leadAi',{id});
  });
  res.locals.go(data.interesse==='crm'?'/demonstracao-crm':'/metodo#conteudo','Solicitação registrada. A equipe STAR 90 entrará em contato.');
 });

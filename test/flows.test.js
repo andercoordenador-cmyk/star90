@@ -71,12 +71,17 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const home=await publicSite('/metodo');
  assert.match(home.html,/Dia 30.*Dia 60.*Dia 90/s);
  const lead={id:randomUUID(),name:'Pessoa Teste',company:'Empresa Teste',email:'pessoa@example.test',phone:'',challenge:'Propostas sem responsável',website:''};
+ assert.doesNotMatch(home.html,/name="intakeAi"/);
+ assert.match(home.html,/A Groq pode processar a descrição do desafio/);
  const contact=await publicSite('/contato',lead);
  assert.equal(contact.status,303);
  assert.equal(contact.location,'/metodo#conteudo');
  assert.equal((await publicSite('/contato',lead)).status,303);
  assert.equal(await login(admin,'admin@example.test','Estrela-admin-90!'),'/admin');
  assert.equal((await admin('/entrar')).location,'/admin');
+ const intakePage=await admin('/admin/solicitacoes?id='+lead.id);
+ assert.equal((intakePage.html.match(/Pessoa Teste/g)||[]).length,1);
+ assert.match(intakePage.html,/Triagem por IA em processamento/);
  const crmPage=await admin('/admin/crm');
  assert.equal(crmPage.status,200);
  assert.match(crmPage.html,/>Início<\/a><a href="\/admin\/crm" aria-current="page"/);
