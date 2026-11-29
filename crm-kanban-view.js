@@ -118,9 +118,8 @@ function column(state,stage,leads,index){
      ${lead.data.company?`<p>${esc(lead.data.company)}</p>`:''}
     </div></div>
     <dl class="kb-card-meta"><div><dt>${lead.stage_kind==='won'?'Valor final':'Estimado'}</dt><dd class="kb-card-value">${esc(moneyText(lead.stage_kind==='won'?lead.final_cents:lead.estimated_cents))}</dd></div>
-     <div><dt>Responsável</dt><dd class="kb-card-owner" title="${esc(lead.owner_active?lead.owner_email:'Sem responsável')}">${lead.owner_active?esc(lead.owner_email.split('@')[0]):'Sem responsável'}</dd></div>
-     <div><dt>Origem</dt><dd>${esc(lead.sourceName)}</dd></div>
-     <div><dt>Último contato</dt><dd>${esc(humanDate(lead.last_contact_at,state.workspace.timezone))}</dd></div></dl>
+     <div><dt>Responsável</dt><dd class="kb-card-owner" title="${esc(lead.owner_active?lead.owner_email:'Sem responsável')}">${lead.owner_active?esc(lead.owner_email.split('@')[0]):'Sem atribuição'}</dd></div>
+     </dl>
     ${lead.stage_kind==='open'?`<div class="kb-card-next"><span>Próxima ação</span><p>${lead.next_action?esc(lead.next_action):'A definir'}</p>
      ${lead.follow_up_on?`<time datetime="${esc(lead.follow_up_on)}">${esc(localDate(lead.follow_up_on))}</time>`:''}</div>`:
      `<div class="kb-card-next"><span>Fechamento</span><p>${display(lead.closed_on?localDate(lead.closed_on):'')}</p></div>`}
@@ -130,7 +129,7 @@ function column(state,stage,leads,index){
  }).join('');
  return `<section class="kb-column" data-column="${esc(stage.id)}" data-kind="${esc(stage.kind)}" data-color="${index%4}"
    aria-label="${esc(stage.name)}" data-stage-config="${esc(JSON.stringify(stage))}">
-   <h3>${esc(stage.name)} <span data-count>${leads.length}</span></h3>${cards||'<p class="kb-empty">Sem leads nesta etapa</p>'}</section>`;
+   <h3><span class="kb-stage-name">${esc(stage.name)}</span><span data-count>${leads.length}</span></h3>${cards||'<p class="kb-empty">Sem leads</p>'}</section>`;
 }
 
 function priorityList(state){
@@ -254,7 +253,7 @@ export function renderKanban(res,state,selected,history,notice){
    ${boardColumns(state)}</div>
   <p data-board-status role="status" class="kb-board-status"></p>
  </section>`;
- res.locals.page('Kanban comercial',`<link rel="stylesheet" href="/crm-kanban.css?v=4"><link rel="stylesheet" href="/crm-sdr.css"><script src="/crm-kanban.js?v=6" defer></script>
+ res.locals.page('Kanban comercial',`<link rel="stylesheet" href="/crm-kanban.css?v=5"><link rel="stylesheet" href="/crm-sdr.css"><script src="/crm-kanban.js?v=6" defer></script>
   <section class="admin-content kb-page" data-kanban${pipeline?.id===sdrPipeline?' data-sdr-live':''}><div class="wrap">
    <div class="kb-heading"><div><a class="kb-back" href="/admin/crm?workspace=${encodeURIComponent(workspace.id)}">← CRM</a>
     <h1>Kanban comercial</h1><p class="kb-workspace">${esc(workspace.name)}</p></div>
