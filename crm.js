@@ -1,12 +1,6 @@
-import {agencyRoutes} from './agency-routes.js';
-import {initializeAgencyCatalog} from './agency-engine.js';
 import {all,get,run,tx} from './db.js';
-import {companyDetails,crmActions} from './crm-company.js';
-import {renderCrmDashboard} from './crm-dashboard.js';
 
 import {defaultWorkspace,linkLead,salesPipeline} from './crm-lead-data.js';
-import {kanbanRoutes} from './crm-kanban.js';
-import {sdrRoutes} from './crm-sdr-routes.js';
 const crmPath='/admin/crm';
 const workspaceUrl=(id,company)=>crmPath+'?'+new URLSearchParams(company?{workspace:id,empresa:company}:{workspace:id});
 const stages=[
@@ -43,10 +37,11 @@ export function initializeCrm(adminEmail){
  });
 }
 
-export function crmRoutes(app){
- app.use(crmPath,(req,res,next)=>{
+export function workspaceAccess(managersOnly=false){
+ return (req,res,next)=>{
   const memberships=all(`SELECT w.id,w.name,w.timezone,m.role,m.user_email AS email FROM crm_memberships m JOIN crm_workspaces w ON w.id=m.workspace_id
-   WHERE m.user_email=? AND m.active=1 AND w.active=1 ORDER BY w.name,w.id`,req.user.email);
+   WHERE m.user_email=? AND m.active=1 AND w.active=1 AND (?=0 OR m.role IN ('owner','admin'))
+   ORDER BY w.name,w.id`,req.user.email,managersOnly?1:0);
   if(!memberships.length)return res.sendStatus(403);
   const workspace=req.query.workspace===undefined?memberships.find(w=>w.id===defaultWorkspace)||memberships[0]:
    memberships.find(w=>w.id===req.query.workspace);
@@ -54,8 +49,14 @@ export function crmRoutes(app){
   req.crmWorkspace=workspace;
   req.crmMemberships=memberships;
   next();
- });
- agencyRoutes(app,initializeAgencyCatalog());
+ };
+}
+
+export async function crmRoutes(app){
+ const [{kanbanRoutes},{sdrRoutes},{companyDetails,crmActions},{renderCrmDashboard}]=await Promise.all([
+  import('./crm-kanban.js'),import('./crm-sdr-routes.js'),import('./crm-company.js'),import('./crm-dashboard.js')
+ ]);
+ app.use(crmPath,workspaceAccess());
  kanbanRoutes(app);
  sdrRoutes(app);
  crmActions(app,crmPath,workspaceUrl);

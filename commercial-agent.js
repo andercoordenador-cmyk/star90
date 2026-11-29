@@ -1,3 +1,4 @@
+import {crmEnabled} from './crm-enabled.js';
 import {rateLimit} from 'express-rate-limit';
 import {z} from 'zod';
 import {all,get,read,run,save,tx} from './db.js';
@@ -148,7 +149,7 @@ function page(res,data,{mode='vendas',goal='',steps=[],notice='',companyId=''}={
   <ol class="commercial-plan-steps">${steps.map(step=>`<li>${esc(step)}</li>`).join('')}</ol>`:
   '<h2>Plano sugerido</h2><p class="muted">Escolha uma área e gere o plano para ver as ações aqui.</p>';
  res.locals.page(title,`<section class="admin-content commercial-workspace"><div class="wrap">
-  <div class="admin-heading"><h1>${title}</h1><div class="client-actions"><a class="button" href="/admin/crm/kanban">Abrir Kanban</a><a class="button" href="/admin/crm/sdr">Caixa de entrada SDR</a><a class="button" href="/admin/solicitacoes">Abrir solicitações</a></div></div>
+  <div class="admin-heading"><h1>${title}</h1><div class="client-actions">${crmEnabled?'<a class="button" href="/admin/crm/kanban">Abrir Kanban</a><a class="button" href="/admin/crm/sdr">Caixa de entrada SDR</a>':''}<a class="button" href="/admin/solicitacoes">Abrir solicitações</a></div></div>
   <nav class="commercial-section-links" aria-label="Seções do Agente comercial">
    <a href="#indicadores">Indicadores</a><a href="#prioridades">Empresas e prazos</a>
    <a href="#mensagem-whatsapp">Contato</a><a href="#plano-comercial">Plano de ação</a>
