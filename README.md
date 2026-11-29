@@ -155,11 +155,13 @@ Referência do provedor: [restauração no Turso](https://turso.tech/blog/turso-
 
 ## CRM comercial e SDR
 
+O CRM e o SDR ficam desativados por padrão. Os registros permanecem no banco. Para usar o módulo em um ambiente separado ou restaurá-lo, configure `CRM_ENABLED=1` e reinicie o serviço. A Biblioteca de Agentes IA tem acesso independente em `/admin/agentes`.
+
 Abra **CRM → Caixa de entrada SDR → Configuração** e instale **Móveis planejados**. O modelo entra como um funil adicional. As etapas, as perguntas, a etapa de entrada e as regras de transição podem ser ajustadas por workspace. Configure os horários, a base de conhecimento e o responsável padrão antes de ativar as respostas automáticas. O prazo de follow-up sem resposta fica na configuração do SDR. Os SLAs de alertas do funil ficam em **Kanban → Liderança**.
 
 ### Demonstração
 
-1. Use um banco separado e inicialize a aplicação com `SDR_DEMO=1 npm start`. A demonstração funciona sem credenciais externas.
+1. Use um banco separado e inicialize a aplicação com `CRM_ENABLED=1 SDR_DEMO=1 npm start`. A demonstração funciona sem credenciais externas.
 2. Em **Configuração**, instale o modelo e habilite o SDR em um horário de atendimento que inclua o momento do teste.
 3. Em **Caixa de entrada → Simular mensagem recebida**, escolha WhatsApp via OpenWA e envie `Olá` com um identificador fictício.
 4. Simule `ambiente: cozinha; cidade: São Paulo; fase: obra; prazo: dezembro` para o mesmo identificador. Abra a ficha e confira **Qualificado**, as mensagens de evidência e a tarefa de revisão.
@@ -209,7 +211,7 @@ Em **Indicadores do SDR**, o período usa a data de entrada do lead. O tempo de 
 
 ## Biblioteca de Agentes IA
 
-Proprietários e administradores de workspace acessam **CRM → Biblioteca de Agentes IA**. O catálogo foi importado de [Agency Agents](https://github.com/msitarzewski/agency-agents), sob licença MIT. O snapshot contém o commit completo, caminhos e Markdown original. A licença acompanha o catálogo em `knowledge/agency-agents/`.
+Proprietários e administradores de workspace acessam **Biblioteca de Agentes IA**. O catálogo foi importado de [Agency Agents](https://github.com/msitarzewski/agency-agents), sob licença MIT. O snapshot contém o commit completo, caminhos e Markdown original. A licença acompanha o catálogo em `knowledge/agency-agents/`.
 
 A importação é local e revisada. Para preparar uma atualização, clone o repositório oficial separadamente, escolha o commit e execute `node scripts/import-agency-agents.mjs /caminho/agency-agents <sha-completo>`. Revise o diff do catálogo e da licença antes de publicar. Versões já registradas no banco ficam disponíveis a perfis e tarefas vinculados àquele commit. Personalizações são armazenadas no perfil do workspace.
 

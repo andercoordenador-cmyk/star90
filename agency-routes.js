@@ -5,7 +5,8 @@ import {agencyConfigured,enqueueAgencyTask} from './agency-engine.js';
 import {manager} from './crm-lead-data.js';
 import {area,button,esc} from './view.js';
 
-const path='/admin/crm/agentes';
+export const agencyPath='/admin/agentes';
+const path=agencyPath;
 const activeTask=status=>status==='queued'||status==='running';
 const labels={queued:'Na fila',running:'Trabalhando',review:'Concluído',done:'Concluído',rejected:'Reprovado',error:'Erro',cancelled:'Cancelado'};
 const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
