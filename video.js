@@ -7,6 +7,8 @@ import {esc,button} from './view.js';
 
 const host='8x8.vc';
 const roomCapacity=4;
+const seatLifetime=120000;
+const seatRenewal=90000;
 const stageId=/^star90[a-f0-9]{32}$/;
 const activeRoom=room=>get("SELECT 1 FROM records WHERE kind='videoCall' AND key='main' AND json_extract(data,'$.room')=? LIMIT 1",room);
 const guestKey=process.env.SESSION_SECRET||randomBytes(32);
@@ -14,7 +16,22 @@ const guestLifetime=24*60*60*1000;
 const guestRow=project=>get('SELECT * FROM video_guest_links WHERE project=?',project);
 const guestSignature=nonce=>createHmac('sha256',guestKey).update('star90-video-guest:'+nonce).digest('base64url');
 const roomStatusSignature=room=>createHmac('sha256',guestKey).update('star90-video-status:'+room).digest('base64url');
-const roomStatusPath=room=>'/video/status/'+room+'/'+roomStatusSignature(room);
+const seatSignature=(room,role,session)=>createHmac('sha256',guestKey).update('star90-video-seat:'+room+':'+role+':'+session).digest('base64url');
+const roomStatusPath=(room,role,seat)=>'/video/status/'+room+'/'+role+'/'+seat;
+function reserveSeat(room,role,session){
+ const seat=seatSignature(room,role,session);
+ const now=Date.now();
+ return tx(()=>{
+  if(!activeRoom(room))return null;
+  run('DELETE FROM video_room_seats WHERE expires<=?',now);
+  const registered=get('SELECT 1 FROM video_room_seats WHERE room=? AND seat=?',room,seat);
+  const limit=role==='host'?1:roomCapacity-1;
+  if(!registered&&get('SELECT COUNT(*) AS seats FROM video_room_seats WHERE room=? AND role=?',room,role).seats>=limit)return null;
+  run('INSERT INTO video_room_seats(room,seat,role,expires) VALUES(?,?,?,?) ON CONFLICT(room,seat) DO UPDATE SET expires=MAX(expires,excluded.expires)',
+   room,seat,role,now+seatLifetime);
+  return {expires:now+seatLifetime,status:roomStatusPath(room,role,seat)};
+ });
+}
 const guestPath=nonce=>'/video/convite/'+nonce+'.'+guestSignature(nonce);
 const portalUrl=path=>new URL(path,process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000').href;
 const videoBrandPath='/video/identidade';
@@ -53,7 +70,7 @@ function credentials(config,{room,identity,admin,guest=false,expires=Infinity}){
  const now=Math.floor(Date.now()/1000);
  const participantId=createHash('sha256').update(config.app+'|'+identity).digest('hex');
  const body={
-  aud:'jitsi',iss:'chat',sub:config.app,room,nbf:now-10,exp:Math.min(now+900,Math.ceil(expires/1000)),
+  aud:'jitsi',iss:'chat',sub:config.app,room,nbf:now-10,exp:Math.min(now+900,Math.floor(expires/1000)),
   context:{
    user:{id:participantId,email:'star90-'+participantId.slice(0,24)+'@example.com',name:admin?'AM Consultoria':guest?'Convidado AM Consultoria':'Cliente STAR 90',moderator:admin?'true':'false',...(admin?{avatar:videoBrandUrl('avatar')}:{})},
    features:{recording:admin,livestreaming:false,transcription:false,'outbound-call':false},
@@ -85,7 +102,7 @@ function brandedVideoPage(res,title,content,toolbar=''){
   <body class="video-page"><header class="guest-brand"><div class="guest-brand-identity"><img src="/marca-01.png" alt=""><span>AM Consultoria</span></div>${toolbar}</header>
   <main>${content}</main></body></html>`);
 }
-function renderRoom(res,config,room,jwt,retry,toolbar='',notice='',admin=false,csrf=''){
+function renderRoom(res,config,room,jwt,seat,retry,toolbar='',notice='',admin=false,csrf=''){
  res.set('Cache-Control','private, no-store');
  res.set('Referrer-Policy','origin');
  res.set('Permissions-Policy','camera=(self "https://8x8.vc"), microphone=(self "https://8x8.vc"), fullscreen=(self "https://8x8.vc")');
@@ -93,7 +110,7 @@ function renderRoom(res,config,room,jwt,retry,toolbar='',notice='',admin=false,c
  const stage=`<section class="guest-call" aria-label="Sala de vídeo">
   <div class="video-stage">
    <div class="guest-monogram" aria-hidden="true">AM</div>
-   <div class="video-room" id="video-room" ${admin?'data-host="true"':''} data-room-status="${esc(roomStatusPath(room))}" data-branding="${esc(videoBrandUrl('tema'))}" data-brand-logo="${esc(videoBrandUrl('logo'))}"
+   <div class="video-room" id="video-room" ${admin?'data-host="true"':''} data-room-status="${esc(seat.status)}" data-seat-lifetime="${seatLifetime}" data-branding="${esc(videoBrandUrl('tema'))}" data-brand-logo="${esc(videoBrandUrl('logo'))}"
     data-room="${esc(config.app+'/'+room)}" data-token="${esc(jwt)}"></div>
    <p id="video-recording-status" class="video-recording-status" role="status" hidden>Gravando</p>
   </div>
@@ -109,10 +126,16 @@ function renderRoom(res,config,room,jwt,retry,toolbar='',notice='',admin=false,c
    <p>A sala comporta até ${roomCapacity} pessoas. Com o consultor presente, a gravação é solicitada quando entra a segunda pessoa.</p>
    <p id="video-room-retry" hidden><a class="button" href="${esc(retry)}">Tentar entrar novamente</a></p>
    <noscript>Ative o JavaScript para participar da chamada.</noscript></div>
-  <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js?v=7"></script>
+  <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js?v=8"></script>
   ${toolbar?'<script defer src="/app.js?v=3"></script>':''}
  </section>`;
  return brandedVideoPage(res,'Sala de vídeo',stage,toolbar);
+}
+function renderRoomFull(res,retry,role){
+ res.status(409).set('Cache-Control','private, no-store');
+ const message=role==='host'?'A vaga de consultor está reservada. Volte para o navegador que já abriu a sala ou aguarde a liberação da vaga.':'As três vagas de convidados estão reservadas. Aguarde uma vaga e tente entrar novamente.';
+ return brandedVideoPage(res,'Sala de vídeo sem vagas',`<section class="guest-lobby"><h1>Sala de vídeo sem vagas</h1><p>${message}</p>
+  <a class="button" href="${esc(retry)}">Tentar entrar novamente</a></section>`);
 }
 export function videoRoomSettings(req,res){
  const token=process.env.JAAS_SETTINGS_AUTH_TOKEN?.trim();
@@ -124,6 +147,21 @@ export function videoRoomSettings(req,res){
  return res.set('Cache-Control','no-store').json({maxOccupants:roomCapacity,visitorsEnabled:false});
 }
 export function guestVideoRoutes(app){
+ app.get('/video/status/:room/:role/:seat',(req,res)=>{
+  const {room,role,seat}=req.params;
+  res.set('Cache-Control','private, no-store');
+  if(!stageId.test(room)||!['host','guest'].includes(role)||!/^[a-zA-Z0-9_-]{43}$/.test(seat)||!same(seat,seatSignature(room,role,req.sessionID)))return res.sendStatus(404);
+  if(!activeRoom(room))return res.sendStatus(410);
+  const now=Date.now();
+  const current=get('SELECT expires FROM video_room_seats WHERE room=? AND seat=? AND expires>?',room,seat,now);
+  if(!current)return res.sendStatus(409);
+  const expires=current.expires-now<seatRenewal?now+seatLifetime:current.expires;
+  if(expires!==current.expires){
+   const updated=run('UPDATE video_room_seats SET expires=MAX(expires,?) WHERE room=? AND seat=? AND expires>?',expires,room,seat,now);
+   if(!updated.changes)return res.sendStatus(409);
+  }
+  return res.set('X-Video-Seat-Lifetime',String(expires-now)).sendStatus(204);
+ });
  app.get('/video/status/:room/:signature',(req,res)=>{
   const {room,signature}=req.params;
   res.set('Cache-Control','private, no-store');
@@ -162,8 +200,10 @@ export function guestVideoRoutes(app){
    </section>`);
   }
   req.session.videoGuestIdentity??=randomUUID();
-  const jwt=credentials(config,{room:link.room,identity:'guest:'+req.session.videoGuestIdentity,guest:true,admin:false,expires:link.expires});
-  renderRoom(res,config,link.room,jwt,join);
+  const seat=reserveSeat(link.room,'guest',req.sessionID);
+  if(!seat)return renderRoomFull(res,join,'guest');
+  const jwt=credentials(config,{room:link.room,identity:'guest:'+req.session.videoGuestIdentity,guest:true,admin:false,expires:Math.min(link.expires,seat.expires)});
+  renderRoom(res,config,link.room,jwt,seat,join);
  });
 }
 export function videoRoutes(router,admin){
@@ -171,7 +211,11 @@ export function videoRoutes(router,admin){
   const config=configuration();
   const meeting=read(req.project.id,'videoCall')?.data;
   if(!config||!stageId.test(meeting?.room||''))return res.locals.go(req.root,'A sala de vídeo ainda não está disponível.');
-  const jwt=credentials(config,{room:meeting.room,identity:req.user.email,admin});
+  const role=admin?'host':'guest';
+  const retry=req.root+'/videochamada';
+  const seat=reserveSeat(meeting.room,role,req.sessionID);
+  if(!seat)return renderRoomFull(res,retry,role);
+  const jwt=credentials(config,{room:meeting.room,identity:req.user.email,admin,expires:seat.expires});
   let controls='';
   if(admin){
    const link=guestRow(req.project.id);
@@ -192,7 +236,7 @@ export function videoRoutes(router,admin){
    <a href="${esc(req.root)}">${admin?'Voltar à empresa':'Voltar ao portal'}</a></div>`;
   const notice=req.session.notice;
   delete req.session.notice;
-  renderRoom(res,config,meeting.room,jwt,req.root+'/videochamada',toolbar,notice,admin,res.locals.csrf);
+  renderRoom(res,config,meeting.room,jwt,seat,retry,toolbar,notice,admin,res.locals.csrf);
  });
  router.post('/videochamada/encerrar',(req,res)=>{
   if(!admin)return res.sendStatus(403);
@@ -204,6 +248,7 @@ export function videoRoutes(router,admin){
    if(current?.room!==room)return;
    save(id,'videoCall','main',{...current,room:null},req.user.email);
    run('DELETE FROM video_guest_links WHERE project=? AND room=?',id,room);
+   run('DELETE FROM video_room_seats WHERE room=?',room);
   });
   return res.sendStatus(204);
  });
@@ -235,7 +280,10 @@ export function videoRoutes(router,admin){
    const active=read(req.project.id,'videoCall')?.data;
    const room=stageId.test(active?.room||'');
    if(action==='open'&&!room)save(req.project.id,'videoCall','main',{...active,room:newRoom()},req.user.email);
-   if(action==='close'&&room)save(req.project.id,'videoCall','main',{room:null},req.user.email);
+   if(action==='close'&&room){
+    save(req.project.id,'videoCall','main',{room:null},req.user.email);
+    run('DELETE FROM video_room_seats WHERE room=?',active.room);
+   }
   });
   res.locals.go(action==='open'?req.root+'/videochamada':req.root+'/reunioes',action==='close'?'Sala retirada da área da empresa.':'');
  });
