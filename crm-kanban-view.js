@@ -12,6 +12,7 @@ const humanDate=(value,timezone)=>{
  return Number.isFinite(time)?new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:timezone}).format(time):'Sem registro';
 };
 const name=l=>l.data.name||'Lead sem nome';
+const initials=value=>value.trim().split(/\s+/).slice(0,2).map(part=>Array.from(part)[0]).join('').toLocaleUpperCase('pt-BR');
 const moneyText=value=>value===null?'A definir':currency(value);
 const moneyInput=value=>value===null?'':(value/100).toFixed(2).replace('.',',');
 const leadAction=(state,lead,action)=>qs(kanbanPath+'/lead/'+encodeURIComponent(lead.lead_id)+'/'+action,{workspace:state.workspace.id,pipeline:state.pipeline.id});
@@ -64,8 +65,8 @@ function leadDrawer(res,state,lead,history,notice){
    ${d.proposalReply?'<p>Resposta do cliente à proposta registrada.</p>':''}${d.reason?`<p>Motivo · ${esc(d.reason)}</p>`:''}${d.origin==='assistant'?'<p>Movimento sugerido pela IA e confirmado pelo usuário.</p>':''}</li>`;
  }).join('');
  return `<dialog class="kb-drawer" open data-lead-drawer data-lead-id="${esc(lead.lead_id)}" ${moveData(state,lead)} aria-labelledby="kb-lead-title">
-  <div class="kb-dialog-head"><div><h2 id="kb-lead-title">${esc(name(lead))}</h2>${lead.data.company?`<p>${esc(lead.data.company)}</p>`:''}</div>
-   <a class="button" href="${esc(link(state,{lead:''}))}">Fechar</a></div>
+  <div class="kb-dialog-head"><div><span class="kb-pill">${esc(lead.stage_name)}</span><h2 id="kb-lead-title">${esc(name(lead))}</h2>${lead.data.company?`<p>${esc(lead.data.company)}</p>`:''}</div>
+   <a class="kb-secondary" href="${esc(link(state,{lead:''}))}">Fechar</a></div>
   ${notice?`<p class="notice" role="status">${esc(notice)}</p>`:''}
   <dl class="kb-facts">${facts.map(([key,value])=>`<div><dt>${key}</dt><dd>${display(value)}</dd></div>`).join('')}</dl>
   <section><h3>Observações</h3><p class="kb-pre">${display(lead.notes)}</p>
@@ -88,43 +89,49 @@ function leadDrawer(res,state,lead,history,notice){
   <section><h3>Histórico</h3>${events?`<ol class="kb-timeline">${events}</ol>`:'<p class="muted">Nenhum atendimento ou mudança registrada.</p>'}</section>
  </dialog>`;
 }
-function column(state,stage,leads){
+function column(state,stage,leads,index){
  const cards=leads.map(lead=>{
   const transitions=canWrite(state.workspace,lead)?leadOptions(state,lead):[];
   const move=transitions.length?`<div class="kb-card-tools">
     <details><summary>Mover para etapa</summary><div class="kb-stage-menu">${transitions.map(s=>`<button type="button" data-move-to="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div></details></div>`:'';
   return `<article class="kb-card${lead.reasons.overdue?' kb-overdue':''}" id="lead-${esc(lead.lead_id)}" data-card="${esc(lead.lead_id)}"
     ${transitions.length?'data-draggable':''} ${moveData(state,lead)}>
-    <a class="kb-card-name" draggable="false" href="${esc(link(state,{lead:lead.lead_id}))}">${esc(name(lead))}</a>
-    ${lead.data.company?`<p>${esc(lead.data.company)}</p>`:''}
-    <dl><div><dt>Responsável</dt><dd>${lead.owner_active?esc(lead.owner_email):'Sem responsável'}</dd></div>
-    <div><dt>Estimado</dt><dd>${esc(moneyText(lead.estimated_cents))}</dd></div></dl>
-    <p>${lead.next_action?esc(lead.next_action):'Próxima ação a definir'}${lead.follow_up_on?' · '+esc(localDate(lead.follow_up_on)):''}</p>
-    ${lead.stage_kind==='open'&&!lead.last_contact_at?'<span class="kb-tag">Aguardando primeiro contato</span>':''}
-    ${lead.reasons.overdue?`<span class="kb-tag kb-warning">${esc(lead.reasons.overdue)}</span>`:''}
+    <div class="kb-card-identity"><span class="kb-avatar" aria-hidden="true">${esc(initials(name(lead)))}</span><div>
+     <a class="kb-card-name" draggable="false" href="${esc(link(state,{lead:lead.lead_id}))}">${esc(name(lead))}</a>
+     ${lead.data.company?`<p>${esc(lead.data.company)}</p>`:''}
+    </div></div>
+    <dl class="kb-card-meta"><div><dt>Estimado</dt><dd class="kb-card-value">${esc(moneyText(lead.estimated_cents))}</dd></div>
+     <div><dt>Responsável</dt><dd class="kb-card-owner" title="${esc(lead.owner_active?lead.owner_email:'Sem responsável')}">${lead.owner_active?esc(lead.owner_email):'Sem responsável'}</dd></div></dl>
+    <div class="kb-card-next"><span>Próxima ação</span><p>${lead.next_action?esc(lead.next_action):'A definir'}</p>
+     ${lead.follow_up_on?`<time datetime="${esc(lead.follow_up_on)}">${esc(localDate(lead.follow_up_on))}</time>`:''}</div>
+    ${lead.stage_kind==='open'&&!lead.last_contact_at?'<span class="kb-tag">Primeiro contato pendente</span>':''}
+    ${lead.reasons.overdue?`<span class="kb-tag kb-warning">Follow-up vencido</span>`:''}
     ${move}</article>`;
  }).join('');
- return `<section class="kb-column" data-column="${esc(stage.id)}" aria-label="${esc(stage.name)}" data-stage-config="${esc(JSON.stringify(stage))}">
-   <h2>${esc(stage.name)} <span data-count>${leads.length}</span></h2>${cards||'<p class="muted kb-empty">Sem leads nesta etapa.</p>'}</section>`;
+ return `<section class="kb-column" data-column="${esc(stage.id)}" data-kind="${esc(stage.kind)}" data-color="${index%4}"
+   aria-label="${esc(stage.name)}" data-stage-config="${esc(JSON.stringify(stage))}">
+   <h3>${esc(stage.name)} <span data-count>${leads.length}</span></h3>${cards||'<p class="kb-empty">Sem leads nesta etapa</p>'}</section>`;
 }
 
 function priorityList(state){
  const items=state.filtered.filter(l=>['first','overdue','proposal'].some(key=>l.reasons[key]));
- return `<section class="panel admin-panel" aria-labelledby="kb-priorities"><h2 id="kb-priorities">Prioridades de hoje <small>${items.length}</small></h2>
+ return `<section class="kb-priority-panel" aria-labelledby="kb-priorities"><h2 id="kb-priorities">Prioridades de hoje <span>${items.length}</span></h2>
   ${items.length?`<ul class="kb-priorities">${items.map(l=>`<li><a href="${esc(link(state,{lead:l.lead_id}))}">${esc(name(l))}</a>
    <p>${esc(['first','overdue','proposal'].map(key=>l.reasons[key]).filter(Boolean).join(' · '))}</p></li>`).join('')}</ul>`:
-   '<p class="muted">Nenhum primeiro contato fora do prazo, follow-up vencido ou proposta sem retorno nos filtros escolhidos.</p>'}</section>`;
+   '<p class="kb-priority-empty">Nenhuma prioridade nos filtros atuais.</p>'}</section>`;
 }
 function filters(state){
  const f=state.filters;
- return `<form class="panel kb-filters" action="${kanbanPath}">
+ const active=[f.vendedor,f.origem,f.atrasados,f.etapa,f.inicio,f.fim].filter(Boolean).length;
+ return `<details class="kb-filter-panel" data-filter-panel open><summary>Filtros${active?` <span>${active} ativos</span>`:''}</summary>
+  <form class="kb-filters" action="${kanbanPath}">
   ${hidden('workspace',state.workspace.id)}${f.visao?hidden('visao',f.visao):''}
   ${select('pipeline','Pipeline',state.available.map(p=>[p.id,p.name]),state.pipeline?.id)}
   ${select('vendedor','Vendedor',[['','Todos'],['sem-responsavel','Sem responsável'],...ownerOptions(state)],f.vendedor)}
   ${select('origem','Origem',[['','Todas'],...state.originOptions],f.origem)}
-  <label class="kb-checkbox"><input name="atrasados" type="checkbox" value="1"${f.atrasados?' checked':''}> Apenas follow-ups atrasados</label>
+  <label class="kb-checkbox"><input name="atrasados" type="checkbox" value="1"${f.atrasados?' checked':''}> Follow-ups atrasados</label>
   ${f.visao?select('etapa','Etapa',[['','Todas'],...stageOptions(state)],f.etapa)+input('inicio','Entrada a partir de',f.inicio,'date',false)+input('fim','Entrada até',f.fim,'date',false):''}
-  ${button('Aplicar filtros')}</form>`;
+  ${button('Aplicar filtros')}</form></details>`;
 }
 function leadership(res,state){
  const f=state.filters;
@@ -150,8 +157,8 @@ function leadership(res,state){
   button('Salvar regras'),'kb-form');
  const won=state.filtered.filter(l=>l.stage_kind==='won').length,lost=state.filtered.filter(l=>l.stage_kind==='lost').length;
  const rate=won+lost?new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1}).format(won/(won+lost)):'Sem fechamentos';
- return `<section aria-labelledby="kb-management"><h2 id="kb-management">Visão da liderança</h2>
-  <div class="admin-overview-metrics">${insight}</div>
+ return `<section class="kb-leadership" aria-labelledby="kb-management"><h2 id="kb-management">Visão da liderança</h2>
+  <div class="kb-alerts">${insight}</div>
   ${bottleneckList?`<section class="panel admin-panel"><h3>Etapas com negócios parados</h3><ul class="kb-priorities">${bottleneckList}</ul></section>`:''}
   <p>Conversão das negociações encerradas nessa seleção · ${esc(rate)} (${won} ganhas, ${lost} perdidas)</p>
   ${alert?`<section class="panel admin-panel"><h3>${alertLabels[alert]} · ${matching.length}</h3>
@@ -185,17 +192,30 @@ function moveDialog(res,state){
 }
 export function renderKanban(res,state,selected,history,notice){
  const {workspace,pipeline,filters:f}=state;
- const board=`<div class="kb-board" data-board role="region" aria-label="Colunas do funil" tabindex="0">
-  ${state.stages.map(s=>column(state,s,state.filtered.filter(l=>l.stage_id===s.id))).join('')}</div>`;
- res.locals.page('Kanban comercial',`<link rel="stylesheet" href="/crm-kanban.css?v=2"><script src="/crm-kanban.js?v=2" defer></script>
+ const board=`<section class="kb-pipeline" aria-labelledby="kb-pipeline-title">
+  <div class="kb-pipeline-head">
+   <div><h2 id="kb-pipeline-title">${esc(pipeline?.name)}</h2>
+    <p>${state.filtered.length} ${state.filtered.length===1?'lead':'leads'} no quadro · ${state.stages.length} etapas</p></div>
+   <nav class="kb-pipeline-scroll" aria-label="Navegar pelas etapas">
+    <button type="button" data-board-prev aria-label="Ver etapas anteriores">←</button>
+    <button type="button" data-board-next aria-label="Ver próximas etapas">→</button>
+   </nav>
+  </div>
+  <div id="kb-columns" class="kb-board" data-board role="region" aria-label="Colunas do funil" tabindex="0">
+   ${state.stages.map((s,index)=>column(state,s,state.filtered.filter(l=>l.stage_id===s.id),index)).join('')}</div>
+  <p data-board-status role="status" class="kb-board-status"></p>
+ </section>`;
+ res.locals.page('Kanban comercial',`<link rel="stylesheet" href="/crm-kanban.css?v=3"><script src="/crm-kanban.js?v=3" defer></script>
   <section class="admin-content kb-page" data-kanban><div class="wrap">
-   <div class="admin-heading"><div><h1>Kanban comercial</h1><p class="admin-meta">${esc(workspace.name)}</p></div>
-    <a href="/admin/agente-comercial" class="button">Voltar ao Agente comercial</a></div>
-   ${pipeline?`<nav class="admin-tabs" aria-label="Visões do Kanban">
-    <a href="${esc(link(state,{visao:'',alerta:'',lead:''}))}"${!f.visao?' aria-current="page"':''}>Quadro</a>
-    ${manager(workspace.role)?`<a href="${esc(link(state,{visao:'lideranca',alerta:'',lead:''}))}"${f.visao?' aria-current="page"':''}>Liderança</a>`:''}</nav>
-    ${filters(state)}${f.visao?leadership(res,state):priorityList(state)}
-    <p data-board-status role="status" class="kb-board-status"></p>${board}${selected?leadDrawer(res,state,selected,history,notice):''}${moveDialog(res,state)}`:
+   <div class="kb-heading"><div><a class="kb-back" href="/admin/agente-comercial">← Agente comercial</a>
+    <h1>Kanban comercial</h1><p class="kb-workspace">${esc(workspace.name)}</p></div>
+    ${pipeline?`<nav class="kb-view-switch" aria-label="Visões do Kanban">
+     <a href="${esc(link(state,{visao:'',alerta:'',lead:''}))}"${!f.visao?' aria-current="page"':''}>Quadro</a>
+     ${manager(workspace.role)?`<a href="${esc(link(state,{visao:'lideranca',alerta:'',lead:''}))}"${f.visao?' aria-current="page"':''}>Liderança</a>`:''}
+    </nav>`:''}
+   </div>
+   ${pipeline?`${filters(state)}${f.visao?leadership(res,state):priorityList(state)}
+    ${board}${selected?leadDrawer(res,state,selected,history,notice):''}${moveDialog(res,state)}`:
     '<p>Nenhum pipeline ativo neste workspace.</p>'}
   </div></section>`);
 }
