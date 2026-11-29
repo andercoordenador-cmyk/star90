@@ -19,9 +19,8 @@
 .kb-card dd, .kb-facts dd { margin: 0; overflow-wrap: anywhere; }
 .kb-tag { width: fit-content; font-size: .85rem; }
 .kb-card.kb-overdue, .kb-warning { border-color: var(--kb-accent); }
-.kb-card-tools { display: flex; align-items: start; gap: .55rem; }
-.kb-drag { touch-action: none; cursor: grab; min-width: 44px; padding-inline: .5rem; }
-.kb-dragging { opacity: .55; }
+.kb-card[data-draggable] { touch-action: pan-y pinch-zoom; cursor: grab; user-select: none; }
+.kb-card[data-draggable].kb-dragging { cursor: grabbing; opacity: .55; }
 .kb-drop-target { outline: 3px solid var(--kb-accent); outline-offset: -3px; }
 .kb-stage-menu { display: grid; gap: .25rem; }
 .kb-stage-menu button { text-align: left; }

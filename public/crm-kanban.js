@@ -12,7 +12,7 @@ function initializeKanban(root){
  const columns=new Map([...board.querySelectorAll('[data-column]')].map(column=>[column.dataset.column,column]));
  const config=id=>JSON.parse(columns.get(id).dataset.stageConfig);
  let drag=null;
- let suppressClick=false;
+ let draggedCard=null;
  let moving=false;
  let moveBeganInDrawer=false;
  const available=(card,id)=>columns.has(id)&&JSON.parse(card.dataset.options).includes(id);
@@ -76,15 +76,14 @@ function initializeKanban(root){
   if(stage){
    stage.closest('details').open=false;
    openMove(stage.closest('[data-card]'),stage.dataset.moveTo);
-   return;
-  }
-  const handle=event.target.closest('[data-drag]');
-  if(handle&&!suppressClick){
-   const menu=handle.closest('[data-card]').querySelector('details');
-   menu.open=!menu.open;
-   if(menu.open)menu.querySelector('button')?.focus();
   }
  });
+ board.addEventListener('click',event=>{
+  if(draggedCard&&event.detail&&event.target.closest('.kb-card-name')&&event.target.closest('[data-card]')===draggedCard){
+   event.preventDefault();
+   event.stopImmediatePropagation();
+  }
+ },true);
 
  function highlight(column){
   if(drag.target===column)return;
@@ -95,7 +94,7 @@ function initializeKanban(root){
  function updateTarget(){
   if(!drag?.active)return;
   const next=document.elementFromPoint(drag.x,drag.y)?.closest('[data-column]');
-  highlight(next&&available(drag.card,next.dataset.column)?next:null);
+  highlight(next&&drag.destinations.has(next.dataset.column)?next:null);
  }
  function autoScroll(){
   if(!drag?.active)return;
@@ -110,18 +109,21 @@ function initializeKanban(root){
   drag.frame=requestAnimationFrame(autoScroll);
  }
  board.addEventListener('pointerdown',event=>{
-  const handle=event.target.closest('[data-drag]');
-  if(!handle||drag||moving||!event.isPrimary||event.button!==0)return;
-  drag={card:handle.closest('[data-card]'),handle,pointer:event.pointerId,x:event.clientX,y:event.clientY,
-   initialX:event.clientX,initialY:event.clientY,target:null,active:false,frame:null};
-  handle.setPointerCapture(event.pointerId);
+  const card=event.target.closest('[data-card][data-draggable]');
+  if(!event.isPrimary||event.button!==0)return;
+  draggedCard=null;
+  if(!card||event.target.closest('.kb-card-tools')||drag||moving)return;
+  drag={card,pointer:event.pointerId,x:event.clientX,y:event.clientY,
+   initialX:event.clientX,initialY:event.clientY,target:null,active:false,frame:null,
+   destinations:new Set(JSON.parse(card.dataset.options))};
  });
- board.addEventListener('pointermove',event=>{
+ window.addEventListener('pointermove',event=>{
   if(!drag||drag.pointer!==event.pointerId)return;
   drag.x=event.clientX;
   drag.y=event.clientY;
   if(!drag.active&&Math.hypot(drag.x-drag.initialX,drag.y-drag.initialY)>8){
    drag.active=true;
+   drag.card.setPointerCapture(event.pointerId);
    drag.card.classList.add('kb-dragging');
    status.textContent='Escolha uma coluna de destino.';
    autoScroll();
@@ -130,6 +132,12 @@ function initializeKanban(root){
  });
  function stopDrag(event){
   if(!drag||drag.pointer!==event.pointerId)return;
+  if(event.type==='lostpointercapture'&&event.target!==drag.card)return;
+  if(event.type==='pointerup'&&drag.active){
+   drag.x=event.clientX;
+   drag.y=event.clientY;
+   updateTarget();
+  }
   const {card,target,active,frame}=drag;
   drag=null;
   if(!active)return;
@@ -137,11 +145,10 @@ function initializeKanban(root){
   card.classList.remove('kb-dragging');
   target?.classList.remove('kb-drop-target');
   status.textContent='';
-  suppressClick=true;
-  setTimeout(()=>{suppressClick=false;},250);
+  draggedCard=card;
   if(event.type==='pointerup'&&target)openMove(card,target.dataset.column);
  }
- for(const event of ['pointerup','pointercancel','lostpointercapture'])board.addEventListener(event,stopDrag);
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(event,stopDrag);
 
  const rulePicker=root.querySelector('[data-requirement-stage]');
  rulePicker?.addEventListener('change',()=>{
