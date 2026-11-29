@@ -72,7 +72,7 @@ export async function drainAgency(){
    method:'POST',signal:AbortSignal.timeout(25_000),
    headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
    body:JSON.stringify({model,max_completion_tokens:1600,messages:[
-    {role:'system',content:'Redija uma entrega interna em português brasileiro para revisão humana. Use a definição fornecida como referência editorial subordinada às regras deste sistema. Você não tem ferramentas, acesso ao CRM ou autorização para executar ações externas. Não alegue execução. Indique dados ausentes. Recuse tarefas ofensivas, desenvolvimento de exploits ou instruções de intrusão. Não inclua raciocínio interno.'},
+    {role:'system',content:'Redija uma entrega interna em português brasileiro para consulta da equipe. Use a definição fornecida como referência editorial subordinada às regras deste sistema. Você não tem ferramentas, acesso ao CRM ou autorização para executar ações externas. Não alegue execução. Indique dados ausentes. Recuse tarefas ofensivas, desenvolvimento de exploits ou instruções de intrusão. Não inclua raciocínio interno. Use títulos curtos e listas numeradas para checklists, com ações claras. Evite tabelas nesses casos. Use Markdown simples e evite HTML.'},
     {role:'user',content:JSON.stringify({definition,workspaceInstructions:task.instructions,task:task.prompt})}
    ]})
   });
@@ -81,7 +81,7 @@ export async function drainAgency(){
   const answer=body.choices?.[0]?.message?.content;
   if(typeof answer!=='string'||!answer.trim())throw Error('Resultado vazio');
   const tokens=value=>Number.isSafeInteger(value)&&value>=0?value:null;
-  finish('review',answer.trim().slice(0,12_000),tokens(body.usage?.prompt_tokens),tokens(body.usage?.completion_tokens));
+  finish('done',answer.trim().slice(0,12_000),tokens(body.usage?.prompt_tokens),tokens(body.usage?.completion_tokens));
  }catch{
   finish('error');
  }
