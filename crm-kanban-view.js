@@ -91,11 +91,11 @@ function leadDrawer(res,state,lead,history,notice){
 function column(state,stage,leads){
  const cards=leads.map(lead=>{
   const transitions=canWrite(state.workspace,lead)?leadOptions(state,lead):[];
-  const move=transitions.length?`<div class="kb-card-tools"><button type="button" class="kb-drag" data-drag aria-label="Arrastar ${esc(name(lead))}" title="Arrastar lead">⠿</button>
+  const move=transitions.length?`<div class="kb-card-tools">
     <details><summary>Mover para etapa</summary><div class="kb-stage-menu">${transitions.map(s=>`<button type="button" data-move-to="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div></details></div>`:'';
   return `<article class="kb-card${lead.reasons.overdue?' kb-overdue':''}" id="lead-${esc(lead.lead_id)}" data-card="${esc(lead.lead_id)}"
-    ${moveData(state,lead)}>
-    <a class="kb-card-name" href="${esc(link(state,{lead:lead.lead_id}))}">${esc(name(lead))}</a>
+    ${transitions.length?'data-draggable':''} ${moveData(state,lead)}>
+    <a class="kb-card-name" draggable="false" href="${esc(link(state,{lead:lead.lead_id}))}">${esc(name(lead))}</a>
     ${lead.data.company?`<p>${esc(lead.data.company)}</p>`:''}
     <dl><div><dt>Responsável</dt><dd>${lead.owner_active?esc(lead.owner_email):'Sem responsável'}</dd></div>
     <div><dt>Estimado</dt><dd>${esc(moneyText(lead.estimated_cents))}</dd></div></dl>
@@ -187,7 +187,7 @@ export function renderKanban(res,state,selected,history,notice){
  const {workspace,pipeline,filters:f}=state;
  const board=`<div class="kb-board" data-board role="region" aria-label="Colunas do funil" tabindex="0">
   ${state.stages.map(s=>column(state,s,state.filtered.filter(l=>l.stage_id===s.id))).join('')}</div>`;
- res.locals.page('Kanban comercial',`<link rel="stylesheet" href="/crm-kanban.css?v=1"><script src="/crm-kanban.js?v=1" defer></script>
+ res.locals.page('Kanban comercial',`<link rel="stylesheet" href="/crm-kanban.css?v=2"><script src="/crm-kanban.js?v=2" defer></script>
   <section class="admin-content kb-page" data-kanban><div class="wrap">
    <div class="admin-heading"><div><h1>Kanban comercial</h1><p class="admin-meta">${esc(workspace.name)}</p></div>
     <a href="/admin/agente-comercial" class="button">Voltar ao Agente comercial</a></div>
