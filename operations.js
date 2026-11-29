@@ -6,7 +6,7 @@ import {fathomMeetingPanel,fathomRoutes} from './fathom.js';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {get,all,tx,save,read,list,enqueue} from './db.js';
-import {diagnostic,sheets,checks,today,dayDiff,dateOK,milestone,localDate,metrics,timeGreeting} from './method.js';
+import {diagnostic,sheets,checks,today,dayDiff,dateOK,milestone,localDate,metrics,timeGreeting,cycles,modules,cycleModules,officialMilestones} from './method.js';
 import {esc,input,area,button,billInfo,companyPage,companyActivity} from './view.js';
 import {bills} from './finance.js';
 const text=(body,name)=>typeof body[name]==='string'?body[name].trim().slice(0,2000):'';
@@ -224,7 +224,16 @@ export function operations(router,isAdmin){
   const {id,name,start,customer,ai_limit}=req.project, root=req.root;
   const diag=read(id,'diagnostic')?.data;
   const day=start?1+dayDiff(start,today()):null;
-  const open=[30,60,90].find(n=>!read(id,'milestone',String(n))?.data.approved);
+  const milestones=officialMilestones.map(n=>({day:n,approved:Boolean(read(id,'milestone',String(n))?.data.approved)}));
+  const open=milestones.find(mark=>!mark.approved)?.day;
+  const journey=`<section class="panel"><h2>Jornada STAR 90</h2>
+   <p>Dia 1 · ${href(root,'/diagnostico','Diagnóstico e linha de base')}</p>
+   <ol class="list">${milestones.map(({day,approved},i)=>`<li>
+    <details${day===open?' open':''}><summary>${cycles[i][0]} · Dia ${day} · ${approved?'Validado':'Pendente'}${start?' · '+localDate(milestone(start,day)):''}</summary>
+     <p>${cycles[i][1]}</p>
+     <ul>${modules.slice(...cycleModules[i]).map(name=>`<li>${name}</li>`).join('')}</ul>
+     <p>${href(root,'/marcos/'+day,'Ver critérios do Dia '+day)}</p>
+    </details></li>`).join('')}</ol></section>`;
   const outstanding=openActions(id);
   const priority=read(id,'priority')?.data.values;
   const next=outstanding[0]|| (priority&&{action:priority[0],owner:priority[3],due:priority[4]});
@@ -234,7 +243,7 @@ export function operations(router,isAdmin){
   const continuity=published?.data.continuity;
   const material=read(id,'material')?.data.released;
   const materialPanel=(material?'<p>'+href(root,'/materiais/apostila','Baixar apostila STAR 90')+'</p>':'')+(isAdmin?res.locals.form(root+'/materiais',button(material?'Recolher apostila':'Liberar apostila'),''):'');
-  const summary=`<div class="grid three company-summary"><div class="panel"><h3>Ciclo atual</h3><p>${day==null?'Aguardando início oficial':day<1?'Início programado para '+localDate(start):day<=30?'Implantar o piloto':day<=60?'Ajustar a rotina':day<=90?'Consolidar e transferir':'Calendário de 90 dias concluído'}</p><p>Dias decorridos ${day==null?'—':Math.max(0,day-1)}</p></div><div class="panel"><h3>Próximo passo</h3><p>${next?esc(next.action)+' · '+esc(next.owner)+' · '+localDate(next.due):diag?.status==='submitted'?'Aguardar revisão da consultoria':diag?.status==='validated'?'Registrar a prioridade acordada':'Preencher o diagnóstico'}</p></div><div class="panel"><h3>Próximo marco</h3><p>${open?'Dia '+open+' · '+(start?localDate(milestone(start,open)):'A definir'):'Marcos validados'}</p><p>Entregas aprovadas ${[30,60,90].filter(n=>read(id,'milestone',String(n))?.data.approved).length}/3</p></div></div>`;
+  const summary=`<div class="grid three company-summary"><div class="panel"><h3>Ciclo atual</h3><p>${day==null?'Aguardando início oficial':day<1?'Início programado para '+localDate(start):day<=30?'Implantar o piloto':day<=60?'Ajustar a rotina':day<=90?'Consolidar e transferir':'Calendário de 90 dias concluído'}</p><p>Dias decorridos ${day==null?'—':Math.max(0,day-1)}</p></div><div class="panel"><h3>Próximo passo</h3><p>${next?esc(next.action)+' · '+esc(next.owner)+' · '+localDate(next.due):diag?.status==='submitted'?'Aguardar revisão da consultoria':diag?.status==='validated'?'Registrar a prioridade acordada':'Preencher o diagnóstico'}</p></div><div class="panel"><h3>Próximo marco</h3><p>${open?'Dia '+open+' · '+(start?localDate(milestone(start,open)):'A definir'):'Marcos validados'}</p><p>Entregas aprovadas ${milestones.filter(mark=>mark.approved).length}/${milestones.length}</p></div></div>`;
   const body=`<div class="grid two"><div class="panel"><h3>Diagnóstico e fichas</h3><p>${diagLabels[diag?.status||'draft']}</p>${href(root,'/diagnostico','Abrir diagnóstico')}<ul class="list">${sheets.map((s,i)=>`<li>${href(root,'/fichas/'+(i+1),s[0])}</li>`).join('')}</ul>${href(root,'/financeiro','Financeiro')}${!isAdmin&&!req.clientPreview?' · '+href(root,'/assistente','Assistente STAR 90'):''}</div>
    <div class="panel" id="pendencias"><h3>Marcos e pendências</h3><ul class="list">${[30,60,90].map(n=>`<li>${href(root,'/marcos/'+n,'Dia '+n)} · ${read(id,'milestone',String(n))?.data.approved?'Validado':'Pendente'}</li>`).join('')}</ul>${outstanding.slice(0,6).map(a=>`<p class="${a.due<today()?'overdue':''}">${a.due<today()?'Vencida · ':''}${esc(a.code)} · ${esc(a.action)} · ${localDate(a.due)}</p>`).join('')}${read(id,'report')?href(root,'/relatorio','Consultar relatório final'):''}${continuity?.[1]?`<h3>Compromisso de continuidade</h3><p>${esc(continuity[0])} · ${localDate(continuity[1])} · ${esc(continuity[3])}</p>`:''}<h3>Notificações</h3>${notifications.map(n=>`<p>${esc(JSON.parse(n.data).message)}</p>`).join('')||'<p>Sem notificações.</p>'}</div></div>${materialPanel}${adjustments}`;
   if(isAdmin){
@@ -250,7 +259,7 @@ export function operations(router,isAdmin){
    const actions=`<div class="client-actions">${instantMeetingLink(req)}
     <a class="admin-secondary" href="${esc(root)}/visualizar-cliente">Visualizar área do cliente</a>
     <a class="admin-secondary" href="#configuracao">Configuração</a></div>`;
-   return res.locals.page(name,companyPage(req,'',overview+companyData(id)+companyFollowup(req,res)+summary+activity+body+clientAccess(req,res)+recognitionCompanyPanel(id)+editor,actions));
+   return res.locals.page(name,companyPage(req,'',overview+companyData(id)+companyFollowup(req,res)+summary+activity+journey+body+clientAccess(req,res)+recognitionCompanyPanel(id)+editor,actions));
   }
   const meeting=read(id,'videoCall')?.data;
   const {join}=embeddedActions(req,res,meeting,false);
@@ -261,10 +270,6 @@ export function operations(router,isAdmin){
   const nextAction=next?`<a class="button" href="#pendencias">Ver pendências</a>`:
    diag?.status==='validated'?`<a class="button" href="${root}/fichas/3">Ver fichas</a>`:
    `<a class="button" href="${root}/diagnostico">${req.clientPreview||diag?.status==='submitted'?'Ver diagnóstico':'Continuar diagnóstico'}</a>`;
-  const cycle=[30,60,90].map(n=>{
-   const complete=read(id,'milestone',String(n))?.data.approved;
-   return `<li${complete?' data-complete':''}>${href(root,'/marcos/'+n,'Dia '+n)}<span class="admin-meta">${complete?'Validado':start?localDate(milestone(start,n)):'A definir'}</span></li>`;
-  }).join('');
   const person=clientName(req);
   const firstName=person.trim().split(/\s+/u)[0];
   const nameForm=req.clientPreview?'':res.locals.form(root+'/nome',
@@ -277,7 +282,7 @@ export function operations(router,isAdmin){
     <div class="panel"><h2>Próximo passo</h2><p>${nextText}</p>${nextAction}</div>
     <div class="panel"><h2>Próxima reunião</h2>${calendarMeetingDate(meeting)||`<p>${meetingAction?'Sala disponível':'Nenhuma reunião agendada.'}</p>`}
      <div class="client-actions">${href(root,'/reunioes','Ver reuniões')}${req.clientPreview?'':meetingAction}</div></div>
-    <div class="panel"><h2>Seu ciclo de 90 dias</h2><ol class="client-milestones">${cycle}</ol></div>
+    ${journey}
     <div class="panel"><h2>Financeiro</h2><p>${openBills.length===0?'Nenhuma cobrança em aberto.':openBills.length===1?'1 cobrança em aberto.':openBills.length+' cobranças em aberto.'}</p>
      ${openBills[0]?`<p>${billInfo(openBills[0])}</p>`:''}${href(root,'/financeiro','Ver cobranças')}</div>
    </div>${person&&nameForm?`<details><summary>Editar meu nome</summary>${nameForm}</details>`:''}

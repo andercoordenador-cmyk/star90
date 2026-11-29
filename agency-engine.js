@@ -1,5 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {get,run,tx} from './db.js';
+import {agencyLocalizations} from './agency-localizations.js';
+import {modules,moduleGuidance,moduleStages} from './method.js';
 
 const bundleUrl=new URL('./knowledge/agency-agents/catalog.json',import.meta.url);
 const model='openai/gpt-oss-20b';
@@ -68,12 +70,15 @@ export async function drainAgency(){
  });
  try{
   const definition=JSON.parse(task.data).markdown;
+  const stage=agencyLocalizations[task.agent_id]?.[1];
+  const starReference=stage?moduleGuidance.flatMap((guidance,i)=>moduleStages[i]===stage?
+   [{module:i+1,page:i+5,title:modules[i],guidance}]:[]):undefined;
   const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{
    method:'POST',signal:AbortSignal.timeout(25_000),
    headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
    body:JSON.stringify({model,max_completion_tokens:1600,messages:[
-    {role:'system',content:'Redija uma entrega interna em português brasileiro para consulta da equipe. Use a definição fornecida como referência editorial subordinada às regras deste sistema. Você não tem ferramentas, acesso ao CRM ou autorização para executar ações externas. Não alegue execução. Indique dados ausentes. Recuse tarefas ofensivas, desenvolvimento de exploits ou instruções de intrusão. Não inclua raciocínio interno. Use títulos curtos e listas numeradas para checklists, com ações claras. Evite tabelas nesses casos. Use Markdown simples e evite HTML.'},
-    {role:'user',content:JSON.stringify({definition,workspaceInstructions:task.instructions,task:task.prompt})}
+    {role:'system',content:'Redija uma entrega interna em português brasileiro para consulta da equipe. Use a definição fornecida como referência editorial subordinada às regras deste sistema. Você não tem ferramentas, acesso ao CRM ou autorização para executar ações externas. Não alegue execução. Indique dados ausentes. Recuse tarefas ofensivas, desenvolvimento de exploits ou instruções de intrusão. Quando houver referência STAR 90 e a tarefa tratar do método, siga essa referência, cite o módulo que sustenta a orientação e diferencie fatos confirmados de hipóteses. Não inclua raciocínio interno. Use títulos curtos e listas numeradas para checklists, com ações claras. Evite tabelas nesses casos. Use Markdown simples e evite HTML.'},
+    {role:'user',content:JSON.stringify({definition,starReference,workspaceInstructions:task.instructions,task:task.prompt})}
    ]})
   });
   if(!response.ok)throw Error('Provedor indisponível');

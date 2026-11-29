@@ -41,6 +41,7 @@ app.get('/healthz',(_req,res)=>{
  get('SELECT 1');
  res.set('Cache-Control','no-store').sendStatus(200);
 });
+app.get('/landing-star90.html',(_req,res)=>res.redirect(301,'/metodo'));
 app.use(express.static('public',{index:false,setHeaders(res,file){
  if(file.endsWith('/marca-01.webp'))res.setHeader('Cache-Control','public, max-age=86400');
 }}));
