@@ -56,10 +56,12 @@ O backend está fixado no Sandbox. Cobrança de produção exige configuração 
 
 ## Assistente STAR 90
 
-Configure `OPENAI_API_KEY` e `OPENAI_MODEL` com um modelo que suporte saídas estruturadas na Responses API. As duas variáveis vazias desativam a integração. As cotas padrão são em `OPENAI_PUBLIC_DAILY_LIMIT` e `OPENAI_COMPANY_DAILY_LIMIT`. A consultoria pode alterar a cota de cada empresa, inclusive para zero.
+Configure `OPENAI_API_KEY` e `OPENAI_MODEL` com um modelo que suporte saídas estruturadas na Responses API. Essas variáveis habilitam o uso da OpenAI no assistente. As cotas padrão são em `OPENAI_PUBLIC_DAILY_LIMIT` e `OPENAI_COMPANY_DAILY_LIMIT`. A consultoria pode alterar a cota de cada empresa, inclusive para zero.
 
 No painel do consultor, **Operacional → Agente comercial** mostra os totais das solicitações do site e gera planos para vendas, marketing e SDR. Para ativar a geração no Render, adicione `OPENAI_API_KEY` em **Environment**. O agente usa `OPENAI_MODEL` quando configurado e `gpt-4.1-mini` como padrão. São até 30 consultas por dia no painel. A API recebe os totais e o contexto digitado pelo consultor. O **Plano de hoje** mostra orientações automáticas assim que o painel é aberto. Com a chave da OpenAI, o servidor atualiza diariamente os planos de Vendas, Marketing e SDR enquanto estiver ativo. As sugestões ficam na tela para revisão manual.
 
+
+Para usar o plano gratuito da Groq em `/assistente`, adicione `GROQ_PUBLIC_API_KEY` em **Environment** no Render ou em `.env` localmente. O assistente público usa `openai/gpt-oss-20b` para classificar a pergunta. Com a variável vazia, usa a configuração OpenAI existente. Se a Groq estiver configurada e atingir a cota ou falhar, a página exibe a mensagem de indisponibilidade. A página informa qual provedor processa a pergunta. Consulte os [limites da Groq](https://console.groq.com/docs/rate-limits).
 
 O assistente público classifica a pergunta e o servidor escolhe uma resposta da base pública. O assistente privado recebe a síntese da apostila de 2026, os números calculados e a pergunta da sessão. A interface mostra a fonte por módulo e página e distingue fatos, hipóteses e dados faltantes. O modelo propõe campos para o diagnóstico. Para aplicar, o gestor confirma um conjunto de sugestões, que só preenche campos vazios de um rascunho que tenha permanecido na mesma versão. Fichas, datas, indicador, relatório e financeiro ficam sujeitos às validações e permissões do portal.
 
