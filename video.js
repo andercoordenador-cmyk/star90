@@ -4,6 +4,7 @@ import {get,run,read,save,tx} from './db.js';
 import {same} from './auth.js';
 import {rateLimit} from 'express-rate-limit';
 import {esc,button} from './view.js';
+import {roomTranscriptionEnabled} from './video-transcripts.js';
 
 const host='8x8.vc';
 const stageId=/^star90[a-f0-9]{32}$/;
@@ -54,7 +55,7 @@ function credentials(config,{room,identity,admin,guest=false,expires=Infinity}){
   aud:'jitsi',iss:'chat',sub:config.app,room,nbf:now-10,exp:Math.min(now+900,Math.ceil(expires/1000)),
   context:{
    user:{id:participantId,email:'star90-'+participantId.slice(0,24)+'@example.com',name:admin?'AM Consultoria':guest?'Convidado AM Consultoria':'Cliente STAR 90',moderator:admin?'true':'false',...(admin?{avatar:videoBrandUrl('avatar')}:{})},
-   features:{recording:admin,livestreaming:false,transcription:false,'outbound-call':false},
+   features:{recording:admin,livestreaming:false,transcription:admin&&roomTranscriptionEnabled(),'outbound-call':false},
    room:{regex:false}
   }
  };
@@ -91,7 +92,7 @@ function renderRoom(res,config,room,jwt,retry,toolbar='',notice='',admin=false,c
  const stage=`<section class="guest-call" aria-label="Sala de vídeo">
   <div class="video-stage">
    <div class="guest-monogram" aria-hidden="true">AM</div>
-   <div class="video-room" id="video-room" ${admin?'data-host="true"':''} data-room-status="${esc(roomStatusPath(room))}" data-branding="${esc(videoBrandUrl('tema'))}" data-brand-logo="${esc(videoBrandUrl('logo'))}"
+   <div class="video-room" id="video-room" ${admin?'data-host="true"':''} ${admin&&roomTranscriptionEnabled()?'data-transcribe="true"':''} data-room-status="${esc(roomStatusPath(room))}" data-branding="${esc(videoBrandUrl('tema'))}" data-brand-logo="${esc(videoBrandUrl('logo'))}"
     data-room="${esc(config.app+'/'+room)}" data-token="${esc(jwt)}"></div>
    <p id="video-recording-status" class="video-recording-status" role="status" hidden>Gravando</p>
   </div>
@@ -104,9 +105,10 @@ function renderRoom(res,config,room,jwt,retry,toolbar='',notice='',admin=false,c
     <button value="end" class="button">Encerrar para todos</button>
    </form></dialog>`:''}
   <div class="video-stage-status">${notice?`<p role="status">${esc(notice)}</p>`:''}<p role="status" id="video-room-status">Carregando sala de vídeo.</p>
+   <p>A gravação é solicitada quando duas pessoas estão na sala, com o consultor presente.${roomTranscriptionEnabled()?' A conversa poderá ser transcrita.':''}</p>
    <p id="video-room-retry" hidden><a class="button" href="${esc(retry)}">Tentar entrar novamente</a></p>
    <noscript>Ative o JavaScript para participar da chamada.</noscript></div>
-  <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js?v=5"></script>
+  <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js?v=6"></script>
   ${toolbar?'<script defer src="/app.js?v=3"></script>':''}
  </section>`;
  return brandedVideoPage(res,'Sala de vídeo',stage,toolbar);
