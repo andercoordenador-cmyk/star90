@@ -54,3 +54,8 @@ sidebarToggle?.addEventListener('click', () => {
   const collapsed = shell.classList.toggle('admin-sidebar-collapsed');
   sidebarToggle.setAttribute('aria-expanded', String(!collapsed));
 });
+
+if (sidebarToggle && document.documentElement.dataset.themeScope === 'crm-dashboard' && matchMedia('(max-width: 820px)').matches) {
+  sidebarToggle.closest('.admin-shell').classList.add('admin-sidebar-collapsed');
+  sidebarToggle.setAttribute('aria-expanded', 'false');
+}

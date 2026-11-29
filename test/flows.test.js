@@ -84,9 +84,14 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(intakePage.html,/Triagem por IA em processamento/);
  const crmPage=await admin('/admin/crm');
  assert.equal(crmPage.status,200);
- assert.match(crmPage.html,/>Início<\/a><a href="\/admin\/crm" aria-current="page"/);
- assert.match(crmPage.html,/AM Consultoria.*CRM comercial.*Leads do mês.*Funil comercial.*Vendas.*Qualificação.*Ganha.*Perdida/s);
+ assert.match(crmPage.html,/<a href="\/admin\/crm" aria-current="page">.*?Dashboard<\/a>/s);
+ assert.match(crmPage.html,/CRM comercial.*AM Consultoria.*Leads do mês.*Funil comercial.*Vendas.*Qualificação.*Ganha.*Perdida/s);
  assert.match(crmPage.html,/Pessoa Teste.*Valor ganho em seis meses.*Triagem com IA.*Aurora Equipamentos/s);
+ assert.match(crmPage.html,/Buscar leads ou empresas/);
+ assert.match(crmPage.html,/Tarefas pendentes.*Próximos follow-ups/s);
+ const companySearch=await admin('/admin/crm?busca=Aurora');
+ assert.match(companySearch.html,/Aurora Equipamentos/);
+ assert.doesNotMatch(companySearch.html,/Vereda/);
  assert.equal((await admin('/admin/crm?workspace=sem-acesso')).status,404);
  const companyCrm='/admin/crm?workspace=am-consultoria&empresa=aurora';
  const companyAction=suffix=>'/admin/crm/aurora/'+suffix+'?workspace=am-consultoria';

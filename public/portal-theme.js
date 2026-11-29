@@ -2,10 +2,11 @@
   const root = document.documentElement;
   const {themeArea,themeScope} = root.dataset;
   const key = 'star90-theme-' + themeArea + (themeScope ? '-' + themeScope : '');
-  let theme = 'dark';
+  let theme = themeScope === 'crm-dashboard' ? 'light' : 'dark';
 
   try {
-    if (localStorage.getItem(key) === 'light') theme = 'light';
+    const savedTheme = localStorage.getItem(key);
+    if (savedTheme === 'light' || savedTheme === 'dark') theme = savedTheme;
   } catch {
     // The current page still supports changing themes without storage.
   }
