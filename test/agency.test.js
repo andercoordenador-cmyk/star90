@@ -44,6 +44,8 @@ test('biblioteca fixa origem, delega no workspace e conclui automaticamente',asy
  assert.equal(mock.mock.callCount(),1);
  const result=get("SELECT status,result,input_tokens,output_tokens,revision FROM agency_tasks WHERE workspace_id='a' AND id='1'");
  assert.deepEqual({...result},{status:'done',result:'Revise propostas com prazos vencidos.',input_tokens:123,output_tokens:12,revision});
+ const times=get("SELECT created_at,started_at,updated_at FROM agency_tasks WHERE workspace_id='a' AND id='1'");
+ assert.ok(times.started_at>=times.created_at&&times.started_at<=times.updated_at);
  run(`INSERT INTO agency_tasks(workspace_id,id,agent_id,revision,actor,prompt,instructions,status,result,created_at,updated_at)
   VALUES ('a','legacy',?,?,?,'Teste','','review','Resultado anterior.',1,1)`,agent,revision,actor);
  db.exec(readFileSync(new URL('../migrations/023.sql',import.meta.url),'utf8'));
