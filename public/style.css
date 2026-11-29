@@ -26,3 +26,14 @@
 .reset-password-control input { flex: 1; min-width: 0; }
 .reset-password-control button { white-space: nowrap; }
 .reset-password-control button[hidden] { display: none; }
+
+.sales-chat {
+  position: fixed;
+  z-index: 30;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  color: var(--cream);
+  font: 400 .9rem/1.5 system-ui, sans-serif;
+}
+.sales-chat [hidden] { display: none; }
+.sales-chat-load-error { max-width: min(16rem, 85vw); margin: 0 0 .5rem; padding: .45rem .65rem; background: var(--surface); border-radius: .5rem; }

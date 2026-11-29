@@ -1,7 +1,4 @@
-const widget=document.querySelector('[data-sales-chat]');
-if(widget)initializeSalesChat(widget);
-
-function initializeSalesChat(root){
+export function initializeSalesChat(root){
  const find=selector=>root.querySelector(selector);
  const panel=find('#sales-chat-panel');
  const opener=find('[data-chat-open]');
@@ -178,5 +175,5 @@ function initializeSalesChat(root){
  }
  send.addEventListener('click',submit);
  input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();submit();}});
- root.hidden=false;
+ open();
 }
