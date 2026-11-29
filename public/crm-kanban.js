@@ -2,8 +2,34 @@ const kanban=document.querySelector('[data-kanban]');
 if(kanban)initializeKanban(kanban);
 
 function initializeKanban(root){
+ const shell=root.closest('.admin-shell');
+ const sidebarToggle=shell?.querySelector('[data-admin-sidebar-toggle]');
+ if(sidebarToggle&&matchMedia('(max-width: 820px)').matches){
+  shell.classList.add('admin-sidebar-collapsed');
+  sidebarToggle.setAttribute('aria-expanded','false');
+ }
+ const filters=root.querySelector('[data-filter-panel]');
+ if(filters){
+  const narrow=matchMedia('(max-width: 600px)');
+  const updateFilters=()=>{filters.open=!narrow.matches;};
+  narrow.addEventListener('change',updateFilters);
+  updateFilters();
+ }
  const board=root.querySelector('[data-board]');
  if(!board)return;
+ const previous=root.querySelector('[data-board-prev]');
+ const next=root.querySelector('[data-board-next]');
+ function updateBoardNav(){
+  previous.disabled=board.scrollLeft<1;
+  next.disabled=board.scrollLeft+board.clientWidth>=board.scrollWidth-1;
+ }
+ const behavior=matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
+ for(const [button,direction] of [[previous,-1],[next,1]]){
+  button.addEventListener('click',()=>board.scrollBy({left:direction*board.clientWidth*.8,behavior}));
+ }
+ board.addEventListener('scroll',updateBoardNav,{passive:true});
+ new ResizeObserver(updateBoardNav).observe(board);
+ updateBoardNav();
  const drawer=root.querySelector('[data-lead-drawer]');
  const dialog=root.querySelector('[data-move-dialog]');
  const form=dialog.querySelector('[data-move-form]');

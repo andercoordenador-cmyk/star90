@@ -1,6 +1,7 @@
 (() => {
   const root = document.documentElement;
-  const key = 'star90-theme-' + root.dataset.themeArea;
+  const {themeArea,themeScope} = root.dataset;
+  const key = 'star90-theme-' + themeArea + (themeScope ? '-' + themeScope : '');
   let theme = 'dark';
 
   try {
