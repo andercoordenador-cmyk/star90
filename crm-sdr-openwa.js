@@ -37,7 +37,7 @@ export async function verifyOpenwaSession(id,token){
  if(!response.ok)return false;
  const data=await response.json();
  if(data.id!==id)return false;
- return data.status==='connected'?'connected':'disconnected';
+ return ['ready','connected'].includes(data.status)?'connected':'disconnected';
 }
 export async function sendOpenwa(channel,recipient,text,token){
  if(!directChat(recipient))throw Object.assign(Error('Contato OpenWA inválido.'),{definite:true});
