@@ -8,7 +8,10 @@ if(room&&status&&retry){
  const exitButton=document.getElementById('video-exit');
  const exitDialog=document.getElementById('video-exit-dialog');
  const host=room.dataset.host==='true';
+ const transcribe=room.dataset.transcribe==='true';
  let recording=false;
+ let recordingRequested=false;
+ let autoAttempted=false;
  let recordTimer;
  let exitTimer;
  let statusTimer;
@@ -27,6 +30,7 @@ if(room&&status&&retry){
   const api=new window.JitsiMeetExternalAPI('8x8.vc',{
    roomName:room.dataset.room,jwt:room.dataset.token,parentNode:room,width:'100%',height:'100%',
    configOverwrite:{startWithAudioMuted:true,startWithVideoMuted:true,disableDeepLinking:true,apiLogLevels:['error','warn'],
+    ...(transcribe?{transcription:{enabled:true,preferredLanguage:'pt-BR',useAppLanguage:false,autoTranscribeOnRecord:true}}:{}),
     ...(room.dataset.branding?{dynamicBrandingUrl:room.dataset.branding,defaultLogoUrl:room.dataset.brandLogo}:{}),
     ...(host?{buttonsWithNotifyClick:[{key:'hangup',preventExecution:true},{key:'end-meeting',preventExecution:true}]}:{})}
   });
@@ -60,6 +64,30 @@ if(room&&status&&retry){
    if(monitoring)statusTimer=window.setTimeout(checkRoom,8000);
   }
   if(monitoring)checkRoom();
+  function requestRecording(){
+   if(!host||!joined||ending||recordingRequested)return;
+   autoAttempted=true;
+   recordingRequested=true;
+   if(recordButton)recordButton.disabled=true;
+   status.textContent=recording?'Encerrando gravação…':'Solicitando gravação…';
+   try{
+    if(recording)api.executeCommand('stopRecording','file');
+    else api.executeCommand('startRecording',{mode:'file',...(transcribe?{transcription:true}:{})});
+   }catch{
+    recordingRequested=false;
+    if(recordButton)recordButton.disabled=!joined;
+    status.textContent='Não foi possível solicitar a gravação ao serviço de vídeo.';
+    return;
+   }
+   if(recordingRequested)recordTimer=window.setTimeout(()=>{
+    recordingRequested=false;
+    if(recordButton)recordButton.disabled=!joined;
+    status.textContent='O serviço de vídeo ainda não confirmou a gravação. Confira se ela está habilitada no JaaS.';
+   },15000);
+  }
+  function startWhenReady(){
+   if(host&&joined&&!recording&&!autoAttempted&&api.getNumberOfParticipants?.()>=2)requestRecording();
+  }
   api.addListener('videoConferenceJoined',()=>{
    joined=true;
    failure='';
@@ -67,14 +95,18 @@ if(room&&status&&retry){
    status.textContent='Você está na sala.';
    if(recordButton)recordButton.disabled=false;
    if(exitButton)exitButton.disabled=false;
+   startWhenReady();
   });
+  api.addListener('participantJoined',startWhenReady);
   api.addListener('recordingStatusChanged',event=>{
    if(event?.mode!=='file')return;
    window.clearTimeout(recordTimer);
+   recordingRequested=false;
    if(event.error){
     status.textContent='O serviço de vídeo não conseguiu alterar a gravação.';
    }else if(typeof event.on==='boolean'){
     recording=event.on;
+    if(recording)autoAttempted=true;
     if(recordingIndicator)recordingIndicator.hidden=!recording;
     status.textContent=recording?'Gravação em andamento.':'Gravação encerrada.';
    }
@@ -83,17 +115,7 @@ if(room&&status&&retry){
     recordButton.textContent=recording?'Parar gravação':'Iniciar gravação';
    }
   });
-  recordButton?.addEventListener('click',()=>{
-   if(!joined)return;
-   recordButton.disabled=true;
-   status.textContent=recording?'Encerrando gravação…':'Solicitando gravação…';
-   if(recording)api.executeCommand('stopRecording','file');
-   else api.executeCommand('startRecording',{mode:'file'});
-   recordTimer=window.setTimeout(()=>{
-    recordButton.disabled=!joined;
-    status.textContent='O serviço de vídeo ainda não confirmou a gravação. Confira se ela está habilitada no JaaS.';
-   },15000);
-  });
+  recordButton?.addEventListener('click',requestRecording);
   const openExit=()=>{
    if(joined&&!ending&&exitDialog&&!exitDialog.open){
     exitDialog.returnValue='';

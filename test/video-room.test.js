@@ -4,9 +4,10 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
 const script=readFileSync(new URL('../public/video-room.js',import.meta.url),'utf8');
-function loadRoom(host=false){
+function loadRoom(host=false,initialParticipants=1,transcribe=false){
  const status={textContent:''},retry={hidden:true},listeners={};
- const room={dataset:{token:'mock',room:'example',host:String(host)},removeAttribute(){delete this.dataset.token;}};
+ const room={dataset:{token:'mock',room:'example',host:String(host),transcribe:String(transcribe)},removeAttribute(){delete this.dataset.token;}};
+ let participants=initialParticipants;
  let disposed=0;
  const frame={},commands=[];
  const control=()=>({disabled:true,events:{},addEventListener(name,callback){this.events[name]=callback;}});
@@ -16,6 +17,7 @@ function loadRoom(host=false){
 
  class Api{
   getIFrame(){return frame;}
+  getNumberOfParticipants(){return participants;}
   addListener(name,callback){listeners[name]=callback;}
   dispose(){disposed++;}
   executeCommand(...args){commands.push(args);}
@@ -24,8 +26,35 @@ function loadRoom(host=false){
  if(host)Object.assign(nodes,{'video-record':record,'video-exit':exit,'video-exit-dialog':dialog});
  runInNewContext(script,{document:{getElementById:id=>nodes[id]},window:{JitsiMeetExternalAPI:Api,addEventListener(){},setTimeout(){return 1;},clearTimeout(){}}});
  assert.equal(room.dataset.token,undefined);
- return {status,retry,listeners,disposed:()=>disposed,commands,record,exit,dialog,indicator};
+ return {status,retry,listeners,disposed:()=>disposed,commands,record,exit,dialog,indicator,
+  participantJoined(){participants++;listeners.participantJoined();}};
 }
+test('grava uma vez quando entra a segunda pessoa e preserva a parada manual',()=>{
+ const {listeners,commands,participantJoined,record}=loadRoom(true,1,true);
+ listeners.videoConferenceJoined();
+ assert.equal(commands.length,0);
+ participantJoined();
+ participantJoined();
+ assert.equal(commands.length,1);
+ assert.equal(commands[0][0],'startRecording');
+ assert.equal(commands[0][1].transcription,true);
+ listeners.recordingStatusChanged({mode:'file',on:true});
+ record.events.click();
+ listeners.recordingStatusChanged({mode:'file',on:false});
+ participantJoined();
+ assert.deepEqual(commands[1],['stopRecording','file']);
+ assert.equal(commands.length,2);
+});
+test('inicia se o consultor chegar por último e nunca inicia como convidado',()=>{
+ const {listeners,commands}=loadRoom(true,2);
+ listeners.videoConferenceJoined();
+ assert.equal(commands.length,1);
+ assert.equal(commands[0][1].transcription,undefined);
+ const guest=loadRoom(false,2);
+ guest.listeners.videoConferenceJoined();
+ guest.participantJoined();
+ assert.equal(guest.commands.length,0);
+});
 test('preserva o quadro e o erro de uma conexão encerrada antes da entrada',()=>{
  const {status,retry,listeners,disposed}=loadRoom();
  listeners.errorOccurred({error:{name:'conference.authenticationRequired'}});
