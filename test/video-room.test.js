@@ -4,9 +4,9 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
 const script=readFileSync(new URL('../public/video-room.js',import.meta.url),'utf8');
-function loadRoom(host=false,initialParticipants=1){
+function loadRoom(host=false,initialParticipants=1,seatLock){
  const status={textContent:''},retry={hidden:true},listeners={};
- const room={dataset:{token:'mock',room:'example',host:String(host)},removeAttribute(){delete this.dataset.token;}};
+ const room={dataset:{token:'mock',room:'example',host:String(host),...(seatLock===undefined?{}:{seatLifetime:'120000'})},removeAttribute(){delete this.dataset.token;}};
  let participants=initialParticipants;
  let disposed=0;
  const frame={},commands=[];
@@ -24,7 +24,7 @@ function loadRoom(host=false,initialParticipants=1){
  }
  const nodes={'video-room':room,'video-room-status':status,'video-room-retry':retry,'video-recording-status':indicator};
  if(host)Object.assign(nodes,{'video-record':record,'video-exit':exit,'video-exit-dialog':dialog});
- runInNewContext(script,{document:{getElementById:id=>nodes[id]},window:{JitsiMeetExternalAPI:Api,addEventListener(){},setTimeout(){return 1;},clearTimeout(){}}});
+ runInNewContext(script,{navigator:{locks:{request(_name,_options,callback){return Promise.resolve(callback(seatLock));}}},document:{getElementById:id=>nodes[id]},window:{JitsiMeetExternalAPI:Api,addEventListener(){},setTimeout(){return 1;},clearTimeout(){}}});
  assert.equal(room.dataset.token,undefined);
  return {status,retry,listeners,disposed:()=>disposed,commands,record,exit,dialog,indicator,
   participantJoined(){participants++;listeners.participantJoined();}};
@@ -106,4 +106,14 @@ test('mostra gravação só após confirmação e distingue as duas opções de 
  dialog.returnValue='end';
  dialog.events.close();
  assert.deepEqual(commands[3],['endConference']);
+});
+
+test('bloqueia a segunda aba da mesma sessão e permite uma aba com a vaga',()=>{
+ const blocked=loadRoom(false,1,null);
+ assert.match(blocked.status.textContent,/já está aberta em outra aba/);
+ assert.equal(blocked.retry.hidden,false);
+ assert.equal(blocked.listeners.videoConferenceJoined,undefined);
+ const admitted=loadRoom(false,1,{});
+ admitted.listeners.videoConferenceJoined();
+ assert.equal(admitted.status.textContent,'Você está na sala.');
 });

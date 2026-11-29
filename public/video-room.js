@@ -2,7 +2,7 @@ const room=document.getElementById('video-room');
 const status=document.getElementById('video-room-status');
 const retry=document.getElementById('video-room-retry');
 
-if(room&&status&&retry){
+function connectRoom(releaseSeat){
  const recordingIndicator=document.getElementById('video-recording-status');
  const recordButton=document.getElementById('video-record');
  const exitButton=document.getElementById('video-exit');
@@ -14,6 +14,7 @@ if(room&&status&&retry){
  let recordTimer;
  let exitTimer;
  let statusTimer;
+ let seatTimer;
  let monitoring=Boolean(room.dataset.roomStatus);
  let roomEnded=false;
  let endConfirmed=false;
@@ -37,8 +38,9 @@ if(room&&status&&retry){
   function stopMonitoring(){
    monitoring=false;
    if(statusTimer!==undefined)window.clearTimeout(statusTimer);
+   if(seatTimer!==undefined)window.clearTimeout(seatTimer);
   }
-  function showEnded(){
+  function showEnded(message='A reunião foi encerrada para todos.',canRetry=false){
    if(roomEnded)return;
    roomEnded=true;
    joined=false;
@@ -47,15 +49,28 @@ if(room&&status&&retry){
    if(exitButton)exitButton.disabled=true;
    if(recordingIndicator)recordingIndicator.hidden=true;
    if(exitDialog?.open)exitDialog.close();
-   retry.hidden=true;
+   if(recordTimer!==undefined)window.clearTimeout(recordTimer);
+   if(exitTimer!==undefined)window.clearTimeout(exitTimer);
+   retry.hidden=!canRetry;
    api.dispose();
-   status.textContent='A reunião foi encerrada para todos.';
+   releaseSeat();
+   status.textContent=message;
   }
+  const seatLost=()=>showEnded('Sua reserva expirou. Tente entrar novamente.',true);
+  function watchSeat(lifetime){
+   if(!Number.isFinite(lifetime)||lifetime<=0)return;
+   if(seatTimer!==undefined)window.clearTimeout(seatTimer);
+   seatTimer=window.setTimeout(seatLost,Math.max(0,lifetime-8000));
+  }
+  watchSeat(Number(room.dataset.seatLifetime));
   async function checkRoom(){
    if(!monitoring)return;
    try{
     const response=await fetch(room.dataset.roomStatus,{cache:'no-store'});
-    if(monitoring&&response.status===410){showEnded();return;}
+    if(!monitoring)return;
+    if(response.status===410){showEnded();return;}
+    if([404,409].includes(response.status)){seatLost();return;}
+    if(response.status===204)watchSeat(Number(response.headers.get('X-Video-Seat-Lifetime')));
    }catch{
     // A temporary connection failure does not end the meeting.
    }
@@ -195,13 +210,36 @@ if(room&&status&&retry){
    if(recordTimer!==undefined)window.clearTimeout(recordTimer);
    if(exitTimer!==undefined)window.clearTimeout(exitTimer);
    api.dispose();
+   releaseSeat();
    if(!failure)status.textContent='Você saiu da sala.';
    retry.hidden=false;
   });
-  window.addEventListener('pagehide',()=>{stopMonitoring();if(!roomEnded)api.dispose();},{once:true});
+  window.addEventListener('pagehide',()=>{stopMonitoring();if(!roomEnded)api.dispose();releaseSeat();},{once:true});
  }catch{
+  releaseSeat();
   showFailure('O componente de vídeo não carregou. Verifique sua conexão e tente novamente.');
  }finally{
   room.removeAttribute('data-token');
+ }
+}
+
+if(room&&status&&retry){
+ const cannotJoin=message=>{
+  room.removeAttribute('data-token');
+  status.textContent=message;
+  retry.hidden=false;
+ };
+ if(!room.dataset.seatLifetime){
+  connectRoom(()=>{});
+ }else if(!navigator.locks){
+  cannotJoin('Use um navegador atualizado para entrar na sala de vídeo.');
+ }else{
+  navigator.locks.request('star90-video:'+room.dataset.room,{ifAvailable:true},lock=>{
+   if(!lock){
+    cannotJoin('Esta sala já está aberta em outra aba. Volte para a aba da chamada.');
+    return;
+   }
+   return new Promise(resolve=>connectRoom(resolve));
+  }).catch(()=>cannotJoin('Não foi possível reservar esta aba. Tente entrar novamente.'));
  }
 }
