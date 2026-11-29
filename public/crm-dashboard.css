@@ -190,7 +190,7 @@
 [data-theme-scope="crm-dashboard"] .admin-shell .crm-top-title {
   color: var(--cream);
   margin: 0;
-  font: 760 clamp(1rem, 2vw, 1.45rem)/1.15 Inter, system-ui, sans-serif;
+  font: 760 clamp(.875rem, 1.4vw, 1.125rem)/1.15 Inter, system-ui, sans-serif;
   letter-spacing: -.025em;
 }
 .crm-top-search input[type="search"] { font-size: .82rem; }
