@@ -68,6 +68,7 @@ function leadDrawer(res,state,lead,history,notice){
   <div class="kb-dialog-head"><div><span class="kb-pill">${esc(lead.stage_name)}</span><h2 id="kb-lead-title">${esc(name(lead))}</h2>${lead.data.company?`<p>${esc(lead.data.company)}</p>`:''}</div>
    <a class="kb-secondary" href="${esc(link(state,{lead:''}))}">Fechar</a></div>
   ${notice?`<p class="notice" role="status">${esc(notice)}</p>`:''}
+  <p data-drawer-status role="status" class="kb-board-status"></p>
   <dl class="kb-facts">${facts.map(([key,value])=>`<div><dt>${key}</dt><dd>${display(value)}</dd></div>`).join('')}</dl>
   <section><h3>Observações</h3><p class="kb-pre">${display(lead.notes)}</p>
    ${lead.data.challenge?`<h3>Solicitação original</h3><p class="kb-pre">${esc(lead.data.challenge)}</p>`:''}</section>
@@ -133,7 +134,7 @@ function filters(state){
   ${f.visao?select('etapa','Etapa',[['','Todas'],...stageOptions(state)],f.etapa)+input('inicio','Entrada a partir de',f.inicio,'date',false)+input('fim','Entrada até',f.fim,'date',false):''}
   ${button('Aplicar filtros')}</form></details>`;
 }
-function leadership(res,state){
+function leadershipSummary(state){
  const f=state.filters;
  const alert=alertKeys.includes(f.alerta)?f.alerta:'';
  const matching=alert?state.filtered.filter(l=>supportsAlert(l,alert,state.day)):[];
@@ -145,6 +146,17 @@ function leadership(res,state){
   .filter(group=>group.total).sort((a,b)=>b.total-a.total);
  const bottleneckList=bottlenecks.map(({stage,total})=>
   `<li><a href="${esc(link(state,{alerta:'idle',etapa:stage.id,lead:''}))}">${esc(stage.name)} · ${total} lead(s) parado(s)</a></li>`).join('');
+ const won=state.filtered.filter(l=>l.stage_kind==='won').length,lost=state.filtered.filter(l=>l.stage_kind==='lost').length;
+ const rate=won+lost?new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1}).format(won/(won+lost)):'Sem fechamentos';
+ return `<div class="kb-alerts">${insight}</div>
+  ${bottleneckList?`<section class="panel admin-panel"><h3>Etapas com negócios parados</h3><ul class="kb-priorities">${bottleneckList}</ul></section>`:''}
+  <p>Conversão das negociações encerradas nessa seleção · ${esc(rate)} (${won} ganhas, ${lost} perdidas)</p>
+  ${alert?`<section class="panel admin-panel"><h3>${alertLabels[alert]} · ${matching.length}</h3>
+   ${matching.length?`<ul class="kb-priorities">${matching.map(l=>`<li><a href="${esc(link(state,{lead:l.lead_id}))}">${esc(name(l))}</a>
+    <p>${esc(l.stage_name)} · ${esc(l.reasons[alert]||'Retorno previsto para hoje')}</p></li>`).join('')}</ul>`:'<p>Nenhum lead neste alerta.</p>'}</section>`:''}`;
+}
+function leadership(res,state){
+ const f=state.filters;
  const currentRules=state.stages.filter(s=>s.required.length).map(s=>`<li>${esc(s.name)} · ${esc(s.required.map(k=>fields[k]).join(', '))}</li>`).join('');
  const config=res.locals.form(qs(kanbanPath+'/configurar',{workspace:state.workspace.id,pipeline:state.pipeline.id}),
   input('first_hours','Primeiro contato (horas)',state.limits.first_hours,'number')+
@@ -155,15 +167,8 @@ function leadership(res,state){
   `<fieldset><legend>Exigir antes de mover para a etapa selecionada</legend>
   ${Object.entries(fields).map(([id,label])=>`<label class="kb-checkbox"><input type="checkbox" name="required" value="${esc(id)}"> ${esc(label)}</label>`).join('')}</fieldset>`+
   button('Salvar regras'),'kb-form');
- const won=state.filtered.filter(l=>l.stage_kind==='won').length,lost=state.filtered.filter(l=>l.stage_kind==='lost').length;
- const rate=won+lost?new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1}).format(won/(won+lost)):'Sem fechamentos';
  return `<section class="kb-leadership" aria-labelledby="kb-management"><h2 id="kb-management">Visão da liderança</h2>
-  <div class="kb-alerts">${insight}</div>
-  ${bottleneckList?`<section class="panel admin-panel"><h3>Etapas com negócios parados</h3><ul class="kb-priorities">${bottleneckList}</ul></section>`:''}
-  <p>Conversão das negociações encerradas nessa seleção · ${esc(rate)} (${won} ganhas, ${lost} perdidas)</p>
-  ${alert?`<section class="panel admin-panel"><h3>${alertLabels[alert]} · ${matching.length}</h3>
-   ${matching.length?`<ul class="kb-priorities">${matching.map(l=>`<li><a href="${esc(link(state,{lead:l.lead_id}))}">${esc(name(l))}</a>
-    <p>${esc(l.stage_name)} · ${esc(l.reasons[alert]||'Retorno previsto para hoje')}</p></li>`).join('')}</ul>`:'<p>Nenhum lead neste alerta.</p>'}</section>`:''}
+  <div data-kanban-summary>${leadershipSummary(state)}</div>
   <section class="panel admin-panel"><h3>Perguntar sobre o funil</h3>
    ${res.locals.form(qs(kanbanPath+'/pergunta',{...f,visao:'lideranca'}),`<label>Pergunta<input name="pergunta" maxlength="500" required
     placeholder="Quais propostas precisam de retorno hoje?"></label>`+button('Consultar CRM'),'kb-question')}
@@ -190,22 +195,33 @@ function moveDialog(res,state){
    <p role="alert" data-move-error></p><div class="client-actions"><button type="button" data-cancel-move>Cancelar</button>${button('Confirmar mudança')}</div>
   </form></dialog>`;
 }
+function boardColumns(state){
+ return state.stages.map((stage,index)=>column(state,stage,state.filtered.filter(lead=>lead.stage_id===stage.id),index)).join('');
+}
+function boardCounts(state){
+ return `${state.filtered.length} ${state.filtered.length===1?'lead':'leads'} no quadro · ${state.stages.length} etapas`;
+}
+export function renderKanbanUpdate(res,state,selected,history){
+ return {columns:boardColumns(state),counts:boardCounts(state),
+  summary:state.filters.visao?leadershipSummary(state):priorityList(state),
+  drawer:selected?leadDrawer(res,state,selected,history):''};
+}
 export function renderKanban(res,state,selected,history,notice){
  const {workspace,pipeline,filters:f}=state;
  const board=`<section class="kb-pipeline" aria-labelledby="kb-pipeline-title">
   <div class="kb-pipeline-head">
    <div><h2 id="kb-pipeline-title">${esc(pipeline?.name)}</h2>
-    <p>${state.filtered.length} ${state.filtered.length===1?'lead':'leads'} no quadro · ${state.stages.length} etapas</p></div>
+    <p data-board-counts>${boardCounts(state)}</p></div>
    <nav class="kb-pipeline-scroll" aria-label="Navegar pelas etapas">
     <button type="button" data-board-prev aria-label="Ver etapas anteriores">←</button>
     <button type="button" data-board-next aria-label="Ver próximas etapas">→</button>
    </nav>
   </div>
   <div id="kb-columns" class="kb-board" data-board role="region" aria-label="Colunas do funil" tabindex="0">
-   ${state.stages.map((s,index)=>column(state,s,state.filtered.filter(l=>l.stage_id===s.id),index)).join('')}</div>
+   ${boardColumns(state)}</div>
   <p data-board-status role="status" class="kb-board-status"></p>
  </section>`;
- res.locals.page('Kanban comercial',`<link rel="stylesheet" href="/crm-kanban.css?v=3"><script src="/crm-kanban.js?v=3" defer></script>
+ res.locals.page('Kanban comercial',`<link rel="stylesheet" href="/crm-kanban.css?v=3"><script src="/crm-kanban.js?v=4" defer></script>
   <section class="admin-content kb-page" data-kanban><div class="wrap">
    <div class="kb-heading"><div><a class="kb-back" href="/admin/agente-comercial">← Agente comercial</a>
     <h1>Kanban comercial</h1><p class="kb-workspace">${esc(workspace.name)}</p></div>
@@ -214,7 +230,7 @@ export function renderKanban(res,state,selected,history,notice){
      ${manager(workspace.role)?`<a href="${esc(link(state,{visao:'lideranca',alerta:'',lead:''}))}"${f.visao?' aria-current="page"':''}>Liderança</a>`:''}
     </nav>`:''}
    </div>
-   ${pipeline?`${filters(state)}${f.visao?leadership(res,state):priorityList(state)}
+   ${pipeline?`${filters(state)}${f.visao?leadership(res,state):`<div data-kanban-summary>${priorityList(state)}</div>`}
     ${board}${selected?leadDrawer(res,state,selected,history,notice):''}${moveDialog(res,state)}`:
     '<p>Nenhum pipeline ativo neste workspace.</p>'}
   </div></section>`,{themeScope:'kanban'});
