@@ -6,7 +6,8 @@ import {manager} from './crm-lead-data.js';
 import {area,button,esc} from './view.js';
 
 const path='/admin/crm/agentes';
-const labels={queued:'Na fila',running:'Trabalhando',review:'Aguardando aprovação',done:'Concluído',rejected:'Reprovado',error:'Erro',cancelled:'Cancelado'};
+const activeTask=status=>status==='queued'||status==='running';
+const labels={queued:'Na fila',running:'Trabalhando',review:'Concluído',done:'Concluído',rejected:'Reprovado',error:'Erro',cancelled:'Cancelado'};
 const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const url=(workspace,suffix='',params={})=>path+suffix+'?'+new URLSearchParams({workspace,...params});
 const link=(href,label)=>`<a class="admin-action" href="${esc(href)}">${esc(label)}</a>`;
@@ -32,7 +33,7 @@ export function agencyRoutes(app,revision){
    AND (?='' OR COALESCE(a.enabled,0)=?) ORDER BY c.department,c.name LIMIT 13 OFFSET ?`,
    ws,revision,dept,dept,search,status,status==='enabled'?1:0,offset);
   const href=entry=>url(ws,'/catalogo/'+entry.id);
-  const counts=all('SELECT status,COUNT(*) AS n FROM agency_tasks WHERE workspace_id=? GROUP BY status',ws);
+  const counts=all("SELECT CASE WHEN status='review' THEN 'done' ELSE status END AS status,COUNT(*) AS n FROM agency_tasks WHERE workspace_id=? GROUP BY 1",ws);
   const tasks=all(`SELECT t.id,t.status,c.name FROM agency_tasks t JOIN agency_catalog c
    ON c.id=t.agent_id AND c.revision=t.revision WHERE t.workspace_id=? ORDER BY t.created_at DESC,t.id LIMIT 12`,ws);
   const filter=`<form method="get" action="${path}" class="admin-filters"><input type="hidden" name="workspace" value="${esc(ws)}">
@@ -89,25 +90,31 @@ export function agencyRoutes(app,revision){
   if(status==='forbidden')return res.sendStatus(403);
   res.status(status==='quota'?429:409).send(status==='quota'?'Limite de 10 tarefas por workspace nas últimas 24 horas.':'Agente ou provedor indisponível.');
  });
+ app.get(path+'/tarefas/:id/status',(req,res)=>{
+  const task=get('SELECT status FROM agency_tasks WHERE workspace_id=? AND id=?',req.crmWorkspace.id,req.params.id);
+  if(!task)return res.sendStatus(404);
+  res.json({pending:activeTask(task.status),status:labels[task.status]});
+ });
  app.get(path+'/tarefas/:id',(req,res)=>{
   const ws=req.crmWorkspace.id;
   const t=get(`SELECT t.*,c.name FROM agency_tasks t JOIN agency_catalog c ON c.id=t.agent_id AND c.revision=t.revision
    WHERE t.workspace_id=? AND t.id=?`,ws,req.params.id);
   if(!t)return res.sendStatus(404);
-  const actions=t.status==='review'?[['done','Aprovar resultado'],['rejected','Reprovar resultado']]:['queued','running'].includes(t.status)?[['cancelled','Cancelar tarefa']]:[];
-  page(res,'Tarefa de '+t.name,`${link(url(ws),'Voltar à biblioteca')}<p>Status: ${esc(labels[t.status])}</p>
+  const pending=activeTask(t.status),taskPath='/tarefas/'+t.id;
+  const statusAttributes=pending?` data-agency-status="${esc(url(ws,taskPath+'/status'))}"`:'';
+  page(res,'Tarefa de '+t.name,`${link(url(ws),'Voltar à biblioteca')}<p role="status">Status: <span${statusAttributes}>${esc(labels[t.status])}</span></p>
+   ${pending?`<script src="/agency-task-status.js?v=1" defer></script><p class="muted">O resultado aparece aqui quando a tarefa terminar. ${link(url(ws,taskPath),'Atualizar agora')}</p>`:''}
    <h2>Tarefa</h2><p class="admin-message">${esc(t.prompt)}</p>
    ${t.result?`<link rel="stylesheet" href="/agency-result.css?v=1"><section class="agency-result"><h2>Resultado</h2><div class="agency-result-body">${renderAgencyResult(t.result)}</div></section>`:''}
    ${t.model?`<p>Modelo: ${esc(t.model)} · Tokens de entrada: ${t.input_tokens??'—'} · Saída: ${t.output_tokens??'—'}</p>`:''}
-   ${actions.length?res.locals.form(url(ws,'/tarefas/'+t.id),actions.map(([status,label])=>`<button class="button" name="status" value="${status}">${label}</button>`).join(''),''):''}`);
+   ${pending?res.locals.form(url(ws,taskPath),'<button class="button" name="status" value="cancelled">Cancelar tarefa</button>',''):''}`);
  });
  app.post(path+'/tarefas/:id',(req,res)=>{
-  const ws=req.crmWorkspace.id,id=req.params.id,status=req.body.status;
-  if(!['done','rejected','cancelled'].includes(status))return res.sendStatus(422);
-  const allowed=status==='cancelled'?['queued','running']:['review','review'];
-  if(!run(`UPDATE agency_tasks SET status=?,reviewed_by=?,updated_at=?
-   WHERE workspace_id=? AND id=? AND status IN (?,?)`,status,req.user.email,Date.now(),ws,id,...allowed).changes)return res.sendStatus(409);
-  res.locals.go(url(ws,'/tarefas/'+id),'Situação atualizada.');
+  const ws=req.crmWorkspace.id,id=req.params.id;
+  if(req.body.status!=='cancelled')return res.sendStatus(422);
+  if(!run(`UPDATE agency_tasks SET status='cancelled',reviewed_by=?,updated_at=?
+   WHERE workspace_id=? AND id=? AND status IN ('queued','running')`,req.user.email,Date.now(),ws,id).changes)return res.sendStatus(409);
+  res.locals.go(url(ws,'/tarefas/'+id),'Tarefa cancelada.');
  });
  app.post(path+'/pausar',(req,res)=>{
   const ws=req.crmWorkspace.id;
