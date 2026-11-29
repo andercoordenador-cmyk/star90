@@ -359,7 +359,16 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(board.html,/Prioridades de hoje.*Aguardando primeiro contato há 36 horas/s);
  assert.equal(board.html.split('data-card="'+lead.id+'"').length-1,1);
  assert.match(board.html,/data-column="qualification".*data-column="discovery".*data-column="proposal".*data-column="lost"/s);
- assert.match((await admin(kbLead(lead.id))).html,/dados-do-lead|Detalhes|Histórico/);
+ const queuedLead=await admin(kbLead(lead.id));
+ assert.match(queuedLead.html,/dados-do-lead|Detalhes|Histórico/);
+ assert.match(queuedLead.html,/Triagem por IA em processamento/);
+ db.prepare("UPDATE jobs SET status='done',data=? WHERE id=?").run(JSON.stringify({
+  interest:'Diagnóstico comercial',summary:'Organizar a gestão de propostas.',draft:'<script>rascunho de teste</script>'
+ }),'lead-ai:'+lead.id);
+ const triagedLead=await admin(kbLead(lead.id));
+ assert.match(triagedLead.html,/Triagem por IA.*Diagnóstico comercial.*Organizar a gestão de propostas/s);
+ assert.match(triagedLead.html,/&lt;script&gt;rascunho de teste&lt;\/script&gt;/);
+ assert.doesNotMatch(board.html,/Organizar a gestão de propostas/);
  assert.equal((await kbApi('mover',{version:'1',stage:'lost',closed_on:'2026-10-01'})).status,422);
  assert.equal(db.prepare('SELECT stage_id FROM crm_lead_pipeline WHERE lead_id=?').get(lead.id).stage_id,'qualification');
  db.exec(`CREATE TRIGGER kb_test_failure BEFORE INSERT ON crm_lead_events WHEN NEW.kind='stage'

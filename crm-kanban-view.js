@@ -1,8 +1,9 @@
+import {intakeAiPanel} from './intake-ai-view.js';
 import {sdrLeadPanel,sdrUrl} from './crm-sdr-view.js';
 import {sdrPipeline} from './crm-sdr-settings.js';
 import {area,button,currency,esc,input} from './view.js';
 import {localDate} from './method.js';
-import {alertKeys,canWrite,fields,instant,kanbanPath,kanbanUrl,manager,sources,supportsAlert} from './crm-lead-data.js';
+import {alertKeys,canWrite,defaultWorkspace,fields,instant,kanbanPath,kanbanUrl,manager,sources,supportsAlert} from './crm-lead-data.js';
 
 const option=(value,label,current)=>`<option value="${esc(value)}"${value===current?' selected':''}>${esc(label)}</option>`;
 const select=(name,label,options,current,attrs='')=>`<label>${esc(label)}<select name="${esc(name)}" ${attrs}>${options.map(([key,text])=>option(key,text,current)).join('')}</select></label>`;
@@ -83,6 +84,7 @@ function leadDrawer(res,state,lead,history,notice){
   <dl class="kb-facts">${facts.map(([key,value])=>`<div><dt>${key}</dt><dd>${display(value)}</dd></div>`).join('')}</dl>
   <section><h3>Observações</h3><p class="kb-pre">${display(lead.notes)}</p>
    ${lead.data.challenge?`<h3>Solicitação original</h3><p class="kb-pre">${esc(lead.data.challenge)}</p>`:''}</section>
+  ${state.workspace.id===defaultWorkspace?intakeAiPanel(lead.lead_id):''}
   ${canWrite(state.workspace,lead)?editor(res,state,lead):''}
   ${lead.pipeline_id===sdrPipeline?sdrLeadPanel(res,state,lead):''}
   <section><h3>Assistente comercial</h3><p class="muted">Ao analisar, o contexto registrado do lead pode ser processado pela OpenAI.</p>${res.locals.form(leadAction(state,lead,'assistente'),button('Analisar lead'),'kb-ai-form')}
