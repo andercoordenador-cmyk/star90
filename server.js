@@ -19,7 +19,6 @@ import {dateOK} from './method.js';
 import {operations} from './operations.js';
 import {startWorker} from './worker.js';
 import {finance,handleWebhook} from './finance.js';
-import {videoTranscriptWebhook} from './video-transcripts.js';
 import {assistant} from './assistant.js';
 import {commercialAgent,startCommercialPlans} from './commercial-agent.js';
 import {salesChat,salesChatDiagnostics} from './sales-chat.js';
@@ -42,7 +41,6 @@ app.use(express.static('public',{index:false,setHeaders(res,file){
 }}));
 app.use(express.urlencoded({extended:false,limit:'48kb',parameterLimit:180}));
 app.post('/webhooks/asaas',express.json({limit:'64kb'}),handleWebhook);
-app.post('/webhooks/jaas',express.raw({type:'application/json',limit:'64kb'}),videoTranscriptWebhook);
 app.post('/webhooks/jaas/settings',express.json({limit:'8kb'}),videoRoomSettings);
 app.use('/api/chat-comercial',express.json({limit:'8kb'}));
 app.use(sessions());

@@ -4,9 +4,9 @@ import {get,run,read,save,tx} from './db.js';
 import {same} from './auth.js';
 import {rateLimit} from 'express-rate-limit';
 import {esc,button} from './view.js';
-import {roomTranscriptionEnabled} from './video-transcripts.js';
 
 const host='8x8.vc';
+const roomCapacity=4;
 const stageId=/^star90[a-f0-9]{32}$/;
 const activeRoom=room=>get("SELECT 1 FROM records WHERE kind='videoCall' AND key='main' AND json_extract(data,'$.room')=? LIMIT 1",room);
 const guestKey=process.env.SESSION_SECRET||randomBytes(32);
@@ -56,7 +56,7 @@ function credentials(config,{room,identity,admin,guest=false,expires=Infinity}){
   aud:'jitsi',iss:'chat',sub:config.app,room,nbf:now-10,exp:Math.min(now+900,Math.ceil(expires/1000)),
   context:{
    user:{id:participantId,email:'star90-'+participantId.slice(0,24)+'@example.com',name:admin?'AM Consultoria':guest?'Convidado AM Consultoria':'Cliente STAR 90',moderator:admin?'true':'false',...(admin?{avatar:videoBrandUrl('avatar')}:{})},
-   features:{recording:admin,livestreaming:false,transcription:admin&&roomTranscriptionEnabled(),'outbound-call':false},
+   features:{recording:admin,livestreaming:false,transcription:false,'outbound-call':false},
    room:{regex:false}
   }
  };
@@ -93,7 +93,7 @@ function renderRoom(res,config,room,jwt,retry,toolbar='',notice='',admin=false,c
  const stage=`<section class="guest-call" aria-label="Sala de vídeo">
   <div class="video-stage">
    <div class="guest-monogram" aria-hidden="true">AM</div>
-   <div class="video-room" id="video-room" ${admin?'data-host="true"':''} ${admin&&roomTranscriptionEnabled()?'data-transcribe="true"':''} data-room-status="${esc(roomStatusPath(room))}" data-branding="${esc(videoBrandUrl('tema'))}" data-brand-logo="${esc(videoBrandUrl('logo'))}"
+   <div class="video-room" id="video-room" ${admin?'data-host="true"':''} data-room-status="${esc(roomStatusPath(room))}" data-branding="${esc(videoBrandUrl('tema'))}" data-brand-logo="${esc(videoBrandUrl('logo'))}"
     data-room="${esc(config.app+'/'+room)}" data-token="${esc(jwt)}"></div>
    <p id="video-recording-status" class="video-recording-status" role="status" hidden>Gravando</p>
   </div>
@@ -106,10 +106,10 @@ function renderRoom(res,config,room,jwt,retry,toolbar='',notice='',admin=false,c
     <button value="end" class="button">Encerrar para todos</button>
    </form></dialog>`:''}
   <div class="video-stage-status">${notice?`<p role="status">${esc(notice)}</p>`:''}<p role="status" id="video-room-status">Carregando sala de vídeo.</p>
-   <p>A gravação é solicitada quando duas pessoas estão na sala, com o consultor presente.${roomTranscriptionEnabled()?' A conversa poderá ser transcrita.':''}</p>
+   <p>A sala comporta até ${roomCapacity} pessoas. Com o consultor presente, a gravação é solicitada quando entra a segunda pessoa.</p>
    <p id="video-room-retry" hidden><a class="button" href="${esc(retry)}">Tentar entrar novamente</a></p>
    <noscript>Ative o JavaScript para participar da chamada.</noscript></div>
-  <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js?v=6"></script>
+  <script defer src="https://${host}/${config.app}/external_api.js"></script><script defer src="/video-room.js?v=7"></script>
   ${toolbar?'<script defer src="/app.js?v=3"></script>':''}
  </section>`;
  return brandedVideoPage(res,'Sala de vídeo',stage,toolbar);
@@ -121,7 +121,7 @@ export function videoRoomSettings(req,res){
  if(!same(req.get('Authorization')||'','Bearer '+token))return res.sendStatus(403);
  const parts=typeof req.body?.fqn==='string'?req.body.fqn.split('/'):[];
  if(parts.length!==2||parts[0]!==app||!stageId.test(parts[1])||!activeRoom(parts[1]))return res.sendStatus(404);
- return res.set('Cache-Control','no-store').json({maxOccupants:2,visitorsEnabled:false});
+ return res.set('Cache-Control','no-store').json({maxOccupants:roomCapacity,visitorsEnabled:false});
 }
 export function guestVideoRoutes(app){
  app.get('/video/status/:room/:signature',(req,res)=>{
@@ -181,7 +181,7 @@ export function videoRoutes(router,admin){
     controls=`<div class="panel"><h2>Link de convidado</h2><p>Válido até ${esc(expires)} (horário de Brasília). Compartilhe com quem deve participar da chamada.</p><label>Link para entrar sem cadastro <input readonly id="video-guest-link" value="${esc(portalUrl(guestPath(link.nonce)))}"></label><button class="button" type="button" data-copy="video-guest-link" data-copy-success="Link do convidado copiado." data-copy-failure="Selecione e copie o link no campo acima.">Copiar link do convidado</button><p role="status"></p>`+
      res.locals.form(req.root+'/videochamada/convite','<input type="hidden" name="action" value="revoke">'+button('Revogar link'),'')+'</div>';
    }else{
-    controls=`<div class="panel"><h2>Link de convidado</h2><p>Gere um link de 24 horas para o cliente entrar sem cadastro.</p>`+
+    controls=`<div class="panel"><h2>Link de convidado</h2><p>Gere um link de 24 horas para os convidados entrarem sem cadastro.</p>`+
      res.locals.form(req.root+'/videochamada/convite','<input type="hidden" name="action" value="create">'+button('Gerar link de convidado'),'')+'</div>';
    }
   }

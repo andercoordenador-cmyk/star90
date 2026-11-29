@@ -6,10 +6,6 @@ const upstream=globalThis.fetch;
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
 globalThis.fetch=async (resource,options={})=>{
  const url=new URL(resource);
- if(url.hostname==='meeting-files.s3.us-east-1.amazonaws.com')return json({events:[
-  {participant:{name:'Consultor'},transcription:[{text:'Combinamos a revisão da proposta com a equipe.'}]},
-  {participant:{name:'Cliente'},transcription:[{text:'O prazo para enviar o relatório é sexta-feira.'}]}
- ]});
  if(url.hostname==='api.fathom.ai'){
   if(options.headers['X-Api-Key']!=='test-fathom-key')return json({},401);
   if(url.pathname==='/external/v1/meetings'&&url.searchParams.get('include_action_items')==='true')return json({items:[

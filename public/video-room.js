@@ -8,7 +8,6 @@ if(room&&status&&retry){
  const exitButton=document.getElementById('video-exit');
  const exitDialog=document.getElementById('video-exit-dialog');
  const host=room.dataset.host==='true';
- const transcribe=room.dataset.transcribe==='true';
  let recording=false;
  let recordingRequested=false;
  let autoAttempted=false;
@@ -30,7 +29,6 @@ if(room&&status&&retry){
   const api=new window.JitsiMeetExternalAPI('8x8.vc',{
    roomName:room.dataset.room,jwt:room.dataset.token,parentNode:room,width:'100%',height:'100%',
    configOverwrite:{startWithAudioMuted:true,startWithVideoMuted:true,disableDeepLinking:true,apiLogLevels:['error','warn'],
-    ...(transcribe?{transcription:{enabled:true,preferredLanguage:'pt-BR',useAppLanguage:false,autoTranscribeOnRecord:true}}:{}),
     ...(room.dataset.branding?{dynamicBrandingUrl:room.dataset.branding,defaultLogoUrl:room.dataset.brandLogo}:{}),
     ...(host?{buttonsWithNotifyClick:[{key:'hangup',preventExecution:true},{key:'end-meeting',preventExecution:true}]}:{})}
   });
@@ -72,7 +70,7 @@ if(room&&status&&retry){
    status.textContent=recording?'Encerrando gravação…':'Solicitando gravação…';
    try{
     if(recording)api.executeCommand('stopRecording','file');
-    else api.executeCommand('startRecording',{mode:'file',...(transcribe?{transcription:true}:{})});
+    else api.executeCommand('startRecording',{mode:'file'});
    }catch{
     recordingRequested=false;
     if(recordButton)recordButton.disabled=!joined;
