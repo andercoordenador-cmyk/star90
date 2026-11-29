@@ -2,7 +2,7 @@ import {all,get,run,tx} from './db.js';
 import {dateOK} from './method.js';
 import {rateLimit} from 'express-rate-limit';
 import {fields,sources,manager,canWrite,leadFor,leadsFor,leadHistory,recordLeadEvent,instant,localDay,priorities,salesPipeline,kanbanPath,kanbanUrl,supportsAlert} from './crm-lead-data.js';
-import {renderKanban} from './crm-kanban-view.js';
+import {renderKanban,renderKanbanUpdate} from './crm-kanban-view.js';
 import {leadAdvice,askCommercialAi} from './crm-kanban-ai.js';
 
 const defaultLimits={first_hours:24,proposal_hours:72,idle_hours:168,proposal_stage:null};
@@ -33,7 +33,7 @@ function scope(req){
  const pipeline=req.query.pipeline===undefined?available.find(p=>p.id===salesPipeline)||available[0]:available.find(p=>p.id===req.query.pipeline);
  return {workspace,pipeline,available};
 }
-function snapshot(req){
+function snapshot(req,{includeSellers=true}={}){
  const {workspace,pipeline,available}=scope(req);
  const q=req.query;
  const filters={workspace:workspace.id,pipeline:pipeline?.id,vendedor:clean(q.vendedor),origem:clean(q.origem),atrasados:q.atrasados==='1'?'1':'',
@@ -45,12 +45,12 @@ function snapshot(req){
  const stages=pipeline?configuredStages(workspace.id,pipeline.id):[];
  const displayedStages=stages.filter(s=>!s.archived_at||allLeads.some(l=>l.stage_id===s.id));
  const rows=allLeads.map(lead=>({...lead,reasons:priorities(lead,limits,day,now),
-  enteredOn:localDay(instant(lead.created),workspace.timezone)}));
+  enteredOn:filters.inicio||filters.fim?localDay(instant(lead.created),workspace.timezone):''}));
  const filtered=rows.filter(l=>(!filters.vendedor||(filters.vendedor==='sem-responsavel'?!l.owner_active:l.owner_email===filters.vendedor))&&
   (!filters.origem||l.source===filters.origem)&&(!filters.atrasados||Boolean(l.reasons.overdue))&&
   (!filters.etapa||l.stage_id===filters.etapa)&&(!filters.inicio||l.enteredOn>=filters.inicio)&&(!filters.fim||l.enteredOn<=filters.fim));
  return {workspace,pipeline,available,filters,day,limits,stages:displayedStages,allLeads:rows,filtered,
-  sellers:sellers(workspace.id),originOptions:[...new Map(rows.map(l=>[l.source,l.sourceName]))]};
+  sellers:includeSellers?sellers(workspace.id):[],originOptions:[...new Map(rows.map(l=>[l.source,l.sourceName]))]};
 }
 function edit(req,lead,member){
  const body=req.body;
@@ -187,6 +187,16 @@ export function kanbanRoutes(app){
    }catch(error){
     console.error('Falha ao atualizar lead',error.code||error.name);
     result=failure(500,'Não foi possível salvar. A etapa original foi mantida. Atualize o quadro antes de tentar novamente.');
+   }
+   if(suffix==='mover'&&!result.error&&req.get('Accept')==='application/json'&&req.get('X-Star90-Kanban')==='board'){
+    try{
+     const state=snapshot(req,{includeSellers:Boolean(req.query.lead)});
+     if(!state.pipeline)throw Error('pipeline indisponível');
+     const selected=state.allLeads.find(lead=>lead.lead_id===req.query.lead);
+     result.board=renderKanbanUpdate(res,state,selected,selected?leadHistory(state.workspace.id,selected.lead_id):[]);
+    }catch(error){
+     console.error('Falha ao renderizar Kanban salvo',error.code||error.name);
+    }
    }
    return reportOutcome(req,res,result);
   });

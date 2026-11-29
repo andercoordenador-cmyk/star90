@@ -30,24 +30,31 @@ function initializeKanban(root){
  board.addEventListener('scroll',updateBoardNav,{passive:true});
  new ResizeObserver(updateBoardNav).observe(board);
  updateBoardNav();
- const drawer=root.querySelector('[data-lead-drawer]');
+ let drawer=root.querySelector('[data-lead-drawer]');
  const dialog=root.querySelector('[data-move-dialog]');
  const form=dialog.querySelector('[data-move-form]');
  const error=dialog.querySelector('[data-move-error]');
  const status=root.querySelector('[data-board-status]');
- const columns=new Map([...board.querySelectorAll('[data-column]')].map(column=>[column.dataset.column,column]));
+ const readColumns=()=>new Map([...board.querySelectorAll('[data-column]')].map(column=>[column.dataset.column,column]));
+ let columns=readColumns();
  const config=id=>JSON.parse(columns.get(id).dataset.stageConfig);
  let drag=null;
  let draggedCard=null;
  let moving=false;
  let moveBeganInDrawer=false;
+ let currentLeadId;
  const available=(card,id)=>columns.has(id)&&JSON.parse(card.dataset.options).includes(id);
  function openMove(card,id,origin='kanban'){
   if(!available(card,id)||dialog.open||moving)return;
   const target=config(id);
   const values=JSON.parse(card.dataset.values);
+  currentLeadId=card.dataset.card||card.dataset.leadId;
+  const action=new URL(card.dataset.moveUrl,location.origin);
+  const pageParams=new URLSearchParams(location.search);
+  for(const [name,value] of action.searchParams)pageParams.set(name,value);
   form.reset();
-  form.action=card.dataset.moveUrl;
+  action.search=pageParams;
+  form.action=action.href;
   form.elements.version.value=card.dataset.version;
   form.elements.stage.value=id;
   form.elements.origin.value=origin;
@@ -71,11 +78,41 @@ function initializeKanban(root){
   if(moveBeganInDrawer)drawer.close();
   dialog.showModal();
  }
- async function post(form){
-  const response=await fetch(form.action,{method:'POST',headers:{Accept:'application/json'},body:new URLSearchParams(new FormData(form))});
+ async function post(form,headers={}){
+  const response=await fetch(form.action,{method:'POST',headers:{Accept:'application/json',...headers},body:new URLSearchParams(new FormData(form))});
   const result=response.headers.get('Content-Type')?.includes('application/json')?await response.json():{};
   if(!response.ok||response.redirected)throw Error(result.error||'Não foi possível concluir. Verifique sua sessão e tente novamente.');
   return result;
+ }
+ function updateBoard(update){
+  if(!update||typeof update.columns!=='string'||typeof update.counts!=='string'||typeof update.summary!=='string'||
+   (drawer&&!update.drawer))return false;
+  const scrollLeft=board.scrollLeft;
+  const scrollTop=board.scrollTop;
+  const priorities=root.querySelector('[data-kanban-summary]');
+  const priorityScroll=priorities.querySelector('.kb-priorities')?.scrollLeft||0;
+  board.innerHTML=update.columns;
+  columns=readColumns();
+  board.scrollTo({left:scrollLeft,top:scrollTop,behavior:'instant'});
+  updateBoardNav();
+  root.querySelector('[data-board-counts]').textContent=update.counts;
+  priorities.innerHTML=update.summary;
+  priorities.querySelector('.kb-priorities')?.scrollTo({left:priorityScroll,behavior:'instant'});
+  moveBeganInDrawer=false;
+  if(dialog.open)dialog.close();
+  if(drawer){
+   const drawerTop=drawer.scrollTop;
+   const template=document.createElement('template');
+   template.innerHTML=update.drawer;
+   const refreshed=template.content.firstElementChild;
+   drawer.replaceWith(refreshed);
+   drawer=refreshed;
+   initializeDrawer(drawer);
+   drawer.scrollTop=drawerTop;
+  }else{
+   (board.querySelector('[data-card="'+CSS.escape(currentLeadId)+'"] .kb-card-name')||board).focus({preventScroll:true});
+  }
+  return true;
  }
  async function submitMove(feedback){
   if(moving)return;
@@ -84,8 +121,17 @@ function initializeKanban(root){
   submit.disabled=true;
   feedback.textContent='Salvando mudança…';
   try{
-   await post(form);
-   window.location.reload();
+   const result=await post(form,{'X-Star90-Kanban':'board'});
+   feedback.textContent='A etapa foi salva. Atualize a página para conferir o quadro.';
+   try{
+    if(updateBoard(result.board)){
+     status.textContent=result.message;
+     const drawerStatus=drawer?.querySelector('[data-drawer-status]');
+     if(drawerStatus)drawerStatus.textContent=result.message;
+    }
+   }catch{
+    status.textContent='A etapa foi salva. Atualize a página para conferir o quadro.';
+   }
   }catch(problem){
    feedback.textContent=problem.message+' O quadro manteve o card na coluna original.';
   }finally{
@@ -181,7 +227,7 @@ function initializeKanban(root){
   const required=rulePicker.value?config(rulePicker.value).required:[];
   for(const check of rulePicker.form.querySelectorAll('[name=required]'))check.checked=required.includes(check.value);
  });
- if(drawer){
+ function initializeDrawer(drawer){
   drawer.removeAttribute('open');
   drawer.showModal();
   drawer.addEventListener('cancel',event=>{
@@ -242,6 +288,7 @@ function initializeKanban(root){
    }
   });
  }
+ if(drawer)initializeDrawer(drawer);
  const question=root.querySelector('.kb-question');
  question?.addEventListener('submit',async event=>{
   event.preventDefault();

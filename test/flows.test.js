@@ -40,10 +40,10 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  }
  function browser(){
   let cookie='',csrf='';
-  return async function request(path,data,accept){
+  return async function request(path,data,accept,requestHeaders={}){
    const multipart=data instanceof FormData;
    if(multipart&&!data.has('_csrf'))data.set('_csrf',csrf);
-   const res=await fetch(base+path,{redirect:'manual',headers:{cookie,...(accept?{Accept:accept}:{}),...(data&&!multipart?{'Content-Type':path.startsWith('/api/chat-comercial/')?'application/json':'application/x-www-form-urlencoded'}:{})},method:data?'POST':'GET',body:multipart?data:data?(path.startsWith('/api/chat-comercial/')?JSON.stringify({_csrf:csrf,...data}):new URLSearchParams({_csrf:csrf,...data})):undefined});
+   const res=await fetch(base+path,{redirect:'manual',headers:{...requestHeaders,cookie,...(accept?{Accept:accept}:{}),...(data&&!multipart?{'Content-Type':path.startsWith('/api/chat-comercial/')?'application/json':'application/x-www-form-urlencoded'}:{})},method:data?'POST':'GET',body:multipart?data:data?(path.startsWith('/api/chat-comercial/')?JSON.stringify({_csrf:csrf,...data}):new URLSearchParams({_csrf:csrf,...data})):undefined});
    if(res.headers.get('set-cookie'))cookie=res.headers.get('set-cookie').split(';')[0];
    const html=await res.text();
    csrf=html.match(/(?:name="_csrf" value|data-csrf)="([^"]+)/)?.[1]||csrf;
@@ -369,7 +369,15 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal(advice.stage,'lost');
  assert.equal(db.prepare('SELECT stage_id FROM crm_lead_pipeline WHERE lead_id=?').get(lead.id).stage_id,'qualification');
  assert.equal((await kbApi('mover',{version:'2',stage:advice.stage,origin:'assistant',closed_on:'2026-10-01'})).status,422);
- assert.equal((await kbApi('mover',{version:'2',stage:advice.stage,origin:'assistant',reason:'Projeto adiado',closed_on:'2026-10-01'})).status,200);
+ const moved=await admin(kbAction(lead.id,'mover')+'?lead='+lead.id+'&atrasados=1',
+  {version:'2',stage:advice.stage,origin:'assistant',reason:'Projeto adiado',closed_on:'2026-10-01'},
+  'application/json',{'X-Star90-Kanban':'board'});
+ assert.equal(moved.status,200);
+ const update=JSON.parse(moved.html).board;
+ assert.doesNotMatch(update.columns,new RegExp('data-card="'+lead.id+'"'));
+ assert.match(update.counts,/0 leads no quadro/);
+ assert.match(update.drawer,/Qualificação → Perdida.*Projeto adiado/s);
+ assert.match(update.summary,/Nenhuma prioridade/);
  assert.equal((await kbApi('mover',{version:'2',stage:'discovery'})).status,409);
  const kbDetails=await admin(kbLead(lead.id));
  assert.match(kbDetails.html,/Qualificação → Perdida.*admin@example.test.*Projeto adiado.*Movimento sugerido pela IA.*Atendimento por Ligação/s);
