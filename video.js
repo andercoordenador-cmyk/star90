@@ -8,6 +8,7 @@ import {roomTranscriptionEnabled} from './video-transcripts.js';
 
 const host='8x8.vc';
 const stageId=/^star90[a-f0-9]{32}$/;
+const activeRoom=room=>get("SELECT 1 FROM records WHERE kind='videoCall' AND key='main' AND json_extract(data,'$.room')=? LIMIT 1",room);
 const guestKey=process.env.SESSION_SECRET||randomBytes(32);
 const guestLifetime=24*60*60*1000;
 const guestRow=project=>get('SELECT * FROM video_guest_links WHERE project=?',project);
@@ -113,13 +114,21 @@ function renderRoom(res,config,room,jwt,retry,toolbar='',notice='',admin=false,c
  </section>`;
  return brandedVideoPage(res,'Sala de vídeo',stage,toolbar);
 }
+export function videoRoomSettings(req,res){
+ const token=process.env.JAAS_SETTINGS_AUTH_TOKEN?.trim();
+ const app=process.env.JAAS_APP_ID?.trim();
+ if(!token||!app)return res.sendStatus(404);
+ if(!same(req.get('Authorization')||'','Bearer '+token))return res.sendStatus(403);
+ const parts=typeof req.body?.fqn==='string'?req.body.fqn.split('/'):[];
+ if(parts.length!==2||parts[0]!==app||!stageId.test(parts[1])||!activeRoom(parts[1]))return res.sendStatus(404);
+ return res.set('Cache-Control','no-store').json({maxOccupants:2,visitorsEnabled:false});
+}
 export function guestVideoRoutes(app){
  app.get('/video/status/:room/:signature',(req,res)=>{
   const {room,signature}=req.params;
   res.set('Cache-Control','private, no-store');
   if(!stageId.test(room)||!/^[a-zA-Z0-9_-]{43}$/.test(signature)||!same(signature,roomStatusSignature(room)))return res.sendStatus(404);
-  const active=get("SELECT 1 FROM records WHERE kind='videoCall' AND key='main' AND json_extract(data,'$.room')=? LIMIT 1",room);
-  return res.sendStatus(active?204:410);
+  return res.sendStatus(activeRoom(room)?204:410);
  });
 
  const crossOrigin={'Access-Control-Allow-Origin':`https://${host}`,'Cross-Origin-Resource-Policy':'cross-origin'};
