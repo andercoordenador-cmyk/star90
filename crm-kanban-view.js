@@ -217,5 +217,5 @@ export function renderKanban(res,state,selected,history,notice){
    ${pipeline?`${filters(state)}${f.visao?leadership(res,state):priorityList(state)}
     ${board}${selected?leadDrawer(res,state,selected,history,notice):''}${moveDialog(res,state)}`:
     '<p>Nenhum pipeline ativo neste workspace.</p>'}
-  </div></section>`);
+  </div></section>`,{themeScope:'kanban'});
 }
