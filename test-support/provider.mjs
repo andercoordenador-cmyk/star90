@@ -66,7 +66,7 @@ globalThis.fetch=async (resource,options={})=>{
   const params=JSON.parse(options.body);
   let chatRateLimited=false;
   try{chatRateLimited=JSON.parse(readFileSync(process.env.TEST_PROVIDER_STATE,'utf8')).chatRateLimited;}catch{}
-  if(chatRateLimited&&params.input==='Quais são os três ciclos do STAR 90?'){
+  if(chatRateLimited&&params.instructions?.includes('Você atende visitantes da AM Consultoria')){
    if(params.stream)return new Response('data: {"type":"response.failed"}\n\n',{headers:{'Content-Type':'text/event-stream'}});
    return json({error:{type:'rate_limit_exceeded'}},429);
   }
