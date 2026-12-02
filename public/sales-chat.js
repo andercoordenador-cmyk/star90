@@ -13,7 +13,7 @@ export function initializeSalesChat(root){
  const fields={
   name:['Como posso chamar você?',value=>value.length>=2&&value.length<=160],
   company:['Qual é o nome da sua empresa?',value=>value.length>=2&&value.length<=160],
-  challenge:['Qual desafio comercial você quer resolver?',value=>value.length>=8&&value.length<=600],
+  challenge:['Qual desafio comercial você quer resolver?',value=>value.length>=2&&value.length<=600,'Informe seu desafio, por exemplo, “vendas” ou “acompanhar propostas”.'],
   timeframe:['Em que prazo você gostaria de começar?',value=>value.length>=2&&value.length<=160],
   email:['Qual e-mail a equipe pode usar para conversar com você?',value=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)&&value.length<=254],
   phone:['Qual telefone ou WhatsApp a equipe pode usar?',value=>/^[+0-9(). -]+$/.test(value)&&/^\d{10,15}$/.test(value.replace(/\D/g,''))&&value.length<=30]
@@ -174,7 +174,7 @@ export function initializeSalesChat(root){
   if(draft){
    const field=queue[step];
    if(!fields[field][1](message)){
-    status.textContent='Confira o formato da resposta e tente novamente.';
+    status.textContent=fields[field][2]||'Confira o formato da resposta e tente novamente.';
     return;
    }
    draft[field]=message;

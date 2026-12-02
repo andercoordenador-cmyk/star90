@@ -20,7 +20,7 @@ if(root){
     style.addEventListener('error',reject,{once:true});
     document.head.append(style);
    });
-   const [{initializeSalesChat}]=await Promise.all([import('/sales-chat.js?v=2'),css]);
+   const [{initializeSalesChat}]=await Promise.all([import('/sales-chat.js?v=3'),css]);
    initializeSalesChat(root);
   }catch{
    style.remove();

@@ -15,7 +15,7 @@ const lead=z.object({
  name:short,email:z.email().max(254).transform(value=>value.toLowerCase()),
  phone:z.string().trim().max(30).regex(/^[+0-9(). -]*$/).refine(value=>!value||/^\d{10,15}$/.test(value.replace(/\D/g,''))),
  company:z.string().trim().max(160),
- challenge:z.string().trim().min(8).max(1000),
+ challenge:z.string().trim().min(2).max(1000),
  timeframe:z.string().trim().max(160)
 }).refine(value=>value.human||Boolean(value.phone&&value.company.length>=2&&value.timeframe.length>=2));
 const question=z.string().trim().min(2).max(600);
