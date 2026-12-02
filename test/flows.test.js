@@ -220,6 +220,11 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal(chatDiagnostic.status,303);
  assert.match((await admin(chatDiagnostic.location)).html,/Conexão confirmada/);
  await writeFile(state,JSON.stringify({chatRateLimited:true}));
+ const fallback=await chat(api+'mensagem',{message:'oi tudo bem preciso de ajuda com comercial'});
+ assert.equal(fallback.status,200);
+ assert.match(JSON.parse(fallback.html).text,/O que mais atrapalha suas vendas hoje/);
+ const proposalFallback=await chat(api+'mensagem',{message:'acompanhar propostas'});
+ assert.match(JSON.parse(proposalFallback.html).text,/Separe as propostas em aberto/);
  const limitedChat=await admin('/admin/agente-comercial/testar-chat',{});
  assert.match((await admin(limitedChat.location)).html,/limite de requisições ou tokens/);
  await writeFile(state,'{}');

@@ -9,6 +9,7 @@ export function initializeSalesChat(root){
  const consent=find('[data-chat-consent]');
  const qualify=find('[data-chat-qualify]');
  const handoff=find('[data-chat-handoff]');
+ const unavailable='Não consegui responder por aqui agora. Se quiser deixar seu contato para a equipe comercial, escolha “Falar com uma pessoa”.';
  const fields={
   name:['Como posso chamar você?',value=>value.length>=2&&value.length<=160],
   company:['Qual é o nome da sua empresa?',value=>value.length>=2&&value.length<=160],
@@ -59,17 +60,26 @@ export function initializeSalesChat(root){
   opener.focus();
  }
  function explainConsent(human){
+  if(draft){
+   if(!busy){
+    status.textContent=step===queue.length?'Pressione Enviar para tentar registrar sua solicitação novamente.':'Sua solicitação já está em andamento. Responda à pergunta acima para continuar.';
+    input.focus();
+   }
+   return false;
+  }
+  if(!consent.hidden)return false;
   requestedHuman=human;
   consent.hidden=false;
   input.disabled=send.disabled=true;
   find('[data-chat-accept]').focus();
+  return true;
  }
  opener.addEventListener('click',()=>panel.hidden?open():close());
  find('[data-chat-close]').addEventListener('click',close);
  panel.addEventListener('keydown',event=>{if(event.key==='Escape')close();});
  qualify.addEventListener('click',()=>explainConsent(false));
  handoff.addEventListener('click',async()=>{
-  explainConsent(true);
+  if(!explainConsent(true))return;
   try{
    const response=await request('eventos',{event:'handoff_humano'});
    if(response.ok)showLinks((await response.json()).links);
@@ -78,10 +88,11 @@ export function initializeSalesChat(root){
  find('[data-chat-cancel]').addEventListener('click',()=>{
   consent.hidden=true;
   input.disabled=send.disabled=busy;
-  draft=null;
+  status.textContent='';
   input.focus();
  });
  find('[data-chat-accept]').addEventListener('click',()=>{
+  if(consent.hidden||draft)return;
   if(busy){status.textContent='Aguarde a resposta para continuar.';return;}
   draft={id:crypto.randomUUID(),human:requestedHuman,consent:true,phone:'',company:'',timeframe:''};
   queue=requestedHuman?['name','challenge','email']:['name','company','challenge','timeframe','email','phone'];
@@ -116,15 +127,16 @@ export function initializeSalesChat(root){
 
  async function answer(message){
   setBusy(true,'Digitando…');
+  let reply=null;
   try{
    const response=await request('mensagem',{message});
    if(!response.headers.get('content-type')?.includes('application/x-ndjson')){
     const result=await response.json();
-    append(result.text||result.error||'Tente novamente ou escolha falar com uma pessoa.');
+    append(result.text||result.error||unavailable);
     return;
    }
    const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
-   let pending='',reply=null;
+   let pending='';
    for(;;){
     const {value,done}=await reader.read();
     if(done)break;
@@ -138,11 +150,16 @@ export function initializeSalesChat(root){
       reply.textContent+=event.delta;
       log.scrollTop=log.scrollHeight;
      }
-     if(event.error)append(event.error);
+     if(event.error){
+      if(reply)reply.textContent=event.error;
+      else reply=append(event.error);
+     }
     }
    }
+   if(!reply)append(unavailable);
   }catch{
-   append('O chat está indisponível agora. Use “Falar com uma pessoa” para deixar seu contato.');
+   if(reply)reply.textContent=unavailable;
+   else append(unavailable);
   }finally{
    setBusy(false);
    if(!panel.hidden)input.focus();
@@ -150,7 +167,7 @@ export function initializeSalesChat(root){
  }
 
  function submit(){
-  if(busy)return;
+  if(busy||!consent.hidden)return;
   if(draft&&step===queue.length){void saveLead();return;}
   const message=input.value.trim();
   if(!message)return;
