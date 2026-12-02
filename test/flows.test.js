@@ -204,7 +204,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(reply.html,/A implantação .*organiza sua rotina/s);
  const recovered=await chat(api+'mensagem',{message:'Simule uma interrupção no streaming.'});
  assert.equal(JSON.parse(recovered.html).text,'Resposta recuperada da OpenAI.');
- const chatLead={id:randomUUID(),human:false,name:'Visitante Comercial',company:'Empresa do Chat',email:'visitante@example.test',phone:'11987654321',challenge:'Organizar o funil de vendas',timeframe:'Em dois meses'};
+ const chatLead={id:randomUUID(),human:false,name:'Visitante Comercial',company:'Empresa do Chat',email:'visitante@example.test',phone:'11987654321',challenge:'vendas',timeframe:'Em dois meses'};
  assert.equal((await chat(api+'lead',{...chatLead,consent:false})).status,422);
  assert.equal((await chat(api+'lead',{...chatLead,consent:true,phone:''})).status,422);
  assert.equal((await chat(api+'lead',{...chatLead,consent:true})).status,200);
@@ -212,6 +212,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const captured=await admin('/admin/solicitacoes?id='+chatLead.id);
  assert.match(captured.html,/Visitante Comercial/);
  assert.match(captured.html,/Prazo informado: Em dois meses/);
+ assert.match(captured.html,/vendas/);
  assert.match(captured.html,/Lead qualificado/);
  const humanLead={...chatLead,id:randomUUID(),human:true,consent:true,company:'',phone:'',timeframe:''};
  assert.equal((await chat(api+'lead',humanLead)).status,200);

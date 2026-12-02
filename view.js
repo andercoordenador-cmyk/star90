@@ -72,7 +72,7 @@ function salesChatWidget(csrf){
   </section>
  </div>`;
 }
-const salesChatAssets='<script type="module" src="/sales-chat-loader.js?v=2"></script>';
+const salesChatAssets='<script type="module" src="/sales-chat-loader.js?v=3"></script>';
 
 export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath,preview,themeScope,agencyWorkspace,agencyStyles}={}){
  const isAdmin=(!preview||preview.admin)&&user&&!user.project&&/^\/admin(?:\/|$)/.test(adminPath||'');
