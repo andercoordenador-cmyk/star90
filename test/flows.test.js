@@ -214,6 +214,12 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(captured.html,/Prazo informado: Em dois meses/);
  assert.match(captured.html,/vendas/);
  assert.match(captured.html,/Lead qualificado/);
+ const acknowledged=await chat(api+'mensagem',{message:'ok'});
+ assert.deepEqual(JSON.parse(acknowledged.html),{text:'Combinado. Se precisar, estou por aqui.'});
+ for(const message of ['nao','Não, obrigado.']){
+  const declined=await chat(api+'mensagem',{message});
+  assert.deepEqual(JSON.parse(declined.html),{text:'Tudo bem. Fico à disposição.'});
+ }
  const humanLead={...chatLead,id:randomUUID(),human:true,consent:true,company:'',phone:'',timeframe:''};
  assert.equal((await chat(api+'lead',humanLead)).status,200);
  assert.match((await admin('/admin/solicitacoes?id='+humanLead.id)).html,/Atendimento humano solicitado/);
@@ -224,7 +230,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const fallback=await chat(api+'mensagem',{message:'oi tudo bem preciso de ajuda com comercial'});
  assert.equal(fallback.status,200);
  assert.match(JSON.parse(fallback.html).text,/O que mais atrapalha suas vendas hoje/);
- const proposalFallback=await chat(api+'mensagem',{message:'acompanhar propostas'});
+ const proposalFallback=await chat(api+'mensagem',{message:'Não consigo acompanhar propostas'});
  assert.match(JSON.parse(proposalFallback.html).text,/Separe as propostas em aberto/);
  const limitedChat=await admin('/admin/agente-comercial/testar-chat',{});
  assert.match((await admin(limitedChat.location)).html,/limite de requisições ou tokens/);
