@@ -1,10 +1,3 @@
-document.querySelectorAll('[data-demo]').forEach(button => {
-  button.addEventListener('click', () => {
-    document.querySelectorAll('[data-demo]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-    const content = document.getElementById('demo-' + button.dataset.demo);
-    document.getElementById('demo-content').replaceChildren(content.content.cloneNode(true));
-  });
-});
 document.querySelectorAll('[data-copy]').forEach(button => {
   button.addEventListener('click', async () => {
     const status = button.parentElement.querySelector('[role=status]');

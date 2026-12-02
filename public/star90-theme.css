@@ -159,3 +159,20 @@
     background: var(--star-raised);
   }
 }
+
+@media screen {
+  html.star-sales {
+    --star-canvas: #081525;
+    --star-inset: #0e1c2d;
+    --star-panel: #122237;
+    --star-line: #344157;
+    --star-control-line: #748298;
+    --star-text: #f8f9fc;
+    --star-muted: #bdc9d9;
+    --star-copper: #e5bf68;
+    --star-copper-hover: #f5d58e;
+  }
+  html.star-sales :is(.hero, .entry-page .entry-content) { background: none; }
+  html.star-sales .hero h1 { max-width: 20ch; }
+  html.star-sales .intro { max-width: 58ch; }
+}
