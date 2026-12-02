@@ -22,10 +22,11 @@ const question=z.string().trim().min(2).max(600);
 const hasContact=/[\w.+-]+@[\w.-]+|(?:\d[\s()+.-]*){8,}/;
 const limiter=(limit)=>rateLimit({windowMs:15*60_000,limit,message:{error:'Muitas tentativas. Aguarde alguns minutos.'}});
 const handoffText='Posso encaminhar sua dúvida para um consultor. Se quiser, escolha “Falar com uma pessoa”.';
+const normalizeMessage=message=>message.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 
 // These approved answers keep the public chat useful during a provider outage.
 function offlineReply(message){
- const query=message.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+ const query=normalizeMessage(message);
  if(/\b(preco|precos|valor|custa|custo|investimento|garantia)\b/.test(query))
   return 'Um consultor pode conversar sobre escopo e investimento. Quer deixar seu contato em “Falar com uma pessoa”?';
  if(/\b(crm|planilha)\b/.test(query))
@@ -204,6 +205,11 @@ export function salesChat(app){
   const parsed=question.safeParse(req.body?.message);
   if(!parsed.success)return res.status(422).json({error:'Escreva uma pergunta de 2 a 600 caracteres.'});
   if(hasContact.test(parsed.data))return res.status(422).json({error:'Envie sua dúvida sem e-mail ou telefone. Para compartilhar contato, escolha “Falar com uma pessoa”.'});
+  const closing=normalizeMessage(parsed.data).replace(/[.!…]+$/u,'').trim();
+  if(/^(?:nao(?: agora)?|agora nao)(?:,?\s+obrigad[oa])?$/.test(closing))
+   return res.json({text:'Tudo bem. Fico à disposição.'});
+  if(/^(?:ok(?:ay)?|certo|tudo certo|entendi|obrigad[oa]|valeu)(?:,?\s+obrigad[oa])?$/.test(closing))
+   return res.json({text:'Combinado. Se precisar, estou por aqui.'});
   return streamReply(res,parsed.data);
  });
  app.post(base+'/lead',limiter(10),(req,res)=>{
