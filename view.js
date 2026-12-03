@@ -46,7 +46,7 @@ export const clientSections=[
  ['/financeiro','Financeiro','wallet'],['/materiais','Materiais','document'],['/documentos','Documentos','document'],
  ['/suporte','Suporte','document']
 ];
-function salesChatWidget(csrf){
+export function salesChatWidget(csrf){
  return `<div class="sales-chat" data-sales-chat data-csrf="${esc(csrf)}" hidden>
   <p class="sales-chat-load-error" data-chat-load-error role="status" hidden></p>
   <button class="button" type="button" data-chat-open aria-expanded="false" aria-controls="sales-chat-panel">Conversar com a AM</button>
@@ -72,7 +72,7 @@ function salesChatWidget(csrf){
   </section>
  </div>`;
 }
-const salesChatAssets='<script type="module" src="/sales-chat-loader.js?v=3"></script>';
+export const salesChatAssets='<script type="module" src="/sales-chat-loader.js?v=3"></script>';
 
 export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath,preview,themeScope,agencyWorkspace,agencyStyles}={}){
  const isAdmin=(!preview||preview.admin)&&user&&!user.project&&/^\/admin(?:\/|$)/.test(adminPath||'');
@@ -115,25 +115,7 @@ export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath,p
  const desc='Implante uma rotina de acompanhamento de propostas B2B e compare a evolução do Dia 1 ao Dia 90.';
  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} | STAR 90</title><meta name="description" content="${desc}"><meta property="og:title" content="${esc(title)} | STAR 90"><meta property="og:description" content="${desc}">${publicPage?'':'<meta name="robots" content="noindex,nofollow">'}<link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><script src="/app.js?v=2" defer></script>${publicPage?salesChatAssets:''}</head><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><header><div class="wrap nav">${brand}<nav aria-label="Principal">${user?`<a href="${user.project?'/cliente':user.crmScoped?(crmEnabled?'/admin/crm':'/admin/agentes'):'/admin'}">Início</a>${user.project?'<a href="/cliente/financeiro">Financeiro</a>':''}${form('/sair','<button class="link">Sair</button>',csrf)}`:'<a href="/entrar">Área do cliente</a><a class="button top-cta" href="/metodo#diagnostico">Solicitar diagnóstico comercial</a>'}</nav></div></header><main id="conteudo">${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main><footer><div class="wrap footer">${brand}<a href="/assistente">Assistente STAR 90</a><a href="/entrar">Área do cliente</a></div></footer>${publicPage?salesChatWidget(csrf):''}</body></html>`;
 }
-export function entryView(csrf=''){
- return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
- <meta name="viewport" content="width=device-width, initial-scale=1">
- <title>Método STAR Comercial | AM Consultoria</title>
- <meta name="description" content="Conheça o STAR 90, a implantação comercial da AM Consultoria para acompanhar propostas, revisar indicadores e transferir a gestão à equipe.">
- <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/entry.css?v=9"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1">${salesChatAssets}</head>
- <body class="entry-page"><a class="skip" href="#conteudo">Ir ao conteúdo</a>
- <header><div class="wrap"><div class="brand"><img src="/marca-01.webp" width="850" height="177" alt="Anderson Magalhães | Método STAR Comercial"></div></div></header>
- <main class="wrap entry-content" id="conteudo">
-  <h1 class="entry-title">Método STAR Comercial</h1>
-  <div class="entry-options">
-  <article class="entry-card" aria-labelledby="entry-method"><h2 id="entry-method">STAR 90 · Implantação comercial</h2>
-  <p>Encontre onde as propostas travam, escolha a primeira prioridade e compare a evolução do Dia 1 ao Dia 90.</p><a class="button" href="/metodo">Conhecer o método</a></article>
-  <article class="entry-card" aria-labelledby="entry-client"><h2 id="entry-client">Área do Cliente</h2>
-  <p>Já recebeu seu convite? Acesse seu diagnóstico, as fichas de trabalho e os marcos do STAR 90.</p><a class="button entry-secondary" href="/entrar">Entrar no portal</a></article>
-  </div>
- </main>${salesChatWidget(csrf)}</body></html>`;
-}
-const intakeAiNotice=()=>process.env.GROQ_PUBLIC_API_KEY?.trim()
+export const intakeAiNotice=()=>process.env.GROQ_PUBLIC_API_KEY?.trim()
  ? '<p>A Groq pode processar a descrição do desafio para ajudar a equipe a preparar a resposta. Evite incluir dados pessoais ou confidenciais na descrição.</p>'
  : '';
 export function crmDemo(csrf,leadId){

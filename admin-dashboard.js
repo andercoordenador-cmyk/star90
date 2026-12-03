@@ -389,7 +389,7 @@ function requests(req,res){
   const advice=selected.support?'':intakeAiPanel(selected.id);
   const action=active==='done'?'':res.locals.form('/admin/solicitacoes/'+encodeURIComponent(selected.id),
    `<button class="button" name="action" value="${active==='pending'?'start':'finish'}">${active==='pending'?'Iniciar atendimento':'Concluir acompanhamento'}</button>`,'');
-  body=`<p>${selected.support?'Suporte · '+esc(d.email):esc(d.name)+' · '+esc(d.email)+' '+esc(d.phone)}</p>${selected.support?`<h3>${esc(d.subject)}</h3>`:''}<p class="admin-message">${esc(d.challenge)}</p>${d.source==='chat_comercial'?`<p>Origem: Chat comercial · ${d.human?'Atendimento humano solicitado':'Lead qualificado'}</p>${d.timeframe?`<p>Prazo informado: ${esc(d.timeframe)}</p>`:''}`:''}${advice}${action}`;
+  body=`<p>${selected.support?'Suporte · '+esc(d.email):esc(d.name)+' · '+esc(d.email)+' '+esc(d.phone)}</p>${selected.support?`<h3>${esc(d.subject)}</h3>`:''}<p class="admin-message">${esc(d.challenge)}</p>${d.source==='chat_comercial'?`<p>Origem: Chat comercial · ${d.human?'Atendimento humano solicitado':'Lead qualificado'}</p>${d.timeframe?`<p>Prazo informado: ${esc(d.timeframe)}</p>`:''}`:''}${d.source==='institucional'?`<p>Origem: Diagnóstico institucional</p><p>Segmento: ${esc(d.segment)} · Faturamento mensal: ${esc(d.revenueRange)}</p>`:''}${advice}${action}`;
  }
  const filters=leadFilters.map(([key,label])=>[key,`${label} (${list.filter(l=>l.status===key).length})`]);
  page(res,'Solicitações',tabs('/admin/solicitacoes',filters,active)+
