@@ -74,7 +74,7 @@ export function institutionalPage(csrf,leadId,{notice='',values={},showIntro=tru
  <title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${site}/">
  <meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${site}/"><meta property="og:image" content="${site}${portrait}"><meta property="og:locale" content="pt_BR">
  <script type="application/ld+json">${JSON.stringify(schema)}</script><link rel="icon" type="image/png" href="/am-favicon.png">
- <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><link rel="stylesheet" href="/entry.css?v=11">
+ <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><link rel="stylesheet" href="/entry.css?v=12">
  <script src="/institutional.js?v=1" defer></script>${publicTransitionAssets}${showIntro?starIntroStyle:''}${salesChatAssets}</head>
  <body class="am-home">${showIntro?starIntro():''}<a class="skip" href="#inicio">Ir ao conteúdo</a>
  <header class="am-header"><div class="am-wrap am-nav-shell"><a class="am-brand" href="/" aria-label="Grupo AM Consultoria, início">${logo}</a>
@@ -126,9 +126,15 @@ export function institutionalPage(csrf,leadId,{notice='',values={},showIntro=tru
   <section id="conteudos"><h2>Conteúdos sobre gestão comercial</h2><p>Veja os ciclos do STAR 90, as perguntas frequentes e como preparar uma primeira conversa com a consultoria.</p><a class="am-card-link" href="/metodo#jornada">Ver conteúdos do método</a></section>
  </div></div>
  </main>
- <footer class="am-footer"><div class="am-wrap am-footer-grid"><div><a class="am-brand" href="/#inicio">${logo}</a><p>Transformamos estratégia em execução e execução em crescimento.</p></div>
-  <nav aria-label="Institucional"><a href="#sobre">Sobre a AM</a><a href="/metodo">Metodologia STAR 90</a><a href="/entrar">Área do cliente</a></nav>
-  <nav aria-label="Contato e informações legais"><a href="${whatsapp()}">WhatsApp</a><a href="${instagram}">Instagram</a><a href="/privacidade">Política de privacidade</a><a href="/termos">Termos de uso</a></nav>
+ <footer class="am-footer"><div class="am-wrap am-footer-grid">
+  <div class="am-footer-brand"><a class="am-brand" href="/#inicio" aria-label="Grupo AM Consultoria, voltar ao início">${logo}</a><p>Transformamos estratégia em execução e execução em crescimento.</p></div>
+  <nav aria-labelledby="am-footer-institutional"><p class="am-footer-title" id="am-footer-institutional">Institucional</p>
+   <a href="#sobre">Sobre a AM</a><a href="/metodo">Metodologia STAR 90</a><a href="/entrar">Área do cliente</a></nav>
+  <nav aria-labelledby="am-footer-contact"><p class="am-footer-title" id="am-footer-contact">Contato e políticas</p>
+   <a href="${whatsapp()}" target="_blank" rel="noopener noreferrer" aria-describedby="am-footer-external">WhatsApp</a>
+   <a href="${instagram}" target="_blank" rel="noopener noreferrer" aria-describedby="am-footer-external">Instagram</a>
+   <a href="/privacidade">Política de privacidade</a><a href="/termos">Termos de uso</a></nav>
+  <span id="am-footer-external" hidden>Abre em nova aba</span>
  </div></footer>${salesChatWidget(csrf)}</body></html>`;
 }
 
