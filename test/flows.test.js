@@ -69,6 +69,8 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(entry.html,/href="\/entrar">Entrar no portal/);
  assert.match(entry.html,/action="\/contato#diagnostico"/);
  assert.match(entry.html,/Implantar o piloto.*Ajustar a rotina.*Transferir a gestão/s);
+ assert.match(entry.html,/<template id="star-intro-template">/);
+ assert.match(entry.html,/90 DIAS PARA TRANSFORMAR A GESTÃO DA SUA EMPRESA/);
  assert.equal(entry.headers.get('cache-control'),'no-store');
  const home=await publicSite('/metodo');
  assert.match(home.html,/Dia 30.*Dia 60.*Dia 90/s);
@@ -1009,6 +1011,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const invalid=await publicSite('/contato',institutionalRequest);
  assert.equal(invalid.status,422);
  assert.match(invalid.html,/value="Serviços B2B"/);
+ assert.doesNotMatch(invalid.html,/id="star-intro-template"/);
  const submitted=await publicSite('/contato',{...institutionalRequest,privacy:'on'});
  assert.equal(submitted.location,'/#diagnostico');
  assert.match((await publicSite(submitted.location)).html,/Solicitação registrada/);

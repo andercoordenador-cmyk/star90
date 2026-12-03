@@ -96,7 +96,7 @@ app.post('/contato',throttle(8),(req,res)=>{
  const fromInstitutional=req.body.source==='institucional';
  const parsed=(fromInstitutional?institutionalLead:lead).safeParse(req.body);
  if(!parsed.success&&fromInstitutional)return res.status(422).send(institutionalPage(res.locals.csrf,randomUUID(),{
-  values:req.body,notice:'Confira o e-mail, o WhatsApp com DDD, a faixa de faturamento e a leitura da política. Descreva seu desafio em pelo menos oito caracteres.'
+  showIntro:false,values:req.body,notice:'Confira o e-mail, o WhatsApp com DDD, a faixa de faturamento e a leitura da política. Descreva seu desafio em pelo menos oito caracteres.'
  }));
  if(!crmEnabled&&req.body.interesse==='crm')return res.sendStatus(404);
  if(!parsed.success&&req.body.interesse==='crm')return res.locals.go('/demonstracao-crm','Confira os dados e descreva o que deseja organizar em pelo menos oito caracteres.');

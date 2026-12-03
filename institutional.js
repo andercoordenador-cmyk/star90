@@ -1,3 +1,4 @@
+import {starIntro,starIntroStyle} from './star-intro.js';
 import {cycleModules,cycles,modules,officialMilestones} from './method.js';
 import {esc,form,intakeAiNotice,publicTransitionAssets,salesChatAssets,salesChatWidget} from './view.js';
 
@@ -67,21 +68,21 @@ function renderDiagnostic(csrf,leadId,values){
   <button class="button" type="submit" aria-describedby="am-privacy-note">Quero meu diagnóstico comercial</button>`,csrf,'am-form');
 }
 
-export function institutionalPage(csrf,leadId,{notice='',values={}}={}){
+export function institutionalPage(csrf,leadId,{notice='',values={},showIntro=true}={}){
  const schema={'@context':'https://schema.org','@type':'ProfessionalService',name:'Grupo AM Consultoria',url:site+'/',logo:site+'/marca-01.webp',image:site+portrait,founder:{'@type':'Person',name:'Anderson Magalhães'},sameAs:[instagram]};
  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${site}/">
  <meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${site}/"><meta property="og:image" content="${site}${portrait}"><meta property="og:locale" content="pt_BR">
  <script type="application/ld+json">${JSON.stringify(schema)}</script><link rel="icon" type="image/png" href="/am-favicon.png">
  <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><link rel="stylesheet" href="/entry.css?v=11">
- <script src="/institutional.js?v=1" defer></script>${publicTransitionAssets}${salesChatAssets}</head>
- <body class="am-home"><a class="skip" href="#inicio">Ir ao conteúdo</a>
+ <script src="/institutional.js?v=1" defer></script>${publicTransitionAssets}${showIntro?starIntroStyle:''}${salesChatAssets}</head>
+ <body class="am-home">${showIntro?starIntro():''}<a class="skip" href="#inicio">Ir ao conteúdo</a>
  <header class="am-header"><div class="am-wrap am-nav-shell"><a class="am-brand" href="/" aria-label="Grupo AM Consultoria, início">${logo}</a>
    <nav class="am-nav" aria-label="Principal">${menu()}</nav>
    <div class="am-nav-contact">${contactButton()}</div>
    <details class="am-mobile-menu"><summary>Menu</summary><nav aria-label="Principal no celular">${menu()}<a href="/entrar">Área do cliente</a>${contactButton()}</nav></details>
  </div></header>
- <main id="inicio">
+ <main id="inicio" tabindex="-1">
  <section class="am-hero" aria-labelledby="am-title"><div class="am-ambient" aria-hidden="true"></div>
   <div class="am-wrap am-hero-grid">
    <div class="am-copy"><ul class="am-tags" aria-label="Áreas de atuação">${focus.map(label=>`<li>${label}</li>`).join('')}</ul>
