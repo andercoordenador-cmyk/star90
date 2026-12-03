@@ -71,8 +71,18 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(entry.html,/Implantar o piloto.*Ajustar a rotina.*Transferir a gestão/s);
  assert.match(entry.html,/<template id="star-intro-template">/);
  assert.match(entry.html,/90 DIAS PARA TRANSFORMAR A GESTÃO DA SUA EMPRESA/);
+ const footer=entry.html.match(/<footer class="am-footer">([\s\S]*?)<\/footer>/)?.[1];
+ assert.ok(footer);
+ for(const [label,href] of [
+  ['Sobre a AM','#sobre'],['Metodologia STAR 90','/metodo'],['Área do cliente','/entrar'],
+  ['Política de privacidade','/privacidade'],['Termos de uso','/termos']
+ ])assert.ok(footer.includes('<a href="'+href+'">'+label+'</a>'),label);
+ for(const [label,href] of [
+  ['WhatsApp','https://wa.me/5511951183459'],['Instagram','https://www.instagram.com/anderson.coordenador/']
+ ])assert.ok(footer.includes('<a href="'+href+'" target="_blank" rel="noopener noreferrer" aria-describedby="am-footer-external">'+label+'</a>'),label);
  assert.equal(entry.headers.get('cache-control'),'no-store');
  const home=await publicSite('/metodo');
+ assert.match(home.html,/<link rel="icon" type="image\/png" href="\/am-favicon\.png">/);
  assert.match(home.html,/Dia 30.*Dia 60.*Dia 90/s);
  assert.match(home.html,/Situação.*Evidência e linha de base.*Transfira a gestão para a equipe/s);
  assert.equal((await publicSite('/landing-star90.html')).location,'/metodo');
