@@ -1,0 +1,57 @@
+:root {
+  scroll-behavior: auto;
+  --am-transition-art:
+    url("/marca-01.webp"),
+    linear-gradient(90deg,transparent,#e3a879,transparent),
+    repeating-radial-gradient(ellipse at 63% 44%,transparent 0 21px,#e3a87918 22px,transparent 23px 31px),
+    radial-gradient(ellipse at 54% 55%,#442c22,#11131b 47%,#090a0e 76%);
+  --am-transition-size: clamp(14rem,36vw,27rem) auto,clamp(9rem,24vw,17rem) 1px,135% 30%,125% 120%;
+  --am-transition-position: center,50% calc(50% + clamp(2.4rem,5vw,3.9rem)),40% 63%,50% 50%;
+  --am-transition-base: #090a0e;
+}
+.am-route-transition {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  pointer-events: none;
+  background-image: var(--am-transition-art);
+  background-size: var(--am-transition-size);
+  background-position: var(--am-transition-position);
+  background-repeat: no-repeat;
+  background-color: var(--am-transition-base);
+}
+.am-route-transition[hidden] { display: none !important; }
+html::view-transition {
+  background-image: var(--am-transition-art);
+  background-size: var(--am-transition-size);
+  background-position: var(--am-transition-position);
+  background-repeat: no-repeat;
+  background-color: var(--am-transition-base);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  html::view-transition {
+    pointer-events: none;
+    animation: am-route-light 520ms ease-in-out both;
+  }
+  .am-route-transition:not([hidden]) {
+    animation: am-route-light 520ms ease-in-out both;
+  }
+  html::view-transition-group(root) { animation-duration: 520ms; }
+  html::view-transition-old(root) { animation: am-route-out 520ms linear both; }
+  html::view-transition-new(root) { animation: am-route-in 520ms linear both; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .am-route-transition { display: none; }
+}
+@keyframes am-route-light {
+  to { background-position: center,50% calc(50% + clamp(2.4rem,5vw,3.9rem)),61% 67%,54% 50%; }
+}
+@keyframes am-route-out {
+  0% { opacity: 1; }
+  23%,100% { opacity: 0; }
+}
+@keyframes am-route-in {
+  0%,68% { opacity: 0; }
+  100% { opacity: 1; }
+}

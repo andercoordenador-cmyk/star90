@@ -18,7 +18,8 @@ import {parseArgs} from 'node:util';
 import {z} from 'zod';
 import {get,all,run,tx,save,list,enqueue,read} from './db.js';
 import {secret,hash,same,password,verify,validPassword,sessions,recoverAdmin} from './auth.js';
-import {esc,input,area,button,form,layout,landing,entryView,crmDemo,loginView,billInfo,clientSections} from './view.js';
+import {esc,input,area,button,form,layout,landing,crmDemo,loginView,billInfo,clientSections} from './view.js';
+import {institutionalLegal,institutionalPage,revenueRanges} from './institutional.js';
 import {dateOK} from './method.js';
 import {operations} from './operations.js';
 import {startWorker} from './worker.js';
@@ -86,12 +87,22 @@ if(crmEnabled)app.get('/demonstracao-crm',(req,res)=>res.locals.page('Demonstra�
 const email=z.string().trim().toLowerCase().email().max(254);
 const required=z.string().trim().min(1).max(300);
 const lead=z.object({id:z.uuid(),name:required,company:required,email,phone:z.string().trim().regex(/^[0-9+(). -]{0,30}$/),challenge:z.string().trim().min(8).max(2000),interesse:z.literal('crm').optional(),website:z.literal('')});
+const institutionalLead=lead.extend({
+ source:z.literal('institucional'),interesse:z.undefined().optional(),
+ phone:lead.shape.phone.refine(value=>/^\d{10,15}$/.test(value.replace(/\D/g,''))),
+ segment:z.string().trim().min(2).max(120),revenueRange:z.enum(revenueRanges),privacy:z.literal('on')
+});
 app.post('/contato',throttle(8),(req,res)=>{
- const parsed=lead.safeParse(req.body);
+ const fromInstitutional=req.body.source==='institucional';
+ const parsed=(fromInstitutional?institutionalLead:lead).safeParse(req.body);
+ if(!parsed.success&&fromInstitutional)return res.status(422).send(institutionalPage(res.locals.csrf,randomUUID(),{
+  showIntro:false,values:req.body,notice:'Confira o e-mail, o WhatsApp com DDD, a faixa de faturamento e a leitura da política. Descreva seu desafio em pelo menos oito caracteres.'
+ }));
  if(!crmEnabled&&req.body.interesse==='crm')return res.sendStatus(404);
  if(!parsed.success&&req.body.interesse==='crm')return res.locals.go('/demonstracao-crm','Confira os dados e descreva o que deseja organizar em pelo menos oito caracteres.');
  if(!parsed.success){res.status(422);return res.locals.page('Revise sua solicitação','<section><div class="wrap"><p>Confira o e-mail, telefone e descreva o desafio em pelo menos oito caracteres.</p>'+landing(res.locals.csrf,randomUUID())+'</div></section>');}
- const {id,website,...data}=parsed.data;
+ const {id,website,privacy,...data}=parsed.data;
+ if(privacy)data.privacyAcknowledgedAt=new Date().toISOString();
  tx(()=>{
   if(!run('INSERT OR IGNORE INTO leads(id,data) VALUES(?,?)',id,JSON.stringify(data)).changes)return;
   linkLead(id);
@@ -99,10 +110,16 @@ app.post('/contato',throttle(8),(req,res)=>{
   enqueue('lead:'+id,null,'lead',{id});
   if(process.env.GROQ_PUBLIC_API_KEY?.trim())enqueue('lead-ai:'+id,null,'leadAi',{id});
  });
- res.locals.go(data.interesse==='crm'?'/demonstracao-crm':'/metodo#conteudo','Solicitação registrada. A equipe STAR 90 entrará em contato.');
+ res.locals.go(fromInstitutional?'/#diagnostico':data.interesse==='crm'?'/demonstracao-crm':'/metodo#conteudo','Solicitação registrada. A equipe STAR 90 entrará em contato.');
 });
 const authPage=(res,title,body)=>res.locals.page(title,`<section><div class="wrap narrow"><h1>${title}</h1>${body}</div></section>`);
-app.get('/',(_req,res)=>res.send(entryView(res.locals.csrf)));
+app.get('/',(req,res)=>{
+ const notice=req.session.notice;
+ delete req.session.notice;
+ res.send(institutionalPage(res.locals.csrf,randomUUID(),{notice}));
+});
+app.get('/privacidade',(_req,res)=>res.locals.page('Política de privacidade',institutionalLegal('privacidade')));
+app.get('/termos',(_req,res)=>res.locals.page('Termos de uso',institutionalLegal('termos')));
 app.get('/entrar',(req,res)=>{
  if(req.user)return res.redirect(destination(req.user));
  const notice=req.session.notice;
