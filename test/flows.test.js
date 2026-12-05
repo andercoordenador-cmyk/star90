@@ -71,6 +71,16 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(entry.html,/Implantar o piloto.*Ajustar a rotina.*Transferir a gestão/s);
  assert.match(entry.html,/<template id="star-intro-template">/);
  assert.match(entry.html,/90 DIAS PARA TRANSFORMAR A GESTÃO DA SUA EMPRESA/);
+ const funnel=entry.html.match(/<section[^>]*id="consultoria"[\s\S]*?<\/section>/)?.[0];
+ assert.ok(funnel);
+ assert.match(funnel,/Onde suas vendas estão travando\?/);
+ assert.match(funnel,/id="am-funnel-processo" aria-controls="am-funnel-panel-processo" checked/);
+ assert.equal((funnel.match(/type="radio"/g)||[]).length,3);
+ assert.doesNotMatch(funnel,/Consultoria comercial estratégica/);
+ const funnelContacts=[...funnel.matchAll(/href="([^"]+)">Conversar com a AM/g)].map(([,href])=>new URL(href));
+ assert.equal(funnelContacts.length,3);
+ assert.ok(funnelContacts.every(url=>url.origin==='https://wa.me'&&url.searchParams.has('text')));
+ assert.equal(new Set(funnelContacts.map(url=>url.searchParams.get('text'))).size,3);
  const footer=entry.html.match(/<footer class="am-footer">([\s\S]*?)<\/footer>/)?.[1];
  assert.ok(footer);
  for(const [label,href] of [
