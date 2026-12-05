@@ -218,3 +218,13 @@ A importação é local e revisada. Para preparar uma atualização, clone o rep
 Para habilitar a execução de tarefas internas, configure `AGENCY_GROQ_API_KEY` no servidor. Habilite um agente na biblioteca e delegue uma tarefa manualmente. Envie somente dados autorizados para processamento pelo provedor. A fila registra o resultado e o consumo de tokens informado pela Groq. Tarefas internas de texto ficam concluídas assim que o resultado é salvo. A tela atualiza o status automaticamente. O motor processa uma tarefa por vez, aceita até 10 delegações por workspace a cada 24 horas e limita a duração de cada chamada a 25 segundos. Pausar um agente cancela as tarefas pendentes e descarta resultados de chamadas que já tenham começado. Uma chamada em trânsito ainda pode consumir tokens.
 
 O piloto cobre entregas internas de texto que a equipe pode revisar quando precisar. Ferramentas de CRM, delegação entre agentes, conciliação monetária de consumo, publicação e envio de mensagens dependem das etapas seguintes.
+
+## Chamados de suporte no ITFlow
+
+A integração é opcional. Instale o ITFlow separadamente e configure `ITFLOW_BASE_URL` com a URL HTTPS da sua instalação, sem `/api/v1` no final. Cadastre `ITFLOW_API_KEY` como segredo do servidor. A chave deve aceitar autenticação pelo cabeçalho `X-API-Key`, ler e criar chamados e estar autorizada para as empresas vinculadas. Use uma chave de serviço dedicada. Não inclua a chave em uma URL.
+
+Configure `ITFLOW_CLIENT_MAP` com um objeto JSON que liga cada ID de projeto STAR 90 ao ID numérico do cliente correspondente no ITFlow. O ID do projeto aparece em `/admin/projetos/<id>`. Por exemplo, `{"projeto-exemplo":123}`. Cada cliente ITFlow pode ser vinculado a um único projeto.
+
+Novas solicitações dos projetos vinculados são gravadas no STAR 90 antes de entrar na fila de envio. O ITFlow recebe o assunto, a descrição e a referência do pedido, sem disparar notificações de abertura. O agendador consulta a situação dos chamados ativos a cada poucos minutos enquanto o serviço está em execução. Chamados resolvidos ou fechados aparecem como concluídos. Empresas sem vínculo e solicitações anteriores seguem o fluxo local.
+
+Se o envio ficar sem confirmação, o STAR 90 preserva o pedido e o encaminha para revisão em **Solicitações**. Procure no ITFlow a referência `STAR90-<id>`, gravada no campo de referência externa do chamado, antes de criar outro. Use **Vincular chamado existente** com o ID numérico do chamado encontrado. O servidor confirma a empresa e a referência antes de gravar o vínculo. Se não houver chamado no ITFlow, a equipe pode tratar a solicitação localmente.
