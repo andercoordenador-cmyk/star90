@@ -1,13 +1,16 @@
 .outbound-workspace :is(h2, h3) { margin-block-start: .4rem; }
 .outbound-grid, .outbound-fields, .outbound-summary dl, .outbound-advice { display: grid; gap: .8rem 1rem; min-width: 0; }
 .outbound-grid { grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.2fr); align-items: start; }
+.outbound-grid:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
 .outbound-fields, .outbound-summary dl, .outbound-advice { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .outbound-metrics { display: flex; flex-wrap: wrap; gap: .75rem 2rem; margin-block: .5rem 1.2rem; }
 .outbound-metrics dt, .outbound-summary dt, .outbound-advice dt { color: var(--muted); }
 .outbound-workspace dd { margin: 0; overflow-wrap: anywhere; }
 .outbound-metrics dd { color: var(--gold); font-size: 1.45rem; font-weight: 700; }
 .outbound-detail, .outbound-list { min-width: 0; overflow-wrap: anywhere; }
-#qualificar, #cadastro-prospeccao { scroll-margin-top: 5rem; }
+#qualificar, #cadastro-prospeccao, #resultados { scroll-margin-top: 5rem; }
+#resultados:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.outbound-search [data-catalog-segment] { min-height: 44px; }
 .outbound-list ul { padding: 0; margin: 0; list-style: none; }
 .outbound-list li + li { border-block-start: 1px solid var(--line); }
 .outbound-list a { display: grid; gap: .3rem; padding: .75rem .4rem; min-height: 44px; text-decoration: none; }
