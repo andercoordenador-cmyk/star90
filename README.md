@@ -149,7 +149,15 @@ A consulta por CNPJ e o cadastro manual funcionam sem chaves. Para qualificar co
 
 As páginas oficiais de contato conferidas para o piloto ficam em `materials/prospeccao-canais.json`, vinculadas ao CNPJ completo. A ficha mostra a fonte e permite adotar o canal com **Usar este canal**. Para os demais registros há uma busca direcionada e um atalho para a edição do canal.
 
-Os limites diários são 15 empresas e 5 aprovações, com possibilidade de redução em `OUTBOUND_DAILY_LEADS` e `OUTBOUND_DAILY_SENDS`. Alterar o rascunho ou o canal exige nova aprovação e mantém a contagem das aprovações anteriores. A equipe copia o rascunho aprovado, envia pelo canal de sua escolha e registra o contato separadamente. O painel reúne retornos vencidos, retornos do dia e primeiras abordagens prontas. Os indicadores do dia usam o fuso de São Paulo. Use `npm test` para validar com os provedores simulados.
+Os limites diários são 15 empresas e 5 aprovações, com possibilidade de redução em `OUTBOUND_DAILY_LEADS` e `OUTBOUND_DAILY_SENDS`. Em **Ver rascunho**, revise o texto e confirme o destinatário. **Abrir para envio manual** abre o aplicativo externo. Depois de enviar, **Registrar envio manual** inicia lembretes para a equipe. A abertura do aplicativo e a cópia do rascunho não contam como envio. Os indicadores do dia usam o fuso de São Paulo.
+
+#### Cadência automática por e-mail
+
+- A conexão comercial usa o [Resend](https://resend.com/docs/api-reference/emails/send-email), separada das credenciais transacionais do portal. Configure `OUTBOUND_RESEND_API_KEY` com uma chave autorizada a enviar e consultar e-mails enviados e recebidos, `OUTBOUND_RESEND_FROM` com um remetente verificado e `OUTBOUND_REPLY_DOMAIN` com o domínio de recebimento configurado no Resend. O domínio deve aceitar os aliases de resposta gerados pelo STAR 90. Use uma conta dedicada quando possível. O link de descadastro usa o endereço público de `APP_URL`.
+- O [Resend exige destinatários autorizados](https://resend.com/legal/acceptable-use). Registre na ficha a autorização da empresa antes do primeiro envio. Um contato público na base cadastral não é evidência de consentimento. Os demais canais seguem pelo fluxo manual.
+- O worker confirma o envio no Resend, monitora a caixa de respostas e envia uma mensagem interna periódica de verificação quando há envios pendentes. Os retornos aguardam uma verificação recente e uma consulta bem-sucedida da caixa. A automação requer um processo sempre ligado. O plano gratuito do Render suspende o processo após inatividade, o que pode atrasar a cadência.
+- Revise os prazos antes de iniciar. Os padrões são o 2º e o 5º dia útil após o primeiro envio, às 10h no fuso de Brasília. Dias úteis consideram segunda a sexta. Uma resposta ou um descadastro interrompe a cadência. Em caso de resultado incerto, o worker procura o envio no Resend pelo endereço de resposta exclusivo. Uma tentativa incerta não é reenviada automaticamente. `OPENAI_API_KEY`, já usada no projeto, pode gerar os retornos do histórico confirmado. O sistema usa textos padrão quando a IA está indisponível.
+- Use `npm test` para validar o fluxo com o Resend simulado. Para operar com mensagens reais, confirme a configuração de recebimento e teste primeiro com uma caixa autorizada que você controla.
 
 ### Backup e recuperação do banco de produção
 
