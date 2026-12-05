@@ -506,6 +506,30 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.doesNotMatch((await admin(project+'/visualizar-cliente')).html,/<h1>[^<]*Marina/);
 
  await login(other,'vereda@example.test','Estrela-demo-90!');
+ const survey='/cliente/pesquisa-nps';
+ const surveyReport=project+'/pesquisa-nps';
+ assert.equal((await publicSite(survey)).location,'/entrar');
+ assert.equal((await other(surveyReport)).status,403);
+ assert.match((await manager(survey)).html,/aria-current="page">Pesquisa de satisfação/);
+ assert.match((await admin(surveyReport)).html,/Nenhuma avaliação recebida/);
+ assert.equal((await manager(survey,{score:'11',comment:'Nota inválida'})).location,survey);
+ assert.match((await manager(survey)).html,/Escolha uma nota de 0 a 10/);
+ const feedback='Acompanhamento muito bom <script>alert(1)</script>';
+ assert.equal((await manager(survey,{score:'10',comment:feedback,project:'vereda'})).location,survey);
+ assert.match((await manager(survey)).html,/<option value="10" selected>/);
+ assert.doesNotMatch((await other(survey)).html,/Acompanhamento muito bom|<option value="10" selected>/);
+ assert.doesNotMatch((await admin('/admin/projetos/vereda/pesquisa-nps')).html,/Acompanhamento muito bom/);
+ assert.match((await admin(surveyReport)).html,/<dt>NPS da pesquisa<\/dt><dd>100<\/dd>.*Acompanhamento muito bom &lt;script&gt;/s);
+ const surveyDb=remote?new (await import('libsql')).default(remote):new DatabaseSync(database);
+ try{
+  surveyDb.prepare('INSERT INTO nps_responses(project,respondent,score) VALUES (?,?,?),(?,?,?)').run(companyId,'detrator@example.test',0,companyId,'neutro@example.test',8);
+ }finally{surveyDb.close();}
+ assert.match((await admin(surveyReport)).html,/<dt>NPS da pesquisa<\/dt><dd>0<\/dd>.*Respostas<\/dt><dd>3<\/dd>/s);
+ assert.equal((await manager(survey,{score:'8',comment:'Avaliação atualizada'})).location,survey);
+ assert.match((await admin(surveyReport)).html,/<dt>NPS da pesquisa<\/dt><dd>-33,3<\/dd>.*Respostas<\/dt><dd>3<\/dd>.*Avaliação atualizada/s);
+ assert.doesNotMatch((await admin(surveyReport)).html,/Acompanhamento muito bom/);
+ assert.doesNotMatch((await admin(project+'/visualizar-cliente/pesquisa-nps')).html,/Avaliação atualizada/);
+ assert.equal((await admin(project+'/visualizar-cliente/pesquisa-nps',{score:'10'})).status,405);
  for(const preview of ['/area-cliente','/visualizar-cliente']){
   for(const section of ['', '/materiais']){
    assert.match((await admin(project+preview+section)).html,/class="button disc-start"[^>]*>Fazer avaliação DISC/);
