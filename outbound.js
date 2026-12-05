@@ -2,51 +2,58 @@ import {randomUUID} from 'node:crypto';
 import {rateLimit} from 'express-rate-limit';
 import {z} from 'zod';
 import {all,get,run,tx} from './db.js';
-import {today} from './method.js';
+import {dateOK,today} from './method.js';
 import {defaultWorkspace} from './crm-lead-data.js';
-import {button,esc,input} from './view.js';
+import {button,esc} from './view.js';
 import {cnpjMessages,lookupCnpj} from './cnpj-lookup.js';
+import {aiConfigured,companyKey,discover,domainOf,ignoredDomains,publicEmail,qualify,safeUrl,searchConfigured} from './outbound-research.js';
+import {renderOutbound,channels,outcomes} from './outbound-view.js';
 
 const path='/admin/prospeccao';
 const optOut='/prospeccao/descadastro/';
-const field=z.string().trim().min(2).max(100);
-const profile=z.object({segment:field,region:field,size:field,role:field});
-const manualProspect=z.object({
- name:field,industry:field,site:z.string().trim().max(300).refine(value=>Boolean(safeUrl(value))),
- email:z.string().trim().max(254).email().refine(value=>publicEmail.test(value)),
- source:z.string().trim().max(300).refine(value=>Boolean(safeUrl(value))),
- fact:z.string().trim().min(8).max(300),
- fit:z.string().regex(/^(?:[0-9]|10)$/).transform(Number),
- justification:z.string().trim().min(4).max(300)
+const limited=(limit)=>rateLimit({windowMs:15*60_000,limit});
+const searchLimit=limited(6),cnpjLimit=limited(10),optOutLimit=limited(15),qualifyLimit=limited(15);
+const bounded=(size)=>z.string().trim().max(size);
+const optional=(size)=>bounded(size).default('');
+const publicUrl=optional(300).refine(value=>!value||Boolean(safeUrl(value))).transform(value=>value?safeUrl(value).href:'');
+const profile=z.object({segment:bounded(100).min(2),region:bounded(100).min(2),size:optional(100)});
+const prospectInput=z.object({
+ name:optional(160),industry:optional(160),region:optional(160),site:publicUrl,source:publicUrl,
+ email:optional(254).refine(value=>!value||(z.email().safeParse(value).success&&publicEmail.test(value))),channelUrl:publicUrl,contactSource:publicUrl,
+ signal:optional(450),signalSource:publicUrl,signalVerified:z.literal('1').optional(),fact:optional(300),
+ matchReason:optional(300),justification:optional(300),hypothesis:optional(240).refine(value=>!value||value.endsWith('?')),
+ role:optional(100),nextAction:optional(200),draft:optional(1500),revision:optional(16)
 });
-const configured=()=>Boolean(process.env.BRAVE_SEARCH_API_KEY?.trim()&&process.env.HUNTER_API_KEY?.trim());
-const searchLimit=rateLimit({windowMs:15*60_000,limit:6});
-const cnpjLimit=rateLimit({windowMs:15*60_000,limit:10});
-const optOutLimit=rateLimit({windowMs:15*60_000,limit:15});
-const limits=(value,defaultValue)=>{
- if(value===undefined||value==='')return defaultValue;
- const number=Number(value);
- return Number.isSafeInteger(number)&&number>=0?number:defaultValue;
+const contactInput=z.object({
+ entry:z.uuid(),day:z.string().refine(dateOK),
+ channel:z.enum(Object.keys(channels)),outcome:z.enum(Object.keys(outcomes))
+});
+const cap=(value,maximum)=>value===undefined||value===''||!Number.isSafeInteger(Number(value))||Number(value)<0?maximum:Math.min(Number(value),maximum);
+const leadLimit=()=>cap(process.env.OUTBOUND_DAILY_LEADS,15);
+const approvalLimit=()=>cap(process.env.OUTBOUND_DAILY_SENDS,5);
+const leadUsage=day=>get('SELECT count(*) AS total FROM outbound_prospects WHERE day=?',day).total;
+const approvalUsage=day=>get('SELECT count(*) AS total FROM outbound_approvals WHERE day=?',day).total;
+const openProspect=id=>get('SELECT * FROM outbound_prospects WHERE id=? AND opted_out=0',id);
+const parseRow=row=>row&&{...row,data:JSON.parse(row.data)};
+const detailUrl=id=>path+'?empresa='+encodeURIComponent(id)+'#qualificar';
+const originalSite=()=>safeUrl(process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000')?.origin;
+const consentFooter=id=>'Se preferirem não receber contatos da AM Consultoria, solicitem o descadastro em '+originalSite()+optOut+id+'.';
+const draftQuestions={
+ propostas:'Podemos marcar uma conversa breve para entender como vocês acompanham as propostas?',
+ retornos:'Faz sentido marcar um diagnóstico rápido sobre a rotina de retorno das propostas?',
+ diagnostico:'Vocês teriam disponibilidade para uma conversa breve de diagnóstico comercial?'
 };
-const leadLimit=()=>limits(process.env.OUTBOUND_DAILY_LEADS,15);
-const approvalLimit=()=>limits(process.env.OUTBOUND_DAILY_SENDS,5);
-const normalize=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-const companyKey=value=>normalize(value).replace(/\s+(ltda|eireli|me|s a|sa)$/,'');
-const includes=(value,needle)=>(' '+normalize(value)+' ').includes(' '+normalize(needle)+' ');
-const publicEmail=/^(contato|comercial|vendas|atendimento|info|sales|contact|hello|oi)(?:[._-][a-z]+)?@/i;
-const ignoredDomains=/(^|\.)(google\.com|linkedin\.com|facebook\.com|instagram\.com|youtube\.com|wikipedia\.org|gmail\.com|outlook\.com|yahoo\.com|hotmail\.com|icloud\.com|gov\.br)$/i;
-
-function safeUrl(value){
- try{
-  const url=new URL(value);
-  if(['http:','https:'].includes(url.protocol)&&!url.username&&!url.password)return url;
- }catch{}
- return null;
+function draftFor(data){
+ const shortSignal=data.signal?.length>160?data.signal.slice(0,157).trimEnd()+'…':data.signal;
+ const opening=data.signalVerified&&data.signalSource&&shortSignal?'Vi este trecho sobre a empresa: “'+shortSignal+'”. ':'';
+ return 'Olá! '+opening+'Quem cuida da operação comercial ou do acompanhamento de propostas na empresa? '+
+  (draftQuestions[data.question]||draftQuestions.diagnostico)+'\n\nAnderson | AM Consultoria';
 }
-const domainOf=value=>safeUrl(value)?.hostname.replace(/^www\./,'')||'';
-const siteBase=()=>safeUrl(process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000')?.origin;
+function draftBody(data){
+ return (data.draft||'').split(/\n\nSe preferirem não receber contatos comerciais da AM Consultoria, solicitem o descadastro em |\n\nSe preferirem não receber contatos da AM Consultoria, solicitem o descadastro em /)[0];
+}
 
-function existingContacts(){
+function existingContacts(skip=''){
  const domains=new Set();
  const names=new Set(all('SELECT name FROM projects').map(row=>companyKey(row.name)));
  for(const row of all("SELECT json_extract(data,'$.company') AS company,json_extract(data,'$.email') AS email FROM leads l JOIN crm_lead_pipeline p ON p.lead_id=l.id WHERE p.workspace_id=?",defaultWorkspace)){
@@ -54,94 +61,53 @@ function existingContacts(){
   const domain=String(row.email??'').split('@')[1]?.toLowerCase();
   if(domain&&!ignoredDomains.test(domain))domains.add(domain);
  }
- for(const row of all('SELECT domain,company_key FROM outbound_prospects')){
+ for(const row of all('SELECT domain,company_key FROM outbound_prospects WHERE id<>?',skip)){
   domains.add(row.domain);
   names.add(row.company_key);
  }
  return {domains,names};
 }
-
-async function discover(filters,count,existing){
- const query=new URL('https://api.search.brave.com/res/v1/web/search');
- query.search=new URLSearchParams({q:[filters.segment,filters.region,filters.size].join(' '),count:'20'});
- const results=await fetch(query,{headers:{'X-Subscription-Token':process.env.BRAVE_SEARCH_API_KEY.trim()},signal:AbortSignal.timeout(8_000)});
- if(!results.ok)throw Error('Brave Search');
- const matches=(await results.json()).web?.results||[];
- const domains=new Set();
- const prospects=[];
- const signal=AbortSignal.timeout(20_000);
- for(const match of matches){
-  if(prospects.length>=count||domains.size>=8||signal.aborted)break;
-  const domain=domainOf(match.url);
-  if(!domain||ignoredDomains.test(domain)||existing.domains.has(domain)||domains.has(domain))continue;
-  domains.add(domain);
-  const lookup=new URL('https://api.hunter.io/v2/domain-search');
-  lookup.search=new URLSearchParams({domain,type:'generic',limit:'10',api_key:process.env.HUNTER_API_KEY.trim()});
-  let response;
-  try{response=await fetch(lookup,{signal:AbortSignal.any([signal,AbortSignal.timeout(5_000)])});}
-  catch(error){if(prospects.length)break;throw error;}
-  if(!response.ok){if(response.status===404)continue;if(prospects.length)break;throw Error('Hunter');}
-  const company=(await response.json()).data;
-  const name=company?.organization?.trim().slice(0,160);
-  const industry=company?.industry?.trim().slice(0,160);
-  const contact=company?.emails?.find(item=>item.type==='generic'&&publicEmail.test(item.value)&&
-   /^[^\s@]+@[^\s@]+$/.test(item.value)&&item.value.split('@')[1].toLowerCase()===domain&&
-   item.sources?.some(source=>safeUrl(source.uri)));
-  if(!name||!contact||existing.names.has(companyKey(name)))continue;
-  const evidence=[industry,match.title,match.description].filter(Boolean).join(' ');
-  const criteria=[
-   ['segmento',4,includes(evidence,filters.segment)],['região',3,includes(evidence,filters.region)],
-   ['porte',2,includes(evidence,filters.size)],['cargo-alvo',1,includes(evidence,filters.role)]
-  ];
-  const confirmed=criteria.filter(([, ,fits])=>fits);
-  const unknown=criteria.filter(([, ,fits])=>!fits);
-  const fit=confirmed.reduce((score,[,weight])=>score+weight,0);
-  const justification=[
-   confirmed.length?'Indícios: '+confirmed.map(([label])=>label).join(', ')+'.':'Sem indícios textuais dos critérios.',
-   unknown.length?'A confirmar: '+unknown.map(([label])=>label).join(', ')+'.':''
-  ].filter(Boolean).join(' ');
-  prospects.push({
-   name,domain,site:safeUrl(match.url).origin,industry:industry||'A confirmar',
-   email:contact.value,contactSource:safeUrl(contact.sources.find(source=>safeUrl(source.uri)).uri).href,
-   discoverySource:safeUrl(match.url).href,
-   pageTitle:typeof match.title==='string'?match.title.replace(/<[^>]*>/g,'').trim().slice(0,120):'',fit,justification
-  });
- }
- return prospects;
-}
-
 function saveProspects(prospects){
  return tx(()=>{
   const day=today();
   const existing=existingContacts();
-  const used=get('SELECT count(*) AS total FROM outbound_prospects WHERE day=?',day).total;
-  let added=0;
+  const used=leadUsage(day);
+  const added=[];
   for(const prospect of prospects){
-   if(used+added>=leadLimit())break;
+   if(used+added.length>=leadLimit())break;
    const key=companyKey(prospect.name);
-   if(existing.names.has(key)||existing.domains.has(prospect.domain))continue;
+   if(!key||existing.names.has(key)||existing.domains.has(prospect.domain))continue;
    const id=randomUUID();
-   const fact=prospect.fact|| (prospect.pageTitle
-    ? `Encontrei a página “${prospect.pageTitle}” em ${prospect.domain}.`
-    : `Encontrei a ${prospect.name} pelo site ${prospect.domain}.`);
-   const draft=`Olá, equipe da ${prospect.name}. ${fact} Sou da AM Consultoria e ajudo equipes B2B a organizar o funil e o acompanhamento de propostas. Faz sentido conversar sobre como vocês acompanham as negociações hoje?\n\nSe preferirem não receber contatos comerciais da AM Consultoria, solicitem o descadastro em ${siteBase()}${optOut}${id}.`;
+   const draft=draftBody(prospect)||draftFor(prospect);
    run('INSERT INTO outbound_prospects(id,domain,company_key,data,day) VALUES(?,?,?,?,?)',id,prospect.domain,key,JSON.stringify({...prospect,draft}),day);
    existing.names.add(key);
    existing.domains.add(prospect.domain);
-   added++;
+   added.push(id);
   }
   return added;
  });
 }
 
-function prospectCard(res,row){
- const data=JSON.parse(row.data);
- const status=row.opted_out?'Descadastrado':row.approved_day?'Aprovado para envio manual':'Aguardando aprovação humana';
- const review=row.approved_day?'':res.locals.form(path+'/'+row.id+'/aprovar',button('Aprovar para envio manual'),'');
- return `<article class="panel admin-panel"><h2>${esc(data.name)} · ${data.fit}/10</h2><p>${status}</p>
-  <p>${esc(data.industry)} · ${esc(data.justification)}</p>
-  ${row.opted_out?'':`<p>${esc(data.email)}</p><p><a href="${esc(data.site)}">Site</a> · <a href="${esc(data.discoverySource)}">Fonte da empresa</a> · <a href="${esc(data.contactSource)}">Fonte do contato</a></p>
-  <details><summary>Ver rascunho</summary>${data.draft.split('\n\n').map(line=>`<p>${esc(line)}</p>`).join('')}</details>${review}`}</article>`;
+function submittedProspect(body,prior={}){
+ const parsed=prospectInput.safeParse(body);
+ if(!parsed.success)return null;
+ const {name,site,source,email,channelUrl,contactSource,signal,signalSource,signalVerified,region,industry,role,nextAction,hypothesis,fact,matchReason,justification,draft}=parsed.data;
+ const siteDomain=domainOf(site),sourceDomain=domainOf(source),emailDomain=email.split('@')[1]?.toLowerCase();
+ if(siteDomain&&ignoredDomains.test(siteDomain))return null;
+ const domain=siteDomain||emailDomain||(sourceDomain&&!ignoredDomains.test(sourceDomain)?sourceDomain:'');
+ if(emailDomain&&(ignoredDomains.test(emailDomain)||(siteDomain&&siteDomain!==emailDomain)))return null;
+ if((email||channelUrl)&&!contactSource&&!source)return null;
+ if(signalVerified&&(!signal||!signalSource))return null;
+ const title=name||domain;
+ if(!companyKey(title))return null;
+ return {
+  ...prior,name:title,domain:domain||'manual:'+companyKey(title),industry,region,site,email,channelUrl,fit:undefined,
+  discoverySource:source,contactSource:email||channelUrl?contactSource||source:'',
+  signal:signal||fact,signalSource:signalSource||(fact?source:''),signalVerified:Boolean(signalVerified),
+  matchReason:matchReason||justification,hypothesis,role,nextAction,draft:draftBody({draft}),
+  fitSegment:prior.industry===industry?prior.fitSegment:Boolean(industry&&prior.targetSegment&&companyKey(industry)===companyKey(prior.targetSegment)),
+  fitCity:prior.region===region?prior.fitCity:Boolean(region&&prior.targetRegion&&companyKey(region)===companyKey(prior.targetRegion)),
+ };
 }
 
 export function outbound(app){
@@ -152,80 +118,127 @@ export function outbound(app){
   res.locals.page('Descadastro comercial',`<section><div class="wrap narrow"><h1>Descadastro comercial</h1>${body}</div></section>`);
  });
  app.post(optOut+':id',optOutLimit,(req,res)=>{
-  const result=run("UPDATE outbound_prospects SET opted_out=1,data=json_remove(data,'$.email','$.draft','$.contactSource') WHERE id=?",req.params.id);
-  if(!result.changes)return res.sendStatus(404);
+  const result=run(`UPDATE outbound_prospects SET opted_out=1,followup_day=NULL,revision=revision+1,
+   data=json_remove(data,'$.email','$.draft','$.contactSource','$.channelUrl','$.evidence','$.signal','$.fact','$.signalVerified')
+   WHERE id=? AND opted_out=0`,req.params.id);
+  if(!result.changes&&!get('SELECT id FROM outbound_prospects WHERE id=?',req.params.id))return res.sendStatus(404);
   res.locals.go(optOut+req.params.id);
  });
 }
 
 export function outboundAdmin(app){
+ const selectedRoute=(suffix,handler)=>app.post(path+'/:id/'+suffix,(req,res)=>{
+  const row=parseRow(openProspect(req.params.id));
+  if(!row)return res.sendStatus(404);
+  return handler(req,res,row,message=>res.locals.go(detailUrl(row.id),message));
+ });
  app.get(path,(req,res)=>{
-  const company=req.session.outboundCompany||{};
+  const day=today();
+  const prefill=req.session.outboundCompany||{};
   delete req.session.outboundCompany;
-  const items=all('SELECT * FROM outbound_prospects ORDER BY day DESC,rowid DESC LIMIT 100');
-  const form=configured()?res.locals.form(path,input('segment','Segmento')+input('region','Região')+
-   input('size','Porte')+input('role','Cargo-alvo')+button('Buscar empresas')):'<p class="muted">A busca por segmento e região requer as chaves do Brave Search e do Hunter. A consulta por CNPJ abaixo funciona sem essas chaves.</p>';
-  res.locals.page('Prospecção ativa',`<section class="admin-content"><div class="wrap"><h1>Prospecção ativa</h1>
-   <p>Limites diários de ${leadLimit()} novas empresas e ${approvalLimit()} aprovações para envio manual.</p>${form}
-   <h2>Consultar empresa por CNPJ</h2>
-   <p>A consulta preenche nome e atividade com dados cadastrais públicos.</p>
-   ${res.locals.form(path+'/cnpj',input('cnpj','CNPJ da empresa',company.cnpj)+button('Consultar CNPJ'))}
-   ${company.source?`<p>${company.location?esc(company.location)+' · ':''}<a href="${esc(company.source)}">Fonte cadastral: ${esc(company.sourceName||'BrasilAPI')}</a></p>`:''}
-   <h2>Cadastro gratuito</h2>
-   <p>Encontre uma empresa em uma fonte pública e informe os dados abaixo. O painel prepara o rascunho e verifica duplicatas.</p>
-   ${res.locals.form(path+'/cadastrar',input('name','Empresa',company.name)+input('industry','Segmento',company.industry)+input('site','Site da empresa','','url')+
-    input('email','E-mail corporativo público, como comercial@empresa.com.br','','email')+
-    input('source','Link da página pública que confirma o contato e o detalhe informado','','url')+
-    input('fact','Frase que pode ser usada na primeira mensagem',company.fact)+input('fit','Nota de aderência de 0 a 10','','number')+
-    input('justification','Por que a empresa se encaixa no perfil?')+button('Cadastrar e gerar rascunho'))}
-   <h2>Empresas encontradas</h2>${items.map(row=>prospectCard(res,row)).join('')||'<p>Nenhuma empresa cadastrada pela prospecção.</p>'}</div></section>`);
+  const items=all('SELECT * FROM outbound_prospects ORDER BY day DESC,rowid DESC LIMIT 100').map(parseRow);
+  const selected=typeof req.query.empresa==='string'?parseRow(get('SELECT * FROM outbound_prospects WHERE id=?',req.query.empresa)):null;
+  const history=selected&&!selected.opted_out?all('SELECT day,channel,outcome FROM outbound_contacts WHERE prospect_id=? ORDER BY day DESC,rowid DESC LIMIT 30',selected.id):[];
+  const queue=all(`SELECT * FROM outbound_prospects p WHERE opted_out=0 AND (followup_day IS NOT NULL OR (
+   approved_day IS NOT NULL AND (coalesce(json_extract(data,'$.email'),'')<>'' OR coalesce(json_extract(data,'$.channelUrl'),'')<>'')
+   AND NOT EXISTS(SELECT 1 FROM outbound_contacts c WHERE c.prospect_id=p.id)))`).map(parseRow);
+  const stats=get(`SELECT count(*) AS contacts,count(CASE WHEN outcome IN ('respondeu','diagnostico','sem_interesse') THEN 1 END) AS replies,
+   count(CASE WHEN outcome='diagnostico' THEN 1 END) AS diagnoses FROM outbound_contacts WHERE day=?`,day);
+  res.locals.page('Prospecção ativa',renderOutbound(res,{path,prefill,items,selected,history,queue,stats,day,
+   filters:req.session.outboundFilters||{},searchStatus:req.session.outboundLastSearch,
+   available:searchConfigured(),ai:aiConfigured(),leadsLeft:Math.max(0,leadLimit()-leadUsage(day)),
+   approvalsLeft:Math.max(0,approvalLimit()-approvalUsage(day)),draftBody,consentFooter,detailUrl,entry:randomUUID()}));
  });
  app.post(path+'/cnpj',cnpjLimit,async(req,res)=>{
   const raw=typeof req.body.cnpj==='string'?req.body.cnpj.trim().slice(0,300):'';
   const found=await lookupCnpj(raw);
-  if(found.status!=='found'){
-   req.session.outboundCompany={cnpj:raw};
-   return res.locals.go(path,cnpjMessages[found.status]);
-  }
-  const {location,source,sourceName}=found;
-  const name=found.name.slice(0,100),industry=found.industry.slice(0,100);
-  req.session.outboundCompany={cnpj:raw,name,industry,location,source,sourceName,
-   fact:location?`Vi que a ${name} está cadastrada em ${location}.`:''};
-  return res.locals.go(path,'Dados preenchidos. Confira o cadastro e acrescente o site e o contato comercial.');
+  req.session.outboundCompany=found.status==='found'?{...found,cnpj:raw,region:found.location}:{cnpj:raw};
+  return res.locals.go(path+'#cadastro-prospeccao',found.status==='found'?'Dados preenchidos. Confira a empresa e informe o canal comercial quando disponível.':cnpjMessages[found.status]);
  });
  app.post(path+'/cadastrar',(req,res)=>{
-  const parsed=manualProspect.safeParse(req.body);
-  if(!parsed.success)return res.locals.go(path,'Confira o site, a fonte pública, o e-mail corporativo e a nota de 0 a 10.');
-  const {site,email,source,...data}=parsed.data;
-  const domain=domainOf(site);
-  if(ignoredDomains.test(domain)||email.split('@')[1].toLowerCase()!==domain)
-   return res.locals.go(path,'Use um e-mail corporativo genérico do mesmo domínio do site da empresa.');
-  const publicSource=safeUrl(source).href;
-  const added=saveProspects([{...data,domain,site:safeUrl(site).origin,email,discoverySource:publicSource,contactSource:publicSource}]);
-  res.locals.go(path,added?'Empresa cadastrada. Rascunho aguardando aprovação humana.':
-   'O limite diário foi atingido ou a empresa já consta na base ou na lista de descadastro.');
+  const filters=req.session.outboundFilters;
+  const prospect=submittedProspect(req.body,{targetSegment:filters?.segment,targetRegion:filters?.region});
+  if(!prospect)return res.locals.go(path+'#cadastro-prospeccao','Informe a empresa ou uma fonte identificável. Confira o canal publicado, a fonte e os campos preenchidos.');
+  const [id]=saveProspects([prospect]);
+  if(!id)return res.locals.go(path+'#cadastro-prospeccao','O limite diário foi atingido ou a empresa já consta na base ou na lista de descadastro.');
+  return res.locals.go(detailUrl(id),'Empresa cadastrada. Confira a ficha ou solicite a qualificação com IA.');
  });
  app.post(path,searchLimit,async(req,res)=>{
   const parsed=profile.safeParse(req.body);
-  if(!parsed.success)return res.locals.go(path,'Preencha segmento, região, porte e cargo-alvo, com até 100 caracteres cada.');
-  if(!configured())return res.locals.go(path,'Configure as chaves do Brave Search e do Hunter.');
-  const used=get('SELECT count(*) AS total FROM outbound_prospects WHERE day=?',today()).total;
-  if(used>=leadLimit())return res.locals.go(path,'O limite diário de novas empresas foi atingido.');
+  if(!parsed.success)return res.locals.go(path,'Preencha segmento e cidade/UF, com até 100 caracteres cada.');
+  req.session.outboundFilters=parsed.data;
+  delete req.session.outboundLastSearch;
+  if(!searchConfigured())return res.locals.go(path+'#cadastro-prospeccao','Busca automática indisponível. Cadastre uma empresa ou informe o endereço da fonte.');
+  const available=leadLimit()-leadUsage(today());
+  if(available<=0)return res.locals.go(path,'O limite diário de novas empresas foi atingido.');
   try{
-   const matches=await discover(parsed.data,Math.min(leadLimit()-used,8),existingContacts());
-   const inserted=saveProspects(matches);
-   return res.locals.go(path,inserted?`${inserted} empresa(s) adicionada(s) para revisão.`:'Nenhuma empresa nova com contato corporativo público foi confirmada nesta busca.');
+   const {prospects,found}=await discover(parsed.data,Math.min(available,8),existingContacts());
+   const prepared=await qualify(prospects);
+   const ids=saveProspects(prepared.prospects);
+   req.session.outboundLastSearch={found,added:ids.length,manual:ids.length>0&&!prepared.ai,ids};
+   return res.locals.go(ids.length?detailUrl(ids[0]):path+'#resultados',ids.length?'Busca concluída. Confira as fichas antes de aprovar.':'Busca concluída sem novas empresas para cadastrar.');
   }catch{
-   return res.locals.go(path,'Não foi possível concluir a busca. Confira as chaves e cotas do Brave Search e do Hunter.');
+   return res.locals.go(path+'#cadastro-prospeccao','A busca automática está indisponível. Cadastre uma empresa ou informe o endereço da fonte.');
   }
  });
- app.post(path+'/:id/aprovar',(req,res)=>{
+ selectedRoute('editar',(req,res,row,go)=>{
+  const fields=submittedProspect(req.body,row.data);
+  if(!fields)return go('Confira os dados. A hipótese deve ser uma pergunta e o sinal confirmado precisa de uma fonte.');
+  if(String(row.revision)!==req.body.revision)return go('A ficha mudou em outra aba. Confira a versão atual e salve novamente.');
+  const revised=tx(()=>{
+   const existing=existingContacts(row.id);
+   if(existing.domains.has(fields.domain)||existing.names.has(companyKey(fields.name)))return false;
+   const draft=fields.draft||draftFor(fields);
+   const keepsApproval=draft===draftBody(row.data)&&fields.email===(row.data.email||'')&&fields.channelUrl===(row.data.channelUrl||'');
+   return run(`UPDATE outbound_prospects SET data=?,domain=?,company_key=?,approved_day=?,revision=revision+1
+    WHERE id=? AND revision=? AND opted_out=0`,JSON.stringify({...fields,draft}),
+    fields.domain,companyKey(fields.name),keepsApproval?row.approved_day:null,row.id,row.revision).changes;
+  });
+  return go(revised?'Ficha salva.':'A ficha não foi salva. Confira se a empresa já existe ou se a ficha foi atualizada.');
+ });
+ app.post(path+'/:id/qualificar',qualifyLimit,async(req,res)=>{
+  const row=parseRow(openProspect(req.params.id));
+  if(!row)return res.sendStatus(404);
+  const go=message=>res.locals.go(detailUrl(row.id),message);
+  if(String(row.revision)!==req.body.revision)return go('A ficha mudou em outra aba. Confira a versão atual.');
+  const result=await qualify([row.data]);
+  if(!result.ai)return go('A IA está indisponível. Você pode preencher a ficha e o rascunho manualmente.');
+  const data=result.prospects[0];
+  const draft=draftFor(data);
+  const changed=run('UPDATE outbound_prospects SET data=?,approved_day=?,revision=revision+1 WHERE id=? AND revision=? AND opted_out=0',
+   JSON.stringify({...data,draft}),draft===draftBody(row.data)?row.approved_day:null,row.id,row.revision).changes;
+  return go(changed?'Sugestões geradas. Revise a ficha e o rascunho.':'A ficha mudou durante a qualificação. Confira a versão atual.');
+ });
+ selectedRoute('aprovar',(req,res,row,go)=>{
+  if(String(row.revision)!==req.body.revision)return go('A ficha mudou. Revise o rascunho atual antes de aprovar.');
+  if(!row.data.draft||!(row.data.email||row.data.channelUrl))return go('Preencha um rascunho e um canal comercial publicado para aprovar.');
   const result=tx(()=>{
    const day=today();
-   if(get('SELECT count(*) AS total FROM outbound_prospects WHERE approved_day=?',day).total>=approvalLimit())return 'Limite diário de aprovações atingido.';
-   const changed=run('UPDATE outbound_prospects SET approved_day=? WHERE id=? AND approved_day IS NULL AND opted_out=0',day,req.params.id);
-   return changed.changes?'Rascunho aprovado para envio manual.':'O rascunho já foi aprovado ou não está disponível.';
+   if(approvalUsage(day)>=approvalLimit())return 'Limite diário de aprovações atingido.';
+   const changed=run('UPDATE outbound_prospects SET approved_day=? WHERE id=? AND revision=? AND approved_day IS NULL AND opted_out=0',day,row.id,row.revision);
+   if(!changed.changes)return 'O rascunho já foi aprovado ou não está disponível.';
+   run('INSERT INTO outbound_approvals(prospect_id,day,revision) VALUES (?,?,?)',row.id,day,row.revision);
+   return 'Rascunho aprovado para envio manual.';
   });
-  res.locals.go(path,result);
+  return go(result);
+ });
+ selectedRoute('retorno',(req,res,row,go)=>{
+  const day=req.body.day;
+  if(typeof day!=='string'||!dateOK(day)||day<today())return go('Informe uma data de retorno a partir de hoje.');
+  const changed=run('UPDATE outbound_prospects SET followup_day=? WHERE id=? AND opted_out=0',day,row.id).changes;
+  return go(changed?'Retorno agendado.':'A empresa está indisponível.');
+ });
+ selectedRoute('contato',(req,res,row,go)=>{
+  const parsed=contactInput.safeParse(req.body);
+  if(!parsed.success||parsed.data.day>today())return go('Informe uma data válida, o canal e o resultado do contato.');
+  const {entry,day,channel,outcome}=parsed.data;
+  const inserted=tx(()=>{
+   if(!openProspect(row.id))return false;
+   if(!run('INSERT INTO outbound_contacts(id,prospect_id,day,channel,outcome,actor) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
+    entry,row.id,day,channel,outcome,req.user.email).changes)return false;
+   run('UPDATE outbound_prospects SET followup_day=NULL WHERE id=? AND followup_day<=?',row.id,day);
+   return true;
+  });
+  return go(inserted?'Contato registrado.':'Este contato já foi registrado ou a empresa está indisponível.');
  });
 }

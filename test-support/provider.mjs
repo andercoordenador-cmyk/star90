@@ -48,7 +48,7 @@ globalThis.fetch=async (resource,options={})=>{
  if(url.hostname==='api.search.brave.com'){
   return json({web:{results:[
    {url:'https://prospect.example/servicos',title:'Manutenção industrial em Curitiba',description:'Empresa de médio porte'},
-   {url:'https://prospect.example/outra',title:'Duplicata'},
+   {url:'https://prospect.example/contato',title:'Contato da mesma empresa'},
    {url:'https://already.example/servicos',title:'Empresa da fila'}
   ]}});
  }
@@ -70,6 +70,15 @@ globalThis.fetch=async (resource,options={})=>{
  }
  if(url.hostname==='api.openai.com'){
   const params=JSON.parse(options.body);
+  if(params.text?.format?.name==='outbound_qualification'){
+   const input=JSON.parse(params.input);
+   if(params.store!==false||!params.text.format.strict||input.some(item=>'email' in item||'phone' in item))return json({},400);
+   try{if(JSON.parse(readFileSync(process.env.TEST_PROVIDER_STATE,'utf8')).outboundUnavailable)return json({},429);}catch{}
+   return json({output:[{content:[{type:'output_text',text:JSON.stringify({items:input.map(item=>({
+    index:item.index,matchReason:'A fonte menciona manutenção industrial.',hypothesis:'Como vocês acompanham os retornos de propostas?',
+    role:'Gestor comercial',nextAction:'Propor uma conversa de diagnóstico.',question:'retornos'
+   }))})}]}]});
+  }
   let chatRateLimited=false;
   try{chatRateLimited=JSON.parse(readFileSync(process.env.TEST_PROVIDER_STATE,'utf8')).chatRateLimited;}catch{}
   if(chatRateLimited&&params.instructions?.includes('Você atende visitantes da AM Consultoria')){
