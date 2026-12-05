@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {createServer} from 'node:net';
 import {generateKeyPairSync,randomUUID,verify} from 'node:crypto';
-import {metrics,milestone} from '../method.js';
+import {metrics,milestone,today} from '../method.js';
 
 test('calcula denominadores, mediana e marcos',()=>{
  const values=metrics({total:40,missing:18,ages:[17,4,12,8],won:9,lost:11});
@@ -159,43 +159,79 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match((await admin(companyCrm)).html,/Ganha → Proposta/);
  assert.equal((await publicSite('/admin/prospeccao')).location,'/entrar');
  const prospectsPath='/admin/prospeccao';
- assert.equal((await admin(prospectsPath+'/cnpj',{cnpj:'00.000.000/0001-91'})).location,prospectsPath);
- const cnpjResult=await admin(prospectsPath);
+ const lookup=await admin(prospectsPath+'/cnpj',{cnpj:'00.000.000/0001-91'});
+ assert.equal(lookup.location,prospectsPath+'#cadastro-prospeccao');
+ const cnpjResult=await admin(lookup.location);
  assert.match(cnpjResult.html,/name="cnpj"[^>]*value="00\.000\.000\/0001-91"/);
  assert.match(cnpjResult.html,/Fonte cadastral: CNPJ\.ws/);
  assert.match(cnpjResult.html,/name="name"[^>]*value="Empresa Cadastral Teste S\.A\."/);
  assert.match(cnpjResult.html,/name="industry"[^>]*value="Atividade de teste"/);
- assert.equal((await admin(prospectsPath+'/cnpj',{cnpj:'44.760.307/0001-66'})).location,prospectsPath);
- const blockedCnpj=await admin(prospectsPath);
+ const blocked=await admin(prospectsPath+'/cnpj',{cnpj:'44.760.307/0001-66'});
+ const blockedCnpj=await admin(blocked.location);
  assert.match(blockedCnpj.html,/A consulta de CNPJ está indisponível/);
  assert.match(blockedCnpj.html,/name="cnpj"[^>]*value="44\.760\.307\/0001-66"/);
  assert.match(blockedCnpj.html,/name="name"[^>]*value=""/);
  const registration=await admin('/admin/empresas/cnpj',{cnpj:'00.000.000/0001-91'});
  assert.match((await admin(registration.location)).html,/name="legalName"[^>]*value="Empresa Cadastral Teste S\.A\."/);
- const icp={segment:'Manutenção industrial',region:'Curitiba',size:'médio porte',role:'diretor comercial'};
- await admin(prospectsPath);
- assert.equal((await admin(prospectsPath,icp)).status,303);
- const prospects=await admin(prospectsPath);
+ const icp={segment:'Manutenção industrial',region:'Curitiba'};
+ const prospectSearch=await admin(prospectsPath,icp);
+ assert.equal(prospectSearch.status,303);
+ const prospects=await admin(prospectSearch.location);
  assert.match(prospects.html,/Indústria Exemplo · 9\/10/);
  assert.match(prospects.html,/Aguardando aprovação humana/);
  assert.match(prospects.html,/comercial@prospect.example/);
- assert.doesNotMatch(prospects.html,/Empresa Teste|fulano@/);
+ assert.match(prospects.html,/Como vocês acompanham os retornos de propostas\?/);
+ assert.match(prospects.html,/Anderson \| AM Consultoria/);
+ assert.doesNotMatch(prospects.html,/name="name"[^>]*value="Empresa Teste"|fulano@/);
+ assert.match(prospects.html,/3 resultados da busca. 1 nova empresa salva/);
  const approval=prospects.html.match(/action="(\/admin\/prospeccao\/[^"]+\/aprovar)"/)[1];
- const unsubscribe=prospects.html.match(/https?:\/\/[^< ]+(\/prospeccao\/descadastro\/[a-f0-9-]+)/)[1];
- assert.equal((await admin(prospectsPath,icp)).status,303);
- assert.equal(((await admin(prospectsPath)).html.match(/Aguardando aprovação humana/g)||[]).length,1);
- assert.equal((await admin(approval,{})).status,303);
- assert.match((await admin(prospectsPath)).html,/Aprovado para envio manual/);
+ const prospectAction=approval.slice(0,-'/aprovar'.length);
+ const unsubscribe=prospects.html.match(/(\/prospeccao\/descadastro\/[a-f0-9-]+)/)[1];
+ await Promise.all([admin(prospectsPath,icp),admin(prospectsPath,icp)]);
+ assert.equal(((await admin(prospectsPath)).html.match(/Indústria Exemplo ·/g)||[]).length,1);
+ const edit={
+  revision:'0',name:'Indústria Exemplo',industry:'Manutenção industrial',region:'Curitiba',site:'https://prospect.example/',
+  email:'comercial@prospect.example',source:'https://prospect.example/servicos',contactSource:'https://prospect.example/contato',
+  signal:'Nova unidade no município',signalSource:'https://prospect.example/nova-unidade',signalVerified:'1',
+  hypothesis:'Como podemos ajudar no retorno às propostas?',draft:'Olá! Vi a nova unidade. Podemos agendar um diagnóstico? Anderson, da AM Consultoria.'
+ };
+ assert.match((await admin((await admin(prospectAction+'/editar',edit)).location)).html,/Fonte conferida.*Olá! Vi a nova unidade/s);
+ assert.match((await admin((await admin(approval,{revision:'0'})).location)).html,/A ficha mudou/);
+ assert.equal((await admin(approval,{revision:'1'})).status,303);
+ const approved=await admin(prospectSearch.location);
+ assert.match(approved.html,/Aprovado para envio manual.*Copiar rascunho/s);
+ assert.match(approved.html,/Abordagens registradas<\/dt><dd>0/);
+ assert.match(approved.html,/Primeiro contato[^<]*<span[^>]*>\(1\)/);
+ const scheduled=await admin(prospectAction+'/retorno',{day:today()});
+ assert.match((await admin(scheduled.location)).html,/Retorno agendado.*Retornos do dia[^<]*<span[^>]*>\(1\)/s);
+ const event={entry:randomUUID(),day:today(),channel:'email',outcome:'diagnostico'};
+ assert.equal((await admin(prospectAction+'/contato',event)).status,303);
+ assert.equal((await admin(prospectAction+'/contato',event)).status,303);
+ const contacted=await admin(prospectSearch.location);
+ assert.match(contacted.html,/Abordagens registradas<\/dt><dd>1<\/dd>.*Respostas<\/dt><dd>1<\/dd>.*Diagnósticos agendados<\/dt><dd>1/s);
+ assert.match(contacted.html,/Retornos do dia[^<]*<span[^>]*>\(0\)/);
  assert.equal((await publicSite(unsubscribe)).status,200);
  assert.equal((await publicSite(unsubscribe,{})).status,303);
- const removed=await admin(prospectsPath);
+ const removed=await admin(prospectSearch.location);
  assert.match(removed.html,/Descadastrado/);
  assert.doesNotMatch(removed.html,/comercial@prospect.example/);
- const manual={name:'Empresa Gratuita',industry:'Manutenção',site:'https://manual.example',email:'contato@manual.example',source:'https://manual.example/contato',fact:'Vi que vocês atuam com manutenção industrial.',fit:'8',justification:'Atua no segmento escolhido.'};
- assert.equal((await admin(prospectsPath+'/cadastrar',manual)).status,303);
- const manualPage=await admin(prospectsPath);
- assert.match(manualPage.html,/Empresa Gratuita · 8\/10/);
- assert.match(manualPage.html,/Vi que vocês atuam com manutenção industrial/);
+ const manual={name:'Empresa Gratuita',industry:'Manutenção',site:'https://manual.example',email:'contato@manual.example',
+  source:'https://manual.example/contato',signal:'Nova unidade em análise',signalSource:'https://manual.example/novidades',
+  matchReason:'Atua no segmento escolhido.'};
+ const manualSave=await admin(prospectsPath+'/cadastrar',manual);
+ assert.equal(manualSave.status,303);
+ const manualPage=await admin(manualSave.location);
+ assert.match(manualPage.html,/Empresa Gratuita · 3\/10/);
+ assert.match(manualPage.html,/Nova unidade em análise/);
+ const manualId=new URL(manualSave.location,base).searchParams.get('empresa');
+ await writeFile(state,JSON.stringify({outboundUnavailable:true}));
+ const unavailable=await admin(prospectsPath+'/'+manualId+'/qualificar',{revision:'0'});
+ assert.match((await admin(unavailable.location)).html,/IA está indisponível/);
+ await writeFile(state,'{}');
+ const cap=await admin(prospectsPath+'/'+manualId+'/aprovar',{revision:'0'});
+ assert.match((await admin(cap.location)).html,/Limite diário de aprovações atingido/);
+ const extra=await admin(prospectsPath+'/cadastrar',{source:'https://extra.example/sobre'});
+ assert.match((await admin(extra.location)).html,/O limite diário foi atingido/);
  const taxPath='/admin/financeiro/tributos';
  assert.doesNotMatch((await admin('/admin/financeiro')).html,/Análise tributária|financeiro\/tributos/);
  assert.equal((await admin(taxPath)).status,404);

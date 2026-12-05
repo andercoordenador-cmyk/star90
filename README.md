@@ -139,13 +139,11 @@ O widget está em `/` e `/metodo`. Edite `knowledge/comercial.md` com informaç�
 
 ### Prospecção ativa
 
-Em **Operacional → Prospecção**, informe segmento, região, porte e cargo-alvo e clique em **Buscar empresas**. A busca roda sob demanda. Configure `BRAVE_SEARCH_API_KEY` e `HUNTER_API_KEY` em **Environment** no Render ou no `.env` local. As consultas usam as APIs oficiais. Confira as permissões de armazenamento e uso dos dados no plano contratado para cada serviço.
+Em **Operacional → Prospecção**, informe segmento e cidade/UF e clique em **Buscar e qualificar com IA**. Configure `BRAVE_SEARCH_API_KEY` para a busca automática e `OPENAI_API_KEY` para sugestões de qualificação. `OPENAI_MODEL` usa `gpt-4.1-mini` por padrão. `HUNTER_API_KEY` é opcional e complementa a busca com e-mails comerciais publicados. As chaves ficam em **Environment** no Render ou no `.env` local.
 
-O módulo compara nomes e domínios com as empresas e solicitações da STAR 90, registra as fontes e aceita apenas caixas corporativas genéricas com uma fonte pública. A nota é baseada em indícios textuais da busca, sem estimar porte ou titular do cargo na ausência de evidência. O descadastro remove o e-mail e o rascunho e mantém o domínio bloqueado para nova captação. Configure `APP_URL` se o site usar um domínio público diferente do Render.
+A consulta por CNPJ e o cadastro manual funcionam sem chaves. Para qualificar com uma fonte manual, informe o endereço e, quando possível, o trecho que sustenta o sinal comercial. A ficha conserva a fonte, e a abertura do rascunho só cita o sinal após a conferência da equipe. O descadastro retira o canal da fila e conserva o bloqueio de duplicatas. Configure `APP_URL` se o site usar um domínio público diferente do Render para gerar os links de descadastro.
 
-`OUTBOUND_DAILY_LEADS` limita novos registros e `OUTBOUND_DAILY_SENDS` limita aprovações para envio manual. O módulo não tem transporte de mensagens, então o limite de aprovação não controla envios feitos fora do painel. O CRM adotado é a fila interna. Use `npm test` para testar com Brave e Hunter simulados.
-
-O **Cadastro gratuito** funciona sem chaves de API. Informe o site, um e-mail corporativo genérico, o link da fonte pública, um detalhe para personalizar e a nota de aderência. O mesmo fluxo de deduplicação, aprovação e descadastro vale para esses registros.
+Os limites diários são 15 empresas e 5 aprovações, com possibilidade de redução em `OUTBOUND_DAILY_LEADS` e `OUTBOUND_DAILY_SENDS`. Alterar o rascunho ou o canal exige nova aprovação e mantém a contagem das aprovações anteriores. A equipe copia o rascunho aprovado, envia pelo canal de sua escolha e registra o contato separadamente. O painel reúne retornos vencidos, retornos do dia e primeiras abordagens prontas. Os indicadores do dia usam o fuso de São Paulo. Use `npm test` para validar com os provedores simulados.
 
 ### Backup e recuperação do banco de produção
 
