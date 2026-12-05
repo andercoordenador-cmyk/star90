@@ -187,7 +187,8 @@ export function outboundAdmin(app){
    const {prospects,found,source,month}=fromCatalog||await discover(parsed.data,count,existing);
    const prepared=fromCatalog?{prospects,ai:false}:await qualify(prospects);
    const ids=saveProspects(prepared.prospects);
-   req.session.outboundLastSearch={found,added:ids.length,manual:ids.length>0&&!prepared.ai,ids,source,month};
+   req.session.outboundLastSearch={found,added:ids.length,ids,source,month,aiUnavailable:!fromCatalog&&ids.length>0&&!prepared.ai};
+   if(fromCatalog)return res.locals.go(path+'#resultados');
    return res.locals.go(ids.length?detailUrl(ids[0]):path+'#resultados',ids.length?'Busca concluída. Confira as fichas antes de aprovar.':'Busca concluída sem novas empresas para cadastrar.');
   }catch{
    return res.locals.go(path+'#cadastro-prospeccao','A busca automática está indisponível. Cadastre uma empresa ou informe o endereço da fonte.');

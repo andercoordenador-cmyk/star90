@@ -22,22 +22,39 @@ function fields(data){
   ${optional('contactSource','URL onde o contato foi publicado',data.contactSource,'url')}</div>`;
 }
 
+function shortcuts(query){
+ return `<div class="inline">
+  <a data-outbound-google href="https://www.google.com/${query?'search?q='+encodeURIComponent(query):''}" target="_blank" rel="noopener noreferrer">Buscar no Google</a>
+  <a data-outbound-maps href="https://www.google.com/maps${query?'/search/?api=1&amp;query='+encodeURIComponent(query):''}" target="_blank" rel="noopener noreferrer">Abrir Google Maps</a></div>`;
+}
+const searchFields=filters=>`<div class="outbound-fields"><label>Segmento<input name="segment" list="outbound-segments" value="${esc(filters.segment)}" maxlength="100" required></label>
+ <label>Cidade/UF<input name="region" placeholder="Ex. Curitiba/PR" value="${esc(filters.region)}" maxlength="100" required></label></div>
+ <datalist id="outbound-segments"><option value="Distribuidoras de refrigeração"><option value="Distribuidoras técnicas"><option value="Serviços B2B"></datalist>`;
+
 function finder(res,context){
- const {path,filters,prefill,available,webSearch,searchStatus,leadsLeft,coverage}=context;
- const query=[filters.segment,filters.region].filter(Boolean).join(' ');
+ const {path,filters,prefill,available,webSearch,leadsLeft,coverage}=context;
+ const single=!webSearch&&coverage?.sections.length===1?coverage.sections[0]:null;
+ const region=single?single.city+'/'+single.state:'';
+ const progress='<p class="outbound-progress" data-outbound-progress role="status" hidden><progress aria-label="Busca em andamento"></progress> Buscando empresas…</p>';
+ const limitNotice=!leadsLeft?'<p class="muted">Você atingiu o limite de cadastros de hoje. As empresas já salvas continuam disponíveis.</p>':'';
  const cnpjResult=prefill.source?`<p>${link(prefill.source,'Fonte cadastral: '+prefill.sourceName)}</p>`:'';
+ const search=single
+  ?res.locals.form(path,`<h3>${esc(single.segment)} em ${esc(region)}</h3>
+    <p>Adicione empresas à sua fila. Depois, escolha uma empresa para conferir o canal comercial e preparar a abordagem.</p>
+    <p class="muted">Base da Receita Federal de ${esc(coverage.month)}</p>
+    ${hidden('segment',single.segment)}${hidden('region',region)}
+    <button class="button" type="submit"${leadsLeft?'':' disabled'}>Buscar empresas na base</button>${progress}${limitNotice}`,'panel outbound-search')
+  :res.locals.form(path,`${searchFields(filters)}
+    <div class="inline"><button class="button" type="submit"${available&&leadsLeft?'':' disabled'}>${coverage&&!webSearch?'Buscar na base de CNPJs':'Buscar e qualificar com IA'}</button>
+    ${shortcuts([filters.segment,filters.region].filter(Boolean).join(' '))}</div>${progress}
+    ${coverage?`<details><summary>Cobertura da base de CNPJs · ${esc(coverage.month)}</summary><ul class="list">${coverage.sections.map(row=>`<li><button class="link" type="button" data-catalog-segment="${esc(row.segment)}" data-catalog-region="${esc(row.city)}/${esc(row.state)}">${esc(row.segment)} · ${esc(row.city)}/${esc(row.state)}</button></li>`).join('')}</ul></details>`:''}
+    ${available?'':'<p class="muted">Use os atalhos para encontrar empresas e cadastre as que quiser analisar.</p>'}${limitNotice}`,'panel outbound-search');
  return `<section aria-labelledby="outbound-find">
   <h2 id="outbound-find">Encontrar empresas</h2>
-  ${res.locals.form(path,`<div class="outbound-fields"><label>Segmento<input name="segment" list="outbound-segments" value="${esc(filters.segment)}" maxlength="100" required></label>
-   <datalist id="outbound-segments"><option value="Distribuidoras de refrigeração"><option value="Distribuidoras técnicas"><option value="Serviços B2B"></datalist>
-   <label>Cidade/UF<input name="region" placeholder="Ex. Curitiba/PR" value="${esc(filters.region)}" maxlength="100" required></label></div>
-   <div class="inline"><button class="button" type="submit"${available&&leadsLeft?'':' disabled'}>${coverage&&!webSearch?'Buscar na base de CNPJs':'Buscar e qualificar com IA'}</button>
-   <a data-outbound-google href="https://www.google.com/${query?'search?q='+encodeURIComponent(query):''}" target="_blank" rel="noopener noreferrer">Buscar no Google</a>
-   <a data-outbound-maps href="https://www.google.com/maps${query?'/search/?api=1&amp;query='+encodeURIComponent(query):''}" target="_blank" rel="noopener noreferrer">Abrir Google Maps</a></div>
-   <p class="outbound-progress" data-outbound-progress role="status" hidden><progress aria-label="Busca e qualificação em andamento"></progress> Buscando empresas e preparando as fichas…</p>
-   ${coverage?`<details open><summary>Cobertura da base de CNPJs · ${esc(coverage.month)}</summary><ul class="list">${coverage.sections.map(row=>`<li><button class="link" type="button" data-catalog-segment="${esc(row.segment)}" data-catalog-region="${esc(row.city)}/${esc(row.state)}">${esc(row.segment)} · ${esc(row.city)}/${esc(row.state)}</button></li>`).join('')}</ul></details>`:''}
-   ${available?'':'<p class="muted">A busca automática precisa de um recorte da base de CNPJs ou de um provedor de busca configurado. Você pode cadastrar a empresa abaixo.</p>'}
-   ${!leadsLeft?'<p class="muted">O limite diário de novas empresas foi atingido.</p>':''}`,'panel outbound-search')}
+  ${search}
+  ${single?`<details class="panel" data-outbound-web-links><summary>Pesquisar outro segmento ou cidade no Google</summary>
+    <p class="muted">Use o Google ou o Maps para pesquisar fora da cobertura. Depois, adicione a empresa pelo cadastro manual.</p>
+    ${searchFields({})}${shortcuts('')}</details>`:''}
   <details class="panel" id="cadastro-prospeccao"${prefill.cnpj?' open':''}>
    <summary>Cadastro manual e consulta por CNPJ</summary>
    <h3>Consultar por CNPJ</h3>
@@ -47,9 +64,7 @@ function finder(res,context){
    <p class="muted">Cole um link público ou informe o nome. Um trecho da fonte ajuda a IA a qualificar a empresa. Registre o canal comercial publicado na fonte.</p>
    ${res.locals.form(path+'/cadastrar',(prefill.source&&prefill.cnpj?hidden('cnpj',prefill.cnpj):'')+fields(prefill)+area('signal','Trecho da fonte ou sinal observado',prefill.signal,false)+optional('signalSource','URL do sinal',prefill.signalSource,'url')+button('Salvar e abrir ficha'),'')}
   </details>
-  <div id="resultados">${searchStatus?`<p class="notice" role="status">${searchStatus.found} ${searchStatus.found===1?'resultado':'resultados'} da busca. ${searchStatus.added} ${searchStatus.added===1?'nova empresa salva':'novas empresas salvas'}.
-   ${searchStatus.source?`Base ${esc(searchStatus.source)} · ${esc(searchStatus.month)}.`:''}
-   ${searchStatus.manual?'Algumas fichas aguardam revisão ou qualificação manual.':''}</p>`:''}</div>
+
  </section>`;
 }
 
@@ -57,16 +72,22 @@ function list(context){
  const {selected,items,detailUrl,searchStatus}=context;
  const recent=new Set(searchStatus?.ids||[]);
  const ordered=[...items].sort((a,b)=>Number(recent.has(b.id))-Number(recent.has(a.id))||priority(b.data).score-priority(a.data).score);
- return `<section class="panel outbound-list" aria-labelledby="outbound-results"><h3 id="outbound-results">Empresas encontradas</h3>
-  ${ordered.length?`<ul>${ordered.map(row=>`<li><a href="${esc(detailUrl(row.id))}"${row.id===selected?.id?' aria-current="true"':''}>
-   <strong>${esc(row.data.name)} · ${row.data.fit??priority(row.data).score}/10</strong>
-   <span>${row.opted_out?'Descadastrado':row.approved_day?'Aprovado para envio manual':'Aguardando aprovação humana'}</span></a></li>`).join('')}</ul>`:
-   '<p class="muted">As empresas salvas aparecerão aqui.</p>'}</section>`;
+ const status=searchStatus?`<p class="notice" role="status" id="outbound-search-summary">${searchStatus.added
+  ?`${searchStatus.found} ${searchStatus.found===1?'resultado':'resultados'} da busca. ${searchStatus.added} ${searchStatus.added===1?'nova empresa salva':'novas empresas salvas'}.`
+  :'Nenhuma empresa nova foi adicionada.'}
+  ${searchStatus.source?`Base ${esc(searchStatus.source)} · ${esc(searchStatus.month)}.`:''}
+  ${searchStatus.aiUnavailable?'Você pode qualificar as empresas manualmente.':''}</p>`:'';
+ return `<section class="panel outbound-list" id="resultados" tabindex="-1" aria-labelledby="outbound-results"${status?' aria-describedby="outbound-search-summary"':''}>
+  <h3 id="outbound-results">Empresas para analisar</h3>${status}
+  ${ordered.length?`<p class="muted">Escolha uma empresa para abrir a ficha.</p><ul>${ordered.map(row=>`<li><a href="${esc(detailUrl(row.id))}"${row.id===selected?.id?' aria-current="true"':''}>
+   <strong>${esc(row.data.name)}${row.data.registryMonth?'':' · '+(row.data.fit??priority(row.data).score)+'/10'}</strong>
+   <span>${row.opted_out?'Descadastrado':row.approved_day?'Aprovado para envio manual':row.data.registryMonth&&!row.data.email&&!row.data.channelUrl?'Canal comercial a confirmar':'Aguardando aprovação humana'}</span></a></li>`).join('')}</ul>`:
+   '<p class="muted">Após a primeira busca ou cadastro manual, as empresas aparecerão aqui.</p>'}</section>`;
 }
 
 function qualification(res,context){
  const {path,selected,history,day,entry,approvalsLeft,ai,draftBody,consentFooter}=context;
- if(!selected)return '<div class="panel" id="qualificar"><p>Selecione uma empresa para consultar e editar a ficha.</p></div>';
+ if(!selected)return '';
  const row=selected,data=row.data,action=path+'/'+encodeURIComponent(row.id);
  if(row.opted_out)return `<div class="panel" id="qualificar"><h3>${esc(data.name)}</h3><p>Descadastrado. O contato foi retirado da fila.</p></div>`;
  const revision=hidden('revision',row.revision);
@@ -134,10 +155,10 @@ function contacts({queue,day,stats,detailUrl}){
 }
 
 export function renderOutbound(res,context){
- return `<link rel="stylesheet" href="/outbound.css?v=1"><script src="/outbound.js?v=2" defer></script>
+ return `<link rel="stylesheet" href="/outbound.css?v=2"><script src="/outbound.js?v=3" defer></script>
   <section class="admin-content"><div class="wrap outbound-workspace"><h1>Prospecção ativa</h1>
-   <dl class="outbound-metrics"><div><dt>Novas empresas disponíveis hoje</dt><dd>${context.leadsLeft}</dd></div>
-    <div><dt>Aprovações disponíveis hoje</dt><dd>${context.approvalsLeft}</dd></div></dl>
+   <dl class="outbound-metrics"><div><dt>Cadastros restantes hoje</dt><dd>${context.leadsLeft}</dd></div>
+    <div><dt>Aprovações de mensagens restantes hoje</dt><dd>${context.approvalsLeft}</dd></div></dl>
    ${finder(res,context)}
    <section aria-labelledby="outbound-qualify"><h2 id="outbound-qualify">Qualificar oportunidade</h2>
     <div class="outbound-grid">${list(context)}${qualification(res,context)}</div></section>
