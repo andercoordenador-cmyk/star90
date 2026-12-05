@@ -9,6 +9,8 @@ import {cnpjMessages,lookupCnpj,normalizeCnpj} from './cnpj-lookup.js';
 import {catalogCoverage,cnpjRoot,discoverCnpj,suggestedCnpjContact} from './outbound-cnpj-catalog.js';
 import {aiConfigured,companyKey,discover,domainOf,ignoredDomains,publicEmail,qualify,safeUrl,searchConfigured} from './outbound-research.js';
 import {renderOutbound,channels,outcomes} from './outbound-view.js';
+import {cadenceAction,cadenceFor,cadencePanel,cancelOutboundCadence,changeQueuedDraft,markOutboundResponse,optOutFooter,parseCadenceSchedule,startCadence} from './outbound-cadence.js';
+import {cadenceStatus} from './outbound-cadence-view.js';
 
 const path='/admin/prospeccao';
 const optOut='/prospeccao/descadastro/';
@@ -37,8 +39,7 @@ const approvalUsage=day=>get('SELECT count(*) AS total FROM outbound_approvals W
 const openProspect=id=>get('SELECT * FROM outbound_prospects WHERE id=? AND opted_out=0',id);
 const parseRow=row=>row&&{...row,data:JSON.parse(row.data)};
 const detailUrl=id=>path+'?empresa='+encodeURIComponent(id)+'#qualificar';
-const originalSite=()=>safeUrl(process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000')?.origin;
-const consentFooter=id=>'Se preferirem não receber contatos da AM Consultoria, solicitem o descadastro em '+originalSite()+optOut+id+'.';
+const consentFooter=optOutFooter;
 const draftQuestions={
  propostas:'Podemos marcar uma conversa breve para entender como vocês acompanham as propostas?',
  retornos:'Faz sentido marcar um diagnóstico rápido sobre a rotina de retorno das propostas?',
@@ -125,10 +126,17 @@ export function outbound(app){
   res.locals.page('Descadastro comercial',`<section><div class="wrap narrow"><h1>Descadastro comercial</h1>${body}</div></section>`);
  });
  app.post(optOut+':id',optOutLimit,(req,res)=>{
-  const result=run(`UPDATE outbound_prospects SET opted_out=1,followup_day=NULL,revision=revision+1,
+  const found=tx(()=>{
+   const target=get('SELECT opted_out,data FROM outbound_prospects WHERE id=?',req.params.id);
+   if(!target)return false;
+   if(target.opted_out)return true;
+   cancelOutboundCadence(req.params.id,JSON.parse(target.data).email);
+   run(`UPDATE outbound_prospects SET opted_out=1,followup_day=NULL,revision=revision+1,
    data=json_remove(data,'$.email','$.draft','$.contactSource','$.channelUrl','$.evidence','$.signal','$.fact','$.signalVerified')
    WHERE id=? AND opted_out=0`,req.params.id);
-  if(!result.changes&&!get('SELECT id FROM outbound_prospects WHERE id=?',req.params.id))return res.sendStatus(404);
+   return true;
+  });
+  if(!found)return res.sendStatus(404);
   res.locals.go(optOut+req.params.id);
  });
 }
@@ -144,18 +152,24 @@ export function outboundAdmin(app){
   const day=today();
   const prefill=req.session.outboundCompany||{};
   delete req.session.outboundCompany;
-  const items=all('SELECT * FROM outbound_prospects ORDER BY day DESC,rowid DESC LIMIT 100').map(parseRow);
+  const items=all(`SELECT p.*,c.status AS cadence_status FROM outbound_prospects p LEFT JOIN outbound_cadences c ON c.prospect_id=p.id
+   ORDER BY p.day DESC,p.rowid DESC LIMIT 100`).map(parseRow);
   const selected=typeof req.query.empresa==='string'?parseRow(get('SELECT * FROM outbound_prospects WHERE id=?',req.query.empresa)):null;
   const history=selected&&!selected.opted_out?all('SELECT day,channel,outcome FROM outbound_contacts WHERE prospect_id=? ORDER BY day DESC,rowid DESC LIMIT 30',selected.id):[];
   const queue=all(`SELECT * FROM outbound_prospects p WHERE opted_out=0 AND (followup_day IS NOT NULL OR (
+   NOT EXISTS(SELECT 1 FROM outbound_cadences a WHERE a.prospect_id=p.id) AND
    approved_day IS NOT NULL AND (coalesce(json_extract(data,'$.email'),'')<>'' OR coalesce(json_extract(data,'$.channelUrl'),'')<>'')
    AND NOT EXISTS(SELECT 1 FROM outbound_contacts c WHERE c.prospect_id=p.id)))`).map(parseRow);
-  const stats=get(`SELECT count(*) AS contacts,count(CASE WHEN outcome IN ('respondeu','diagnostico','sem_interesse') THEN 1 END) AS replies,
+  const stats=get(`SELECT count(CASE WHEN id NOT LIKE 'reply:%' THEN 1 END) AS contacts,count(CASE WHEN outcome IN ('respondeu','diagnostico','sem_interesse') THEN 1 END) AS replies,
    count(CASE WHEN outcome='diagnostico' THEN 1 END) AS diagnoses FROM outbound_contacts WHERE day=?`,day);
-  res.locals.page('Prospecção ativa',renderOutbound(res,{path,prefill,items,selected,history,queue,stats,day,
+  res.locals.page('Prospecção ativa',renderOutbound(res,{path,prefill,items,selected,history,queue,stats,day,delivery:selected&&!selected.opted_out?cadencePanel(selected.id):null,
    filters:req.session.outboundFilters||{},searchStatus:req.session.outboundLastSearch,coverage,
    available:Boolean(coverage||searchConfigured()),webSearch:searchConfigured(),ai:aiConfigured(),leadsLeft:Math.max(0,leadLimit()-leadUsage(day)),
    approvalsLeft:Math.max(0,approvalLimit()-approvalUsage(day)),draftBody,consentFooter,detailUrl,entry:randomUUID()}));
+ });
+ app.get(path+'/:id/status-cadencia',(req,res)=>{
+  if(!openProspect(req.params.id))return res.sendStatus(404);
+  return res.type('html').send(cadenceStatus(res,path+'/'+encodeURIComponent(req.params.id),cadencePanel(req.params.id)));
  });
  app.post(path+'/cnpj',cnpjLimit,async(req,res)=>{
   const raw=typeof req.body.cnpj==='string'?req.body.cnpj.trim().slice(0,300):'';
@@ -197,18 +211,25 @@ export function outboundAdmin(app){
  selectedRoute('canal-publicado',(req,res,row,go)=>{
   const channel=suggestedCnpjContact(row.data.cnpj);
   if(!channel||row.data.email||row.data.channelUrl)return go('Confira o canal comercial na ficha.');
+  const draft=typeof req.body.draft==='string'?req.body.draft.trim():draftBody(row.data);
+  if(draft.length>1500)return go('O rascunho pode ter até 1.500 caracteres.');
+  if(req.body.revision!==undefined&&String(row.revision)!==req.body.revision)return go('A ficha mudou. Confira o canal e o rascunho atuais.');
   const changed=run('UPDATE outbound_prospects SET data=?,approved_day=NULL,revision=revision+1 WHERE id=? AND revision=? AND opted_out=0',
-   JSON.stringify({...row.data,channelUrl:channel,contactSource:channel}),row.id,row.revision).changes;
+   JSON.stringify({...row.data,channelUrl:channel,contactSource:channel,draft:draft||draftBody(row.data)}),row.id,row.revision).changes;
   return go(changed?'Canal comercial salvo. Agora você pode revisar e aprovar o rascunho.':'A ficha mudou. Confira o canal atual.');
  });
  selectedRoute('editar',(req,res,row,go)=>{
   const fields=submittedProspect(req.body,row.data);
   if(!fields)return go('Confira os dados. A hipótese deve ser uma pergunta e o sinal confirmado precisa de uma fonte.');
   if(String(row.revision)!==req.body.revision)return go('A ficha mudou em outra aba. Confira a versão atual e salve novamente.');
+  const campaign=cadenceFor(row.id);
+  if(campaign&&['pending','active','paused'].includes(campaign.status)&&
+   (fields.email!==(row.data.email||'')||fields.channelUrl!==(row.data.channelUrl||'')))return go('Encerre a cadência atual antes de trocar o destinatário ou o canal.');
   const revised=tx(()=>{
    const existing=existingContacts(row.id);
    if(existing.domains.has(fields.domain)||existing.names.has(companyKey(fields.name)))return false;
-   const draft=fields.draft||draftFor(fields);
+   const draft=fields.draft||draftBody(row.data)||draftFor(fields);
+   if(draft!==draftBody(row.data)&&!changeQueuedDraft(row.id,draft))return false;
    const keepsApproval=draft===draftBody(row.data)&&fields.email===(row.data.email||'')&&fields.channelUrl===(row.data.channelUrl||'');
    return run(`UPDATE outbound_prospects SET data=?,domain=?,company_key=?,approved_day=?,revision=revision+1
     WHERE id=? AND revision=? AND opted_out=0`,JSON.stringify({...fields,draft}),
@@ -216,11 +237,56 @@ export function outboundAdmin(app){
   });
   return go(revised?'Ficha salva.':'A ficha não foi salva. Confira se a empresa já existe ou se a ficha foi atualizada.');
  });
+ selectedRoute('canal',(req,res,row,go)=>{
+  if(String(row.revision)!==req.body.revision)return go('A ficha mudou. Confira o canal atual.');
+  if(cadenceFor(row.id))return go('Confira o canal no histórico da cadência.');
+  const parsed=prospectInput.pick({email:true,channelUrl:true,contactSource:true,draft:true}).safeParse(req.body);
+  if(!parsed.success)return go('Confira o rascunho, o e-mail corporativo e os endereços informados.');
+  const {email,channelUrl,contactSource,draft}=parsed.data;
+  const domain=email.split('@')[1]?.toLowerCase(),site=domainOf(row.data.site);
+  if((!email&&!channelUrl)||!contactSource||domain&&(ignoredDomains.test(domain)||(site&&site!==domain)))
+   return go('Informe um canal comercial da empresa e a página onde ele foi publicado.');
+  run('UPDATE outbound_prospects SET data=?,approved_day=NULL,revision=revision+1 WHERE id=? AND revision=? AND opted_out=0',
+   JSON.stringify({...row.data,email,channelUrl,contactSource,draft:draft||draftBody(row.data)}),row.id,row.revision);
+  return go('Canal comercial e rascunho salvos.');
+ });
+ selectedRoute('rascunho',(req,res,row,go)=>{
+  const draft=typeof req.body.draft==='string'?req.body.draft.trim():'';
+  if(!draft||draft.length>1500)return go('Informe um rascunho de até 1.500 caracteres.');
+  if(String(row.revision)!==req.body.revision)return go('A ficha mudou. Confira a versão atual.');
+  const saved=tx(()=>{
+   if(get('SELECT revision FROM outbound_prospects WHERE id=? AND opted_out=0',row.id)?.revision!==row.revision)return false;
+   if(!changeQueuedDraft(row.id,draft))return false;
+   return run('UPDATE outbound_prospects SET data=?,approved_day=?,revision=revision+1 WHERE id=? AND revision=? AND opted_out=0',
+    JSON.stringify({...row.data,draft}),draft===draftBody(row.data)?row.approved_day:null,row.id,row.revision).changes;
+  });
+  return go(saved?'Rascunho salvo.':'A mensagem em processamento mantém o texto revisado antes do envio.');
+ });
+ selectedRoute('iniciar-cadencia',(req,res,row,go)=>{
+  const body=req.body;
+  const schedule=parseCadenceSchedule(body);
+  const draft=typeof body.draft==='string'?body.draft.trim():'';
+  const consent=typeof body.consent==='string'?body.consent.trim():'';
+  if(!schedule)return go('Informe dois prazos crescentes entre 1 e 30 dias úteis e um horário entre 9h e 17h.');
+  if(!draft||draft.length>1500)return go('Informe um rascunho de até 1.500 caracteres.');
+  if(!['email','manual'].includes(body.mode)||consent.length>500)return go('Confira o canal e a autorização.');
+  if(body.mode==='manual'&&(body.confirmed!=='yes'||(!row.data.email&&!Object.hasOwn(channels,body.channel))))
+   return go('Confirme o envio manual e selecione o canal usado.');
+  return go(startCadence(row.id,{draft,consent,schedule,mode:body.mode,channel:body.channel,revision:body.revision,actor:req.user.email},(current,day)=>{
+   if(current.approved_day&&draft===draftBody(JSON.parse(current.data)))return true;
+   if(approvalUsage(day)>=approvalLimit())return false;
+   run('UPDATE outbound_prospects SET approved_day=? WHERE id=?',day,current.id);
+   run('INSERT INTO outbound_approvals(prospect_id,day,revision) VALUES (?,?,?) ON CONFLICT DO NOTHING',current.id,day,current.revision);
+   return true;
+  }));
+ });
+ selectedRoute('cadencia',(req,res,row,go)=>go(cadenceAction(row.id,req.body.action,req.user.email)));
  app.post(path+'/:id/qualificar',qualifyLimit,async(req,res)=>{
   const row=parseRow(openProspect(req.params.id));
   if(!row)return res.sendStatus(404);
   const go=message=>res.locals.go(detailUrl(row.id),message);
   if(String(row.revision)!==req.body.revision)return go('A ficha mudou em outra aba. Confira a versão atual.');
+  if(['pending','active','paused'].includes(cadenceFor(row.id)?.status))return go('A cadência atual usa o histórico das mensagens confirmadas.');
   const result=await qualify([row.data]);
   if(!result.ai)return go('A IA está indisponível. Você pode preencher a ficha e o rascunho manualmente.');
   const data=result.prospects[0];
@@ -243,6 +309,7 @@ export function outboundAdmin(app){
   return go(result);
  });
  selectedRoute('retorno',(req,res,row,go)=>{
+  if(cadenceFor(row.id))return go('Use os controles da cadência para acompanhar o próximo retorno.');
   const day=req.body.day;
   if(typeof day!=='string'||!dateOK(day)||day<today())return go('Informe uma data de retorno a partir de hoje.');
   const changed=run('UPDATE outbound_prospects SET followup_day=? WHERE id=? AND opted_out=0',day,row.id).changes;
@@ -257,6 +324,7 @@ export function outboundAdmin(app){
    if(!run('INSERT INTO outbound_contacts(id,prospect_id,day,channel,outcome,actor) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
     entry,row.id,day,channel,outcome,req.user.email).changes)return false;
    run('UPDATE outbound_prospects SET followup_day=NULL WHERE id=? AND followup_day<=?',row.id,day);
+   if(outcome!=='sem_resposta')markOutboundResponse(row.id);
    return true;
   });
   return go(inserted?'Contato registrado.':'Este contato já foi registrado ou a empresa está indisponível.');

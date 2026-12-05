@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import {processIntakeAi} from './intake-ai.js';
 import {syncITFlowSupport} from './itflow-support.js';
+import {drainOutboundCadence} from './outbound-cadence.js';
 import {all,get,run,read,list,save,enqueue,tx} from './db.js';
 import {today,milestone,dayDiff,localDate} from './method.js';
 const smtp=process.env.SMTP_URL&&nodemailer.createTransport(process.env.SMTP_URL,{connectionTimeout:10000,socketTimeout:15000});
@@ -108,6 +109,7 @@ export async function tick(){
   run('DELETE FROM tokens WHERE expires<?',Date.now());
   run("UPDATE jobs SET data='{}' WHERE kind IN ('invite','reset') AND status='failed' AND next<?",Date.now()-72*3600000);
   await syncITFlowSupport();
+  await drainOutboundCadence();
  }finally{working=false;}
 }
 export function startWorker(){

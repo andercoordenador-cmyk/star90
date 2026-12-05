@@ -2,6 +2,7 @@ import {area,button,esc,input} from './view.js';
 import {localDate} from './method.js';
 import {priority,safeUrl} from './outbound-research.js';
 import {suggestedCnpjContact} from './outbound-cnpj-catalog.js';
+import {renderCadence} from './outbound-cadence-view.js';
 
 export const channels={email:'E-mail',whatsapp:'WhatsApp',telefone:'Telefone',formulario:'Formulário',outro:'Outro'};
 export const outcomes={sem_resposta:'Sem resposta',respondeu:'Respondeu',diagnostico:'Diagnóstico agendado',sem_interesse:'Sem interesse'};
@@ -73,7 +74,7 @@ function list(context){
  const {selected,items,detailUrl,searchStatus}=context;
  const recent=new Set(searchStatus?.ids||[]);
  const hasChannel=row=>!row.opted_out&&Boolean(row.data.email||row.data.channelUrl||suggestedCnpjContact(row.data.cnpj));
- const ordered=[...items].sort((a,b)=>Number(hasChannel(b))-Number(hasChannel(a))||Number(recent.has(b.id))-Number(recent.has(a.id))||priority(b.data).score-priority(a.data).score);
+ const ordered=[...items].sort((a,b)=>Number(b.cadence_status==='replied')-Number(a.cadence_status==='replied')||Number(hasChannel(b))-Number(hasChannel(a))||Number(recent.has(b.id))-Number(recent.has(a.id))||priority(b.data).score-priority(a.data).score);
  const status=searchStatus?`<p class="notice" role="status" id="outbound-search-summary">${searchStatus.added
   ?`${searchStatus.found} ${searchStatus.found===1?'resultado':'resultados'} da busca. ${searchStatus.added} ${searchStatus.added===1?'nova empresa salva':'novas empresas salvas'}.`
   :'Nenhuma empresa nova foi adicionada.'}
@@ -83,12 +84,12 @@ function list(context){
   <h3 id="outbound-results">Empresas para analisar</h3>${status}
   ${ordered.length?`<p class="muted">Escolha uma empresa para abrir a ficha.</p><ul>${ordered.map(row=>`<li><a href="${esc(detailUrl(row.id))}"${row.id===selected?.id?' aria-current="true"':''}>
    <strong>${esc(row.data.name)}${row.data.registryMonth?'':' · '+(row.data.fit??priority(row.data).score)+'/10'}</strong>
-   <span>${row.opted_out?'Descadastrado':row.approved_day?'Aprovado para envio manual':row.data.registryMonth?hasChannel(row)?'Canal comercial disponível':'Canal comercial a confirmar':'Aguardando aprovação humana'}</span></a></li>`).join('')}</ul>`:
+   <span>${row.opted_out?'Descadastrado':row.cadence_status==='replied'?'Respondeu':row.cadence_status?'Cadência registrada':row.approved_day?'Aprovado para envio manual':row.data.registryMonth?hasChannel(row)?'Canal comercial disponível':'Canal comercial a confirmar':'Aguardando aprovação humana'}</span></a></li>`).join('')}</ul>`:
    '<p class="muted">Após a primeira busca ou cadastro manual, as empresas aparecerão aqui.</p>'}</section>`;
 }
 
 function qualification(res,context){
- const {path,selected,history,day,entry,approvalsLeft,ai,draftBody,consentFooter}=context;
+ const {path,selected,history,day,entry,approvalsLeft,ai,draftBody,consentFooter,delivery}=context;
  if(!selected)return '';
  const row=selected,data=row.data,action=path+'/'+encodeURIComponent(row.id);
  if(row.opted_out)return `<div class="panel" id="qualificar"><h3>${esc(data.name)}</h3><p>Descadastrado. O contato foi retirado da fila.</p></div>`;
@@ -101,7 +102,6 @@ function qualification(res,context){
     <div class="inline">${link('https://www.google.com/search?'+search,'Pesquisar contato da empresa')}<a href="#outbound-channel">Adicionar canal à ficha</a></div>`}</section>`;
  const revision=hidden('revision',row.revision);
  const body=draftBody(data);
- const draft=body?body+'\n\n'+consentFooter(row.id):'';
  const signalStatus=data.signal?data.signalVerified?'Fonte conferida':'A confirmar na fonte':'A confirmar';
  const note=data.evidence?`<section class="outbound-evidence"><h4>Trecho do resultado da busca</h4><p>${esc(data.evidence)}</p></section>`:'';
  const summary=`<div class="outbound-summary">
@@ -114,27 +114,22 @@ function qualification(res,context){
    <div><dt>Canal comercial</dt><dd>${contactChannel(data)}</dd></div><div><dt>Sinal observado</dt><dd>${signalStatus}</dd></div></dl>
   <p class="inline">${link(data.site,'Site')}${link(data.discoverySource,'Fonte da empresa')}${link(data.contactSource,'Fonte do contato')}${link(data.signalSource,'Fonte do sinal')}</p>
   ${note}</div>${channelHelp}`;
- const editor=`<details open><summary>Editar ficha e rascunho</summary>
+ const editor=`<details open><summary>Editar ficha</summary>
   ${res.locals.form(action+'/editar',revision+fields(data,'outbound-channel')+area('matchReason','Motivo da aderência',data.matchReason||data.justification,false)+
    area('signal','Sinal observado',data.signal||data.fact,false)+optional('signalSource','URL da fonte do sinal',data.signalSource,'url')+
    `<label class="check"><input type="checkbox" name="signalVerified" value="1"${data.signalVerified?' checked':''}>Conferi o sinal na fonte</label>`+
    optional('hypothesis','Hipótese comercial em forma de pergunta',data.hypothesis)+optional('role','Cargo do decisor a procurar',data.role)+
-   optional('nextAction','Próxima ação',data.nextAction)+area('draft','Rascunho de primeiro contato',body,false)+
+   optional('nextAction','Próxima ação',data.nextAction)+
    '<p class="muted">Alterar o rascunho ou o canal exige nova aprovação. O link de descadastro é incluído na cópia.</p>'+button('Salvar ficha'),'')}</details>`;
  const generate=ai?res.locals.form(action+'/qualificar',revision+button(data.registryMonth?'Gerar sugestões com OpenAI':'Gerar sugestões com IA'),'outbound-ai-form'):
   '<p class="muted">IA indisponível. Você pode preencher a ficha e o rascunho manualmente.</p>';
- const review=`<details${row.approved_day?' open':''}><summary>Ver rascunho</summary>
-  ${draft?`<textarea id="outbound-copy" aria-label="Rascunho para envio manual" readonly rows="7">${esc(draft)}</textarea>`:'<p>A confirmar. Preencha o rascunho na ficha.</p>'}
-  ${row.approved_day?`<p>Aprovado para envio manual</p><button class="button" type="button" data-copy="outbound-copy"
-   data-copy-success="Rascunho copiado." data-copy-failure="Selecione e copie a mensagem no campo acima.">Copiar rascunho</button><p role="status"></p>`:
-   res.locals.form(action+'/aprovar',revision+`<button class="button"${draft&&(data.email||data.channelUrl)&&approvalsLeft?'':' disabled'}>Aprovar para envio manual</button>`,'')}
-  ${!hasChannel?'<p><a href="#encontrar-canal">Encontre e salve o canal comercial para aprovar.</a></p>':''}</details>`;
+ const review=renderCadence(res,{row,action,delivery,body,footer:consentFooter(row.id),approvalsLeft,channels});
  const followup=`<section class="panel"><h3>Contato e retorno</h3>
   ${row.followup_day?`<p>Retorno agendado para ${localDate(row.followup_day)}.</p>`:''}
   <div class="outbound-fields outbound-actions">
   ${res.locals.form(action+'/contato',hidden('entry',entry)+input('day','Data do contato',day,'date')+select('channel','Canal',channels)+
    select('outcome','Resultado',outcomes)+button('Registrar contato'),'')}
-  ${res.locals.form(action+'/retorno',input('day','Data do retorno',row.followup_day||day,'date')+button('Agendar retorno'),'')}
+  ${delivery.row?'':res.locals.form(action+'/retorno',input('day','Data do retorno',row.followup_day||day,'date')+button('Agendar retorno'),'')}
   </div>
   ${history.length?`<h4>Histórico de contatos</h4><ul class="list">${history.map(item=>`<li>${localDate(item.day)} · ${channels[item.channel]} · ${outcomes[item.outcome]}</li>`).join('')}</ul>`:''}</section>`;
  return `<div class="outbound-detail" id="qualificar"><section class="panel">${summary}
@@ -164,7 +159,7 @@ function contacts({queue,day,stats,detailUrl}){
 }
 
 export function renderOutbound(res,context){
- return `<link rel="stylesheet" href="/outbound.css?v=3"><script src="/outbound.js?v=4" defer></script>
+ return `<link rel="stylesheet" href="/outbound.css?v=4"><script src="/outbound.js?v=5" defer></script>
   <section class="admin-content"><div class="wrap outbound-workspace"><h1>Prospecção ativa</h1>
    <dl class="outbound-metrics"><div><dt>Cadastros restantes hoje</dt><dd>${context.leadsLeft}</dd></div>
     <div><dt>Aprovações de mensagens restantes hoje</dt><dd>${context.approvalsLeft}</dd></div></dl>

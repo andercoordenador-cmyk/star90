@@ -30,3 +30,8 @@
 @media (max-width: 550px) {
  .outbound-fields, .outbound-summary dl, .outbound-advice { grid-template-columns: minmax(0, 1fr); }
 }
+.outbound-cadence-state { border-block-start: 1px solid var(--line); margin-block-start: 1rem; padding-block-start: .75rem; }
+.outbound-cadence-state .inline button { min-height: 44px; }
+.outbound-message-review [aria-disabled="true"] { pointer-events: none; opacity: .65; }
+.outbound-cadence-compose textarea { min-height: 9rem; }
+.outbound-cadence-state .document-note { overflow-wrap: anywhere; }
