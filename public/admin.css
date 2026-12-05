@@ -1023,6 +1023,9 @@
 .company-account-summary dd { margin: .15rem 0 0; color: var(--cream); font-weight: 650; overflow-wrap: anywhere; }
 .company-account-indicators { display: grid; gap: 1rem; margin: 1rem 0 .5rem; }
 .company-account-indicators dd { color: var(--company-accent); }
+.nps-indicators { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
+.nps-indicators dd { margin-inline-start: 0; font-size: 1.35rem; font-weight: 700; }
+.nps-comments .document-note { overflow-wrap: anywhere; }
 .company-account-summary meter { display: block; width: 100%; accent-color: var(--company-accent); }
 @media (max-width: 900px) {
   .company-account-summary { grid-template-columns: minmax(0, 1fr); }
