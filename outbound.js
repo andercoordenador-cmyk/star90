@@ -5,7 +5,8 @@ import {all,get,run,tx} from './db.js';
 import {dateOK,today} from './method.js';
 import {defaultWorkspace} from './crm-lead-data.js';
 import {button,esc} from './view.js';
-import {cnpjMessages,lookupCnpj} from './cnpj-lookup.js';
+import {cnpjMessages,lookupCnpj,normalizeCnpj} from './cnpj-lookup.js';
+import {catalogCoverage,cnpjRoot,discoverCnpj} from './outbound-cnpj-catalog.js';
 import {aiConfigured,companyKey,discover,domainOf,ignoredDomains,publicEmail,qualify,safeUrl,searchConfigured} from './outbound-research.js';
 import {renderOutbound,channels,outcomes} from './outbound-view.js';
 
@@ -22,7 +23,7 @@ const prospectInput=z.object({
  email:optional(254).refine(value=>!value||(z.email().safeParse(value).success&&publicEmail.test(value))),channelUrl:publicUrl,contactSource:publicUrl,
  signal:optional(450),signalSource:publicUrl,signalVerified:z.literal('1').optional(),fact:optional(300),
  matchReason:optional(300),justification:optional(300),hypothesis:optional(240).refine(value=>!value||value.endsWith('?')),
- role:optional(100),nextAction:optional(200),draft:optional(1500),revision:optional(16)
+ role:optional(100),nextAction:optional(200),draft:optional(1500),revision:optional(16),cnpj:optional(30)
 });
 const contactInput=z.object({
  entry:z.uuid(),day:z.string().refine(dateOK),
@@ -56,16 +57,19 @@ function draftBody(data){
 function existingContacts(skip=''){
  const domains=new Set();
  const names=new Set(all('SELECT name FROM projects').map(row=>companyKey(row.name)));
+ const cnpjs=new Set(all("SELECT json_extract(data,'$.cnpj') AS cnpj FROM records WHERE kind='companyProfile'").map(row=>cnpjRoot(row.cnpj)).filter(Boolean));
  for(const row of all("SELECT json_extract(data,'$.company') AS company,json_extract(data,'$.email') AS email FROM leads l JOIN crm_lead_pipeline p ON p.lead_id=l.id WHERE p.workspace_id=?",defaultWorkspace)){
   names.add(companyKey(row.company));
   const domain=String(row.email??'').split('@')[1]?.toLowerCase();
   if(domain&&!ignoredDomains.test(domain))domains.add(domain);
  }
- for(const row of all('SELECT domain,company_key FROM outbound_prospects WHERE id<>?',skip)){
+ for(const row of all("SELECT domain,company_key,json_extract(data,'$.cnpj') AS cnpj FROM outbound_prospects WHERE id<>?",skip)){
   domains.add(row.domain);
   names.add(row.company_key);
+  const root=cnpjRoot(row.cnpj);
+  if(root)cnpjs.add(root);
  }
- return {domains,names};
+ return {domains,names,cnpjs};
 }
 function saveProspects(prospects){
  return tx(()=>{
@@ -76,12 +80,14 @@ function saveProspects(prospects){
   for(const prospect of prospects){
    if(used+added.length>=leadLimit())break;
    const key=companyKey(prospect.name);
-   if(!key||existing.names.has(key)||existing.domains.has(prospect.domain))continue;
+   const root=cnpjRoot(prospect.cnpj);
+   if(!key||existing.names.has(key)||existing.domains.has(prospect.domain)||(root&&existing.cnpjs.has(root)))continue;
    const id=randomUUID();
    const draft=draftBody(prospect)||draftFor(prospect);
    run('INSERT INTO outbound_prospects(id,domain,company_key,data,day) VALUES(?,?,?,?,?)',id,prospect.domain,key,JSON.stringify({...prospect,draft}),day);
    existing.names.add(key);
    existing.domains.add(prospect.domain);
+   if(root)existing.cnpjs.add(root);
    added.push(id);
   }
   return added;
@@ -92,6 +98,7 @@ function submittedProspect(body,prior={}){
  const parsed=prospectInput.safeParse(body);
  if(!parsed.success)return null;
  const {name,site,source,email,channelUrl,contactSource,signal,signalSource,signalVerified,region,industry,role,nextAction,hypothesis,fact,matchReason,justification,draft}=parsed.data;
+ const cnpj=prior.cnpj||normalizeCnpj(parsed.data.cnpj);
  const siteDomain=domainOf(site),sourceDomain=domainOf(source),emailDomain=email.split('@')[1]?.toLowerCase();
  if(siteDomain&&ignoredDomains.test(siteDomain))return null;
  const domain=siteDomain||emailDomain||(sourceDomain&&!ignoredDomains.test(sourceDomain)?sourceDomain:'');
@@ -101,7 +108,7 @@ function submittedProspect(body,prior={}){
  const title=name||domain;
  if(!companyKey(title))return null;
  return {
-  ...prior,name:title,domain:domain||'manual:'+companyKey(title),industry,region,site,email,channelUrl,fit:undefined,
+  ...prior,name:title,domain:domain||(cnpj?'cnpj:'+cnpjRoot(cnpj):'manual:'+companyKey(title)),cnpj,industry,region,site,email,channelUrl,fit:undefined,
   discoverySource:source,contactSource:email||channelUrl?contactSource||source:'',
   signal:signal||fact,signalSource:signalSource||(fact?source:''),signalVerified:Boolean(signalVerified),
   matchReason:matchReason||justification,hypothesis,role,nextAction,draft:draftBody({draft}),
@@ -127,6 +134,7 @@ export function outbound(app){
 }
 
 export function outboundAdmin(app){
+ const coverage=catalogCoverage();
  const selectedRoute=(suffix,handler)=>app.post(path+'/:id/'+suffix,(req,res)=>{
   const row=parseRow(openProspect(req.params.id));
   if(!row)return res.sendStatus(404);
@@ -145,8 +153,8 @@ export function outboundAdmin(app){
   const stats=get(`SELECT count(*) AS contacts,count(CASE WHEN outcome IN ('respondeu','diagnostico','sem_interesse') THEN 1 END) AS replies,
    count(CASE WHEN outcome='diagnostico' THEN 1 END) AS diagnoses FROM outbound_contacts WHERE day=?`,day);
   res.locals.page('Prospecção ativa',renderOutbound(res,{path,prefill,items,selected,history,queue,stats,day,
-   filters:req.session.outboundFilters||{},searchStatus:req.session.outboundLastSearch,
-   available:searchConfigured(),ai:aiConfigured(),leadsLeft:Math.max(0,leadLimit()-leadUsage(day)),
+   filters:req.session.outboundFilters||{},searchStatus:req.session.outboundLastSearch,coverage,
+   available:Boolean(coverage||searchConfigured()),webSearch:searchConfigured(),ai:aiConfigured(),leadsLeft:Math.max(0,leadLimit()-leadUsage(day)),
    approvalsLeft:Math.max(0,approvalLimit()-approvalUsage(day)),draftBody,consentFooter,detailUrl,entry:randomUUID()}));
  });
  app.post(path+'/cnpj',cnpjLimit,async(req,res)=>{
@@ -168,14 +176,18 @@ export function outboundAdmin(app){
   if(!parsed.success)return res.locals.go(path,'Preencha segmento e cidade/UF, com até 100 caracteres cada.');
   req.session.outboundFilters=parsed.data;
   delete req.session.outboundLastSearch;
-  if(!searchConfigured())return res.locals.go(path+'#cadastro-prospeccao','Busca automática indisponível. Cadastre uma empresa ou informe o endereço da fonte.');
+  if(!coverage&&!searchConfigured())return res.locals.go(path+'#cadastro-prospeccao','Busca automática indisponível. Cadastre uma empresa ou informe o endereço da fonte.');
   const available=leadLimit()-leadUsage(today());
   if(available<=0)return res.locals.go(path,'O limite diário de novas empresas foi atingido.');
   try{
-   const {prospects,found}=await discover(parsed.data,Math.min(available,8),existingContacts());
-   const prepared=await qualify(prospects);
+   const count=Math.min(available,8);
+   const existing=existingContacts();
+   const fromCatalog=discoverCnpj(parsed.data,count,existing);
+   if(!fromCatalog&&!searchConfigured())return res.locals.go(path+'#cadastro-prospeccao','Este segmento e cidade ainda estão fora da base carregada. Confira a cobertura ou cadastre a empresa manualmente.');
+   const {prospects,found,source,month}=fromCatalog||await discover(parsed.data,count,existing);
+   const prepared=fromCatalog?{prospects,ai:false}:await qualify(prospects);
    const ids=saveProspects(prepared.prospects);
-   req.session.outboundLastSearch={found,added:ids.length,manual:ids.length>0&&!prepared.ai,ids};
+   req.session.outboundLastSearch={found,added:ids.length,manual:ids.length>0&&!prepared.ai,ids,source,month};
    return res.locals.go(ids.length?detailUrl(ids[0]):path+'#resultados',ids.length?'Busca concluída. Confira as fichas antes de aprovar.':'Busca concluída sem novas empresas para cadastrar.');
   }catch{
    return res.locals.go(path+'#cadastro-prospeccao','A busca automática está indisponível. Cadastre uma empresa ou informe o endereço da fonte.');

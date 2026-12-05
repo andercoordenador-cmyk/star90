@@ -1,0 +1,127 @@
+{
+  "month": "2026-11",
+  "sections": [
+    {
+      "segment": "Distribuidoras técnicas",
+      "city": "Curitiba",
+      "state": "PR",
+      "companies": [
+        {
+          "cnpj": "43111677000100",
+          "name": "ALLMAX DISTRIBUICAO",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "10526312000197",
+          "name": "CNF SOLAR",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "31145929000132",
+          "name": "ENERGIA SOLAR ORIGINAL CURITIBA",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "19576052000139",
+          "name": "FATOR SOLAR",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "43644203000123",
+          "name": "FUZETTI EQUIPAMENTOS",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "23157174000168",
+          "name": "GMP SUPRIMENTOS INDUSTRIAIS",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "10825357000162",
+          "name": "GSR BATERIAS",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "77824738000106",
+          "name": "HEXAGON GEOSYSTEMS DO BRASIL",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "04420591000107",
+          "name": "LARSEN MAQUINAS",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "24751995000190",
+          "name": "MAQPASS EMPILHADEIRAS",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "00699759000104",
+          "name": "MIGSOLDA",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "34398705000120",
+          "name": "NOW ENERGY SOLAR",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "31602111000100",
+          "name": "PREMIUM ELEVADORES",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "45075039000106",
+          "name": "PRIMEIRA OPCAO ENERGIA SOLAR",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "45791556000181",
+          "name": "R & F ENERGIA RENOVAVEIS",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "49255130000164",
+          "name": "RAITZ EQUIP. ELEVADORES, ESTEIRA E ESCADAS ROLANTES",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "34920824000100",
+          "name": "SAWIA SOLAR",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "34771934000149",
+          "name": "SHOPPING DAS MAQUINAS",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "62276872000134",
+          "name": "START LASER",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "09911285000197",
+          "name": "THE PECAS EMPILHADEIRAS",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "27350949000178",
+          "name": "TNR SOLAR DO BRASIL PAINEIS SOLARES",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "66011318000186",
+          "name": "VAULTIS INTELIGENCIA EM ARMAZENAGEM SEGURA",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        },
+        {
+          "cnpj": "68178602000177",
+          "name": "ZOE ROBOTICS",
+          "industry": "Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças"
+        }
+      ]
+    }
+  ]
+}

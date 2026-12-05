@@ -2,7 +2,7 @@ const searchForm=document.querySelector('.outbound-search');
 if(searchForm){
  const google=searchForm.querySelector('[data-outbound-google]');
  const maps=searchForm.querySelector('[data-outbound-maps]');
- const submit=searchForm.querySelector('button');
+ const submit=searchForm.querySelector('button[type="submit"]');
  const progress=searchForm.querySelector('[data-outbound-progress]');
  const initiallyDisabled=submit.disabled;
  function updateLinks(){
@@ -12,6 +12,14 @@ if(searchForm){
   maps.href=query?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(query):'https://www.google.com/maps';
  }
  searchForm.addEventListener('input',updateLinks);
+ searchForm.querySelectorAll('[data-catalog-segment]').forEach(option=>{
+  option.addEventListener('click',()=>{
+   searchForm.elements.segment.value=option.dataset.catalogSegment;
+   searchForm.elements.region.value=option.dataset.catalogRegion;
+   updateLinks();
+   if(!submit.disabled)submit.focus();
+  });
+ });
  searchForm.addEventListener('submit',event=>{
   if(submit.disabled){event.preventDefault();return;}
   submit.disabled=true;
