@@ -36,3 +36,9 @@ if(searchForm){
 }
 const shortcuts=document.querySelector('[data-outbound-web-links]');
 shortcuts?.addEventListener('input',()=>updateSearchLinks(shortcuts));
+
+document.querySelector('a[href="#outbound-channel"]')?.addEventListener('click',()=>{
+ const field=document.querySelector('#outbound-channel');
+ field.closest('details').open=true;
+ field.querySelector('input').focus({preventScroll:true});
+});

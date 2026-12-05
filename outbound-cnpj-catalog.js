@@ -1,7 +1,10 @@
 import {readFileSync,statSync} from 'node:fs';
 import {z} from 'zod';
 import {normalizeCnpj} from './cnpj-lookup.js';
-import {companyKey,normalize} from './outbound-research.js';
+import {companyKey,normalize,safeUrl} from './outbound-research.js';
+import publishedChannels from './materials/prospeccao-canais.json' with {type:'json'};
+
+const channelByCnpj=new Map(Object.entries(publishedChannels));
 
 const registry='https://www.gov.br/receitafederal/pt-br/assuntos/orientacao-tributaria/cadastros/consultas/dados-publicos-cnpj';
 const snapshotFile=new URL('./materials/cnpj-catalog.json',import.meta.url);
@@ -31,6 +34,7 @@ export function catalogCoverage(){
  return catalog&&{month:catalog.month,sections:catalog.sections.map(({city,state,segment})=>({city,state,segment}))};
 }
 export const cnpjRoot=value=>normalizeCnpj(value).slice(0,8);
+export const suggestedCnpjContact=value=>safeUrl(channelByCnpj.get(normalizeCnpj(value)))?.href||'';
 
 export function discoverCnpj(filters,count,existing){
  if(!catalog)return null;
@@ -44,7 +48,8 @@ export function discoverCnpj(filters,count,existing){
  const names=new Set(existing.names),roots=new Set(existing.cnpjs),prospects=[];
  let found=0;
  for(const section of sections){
-  for(const company of section.companies){
+  const ordered=[...section.companies].sort((a,b)=>Number(Boolean(suggestedCnpjContact(b.cnpj)))-Number(Boolean(suggestedCnpjContact(a.cnpj))));
+  for(const company of ordered){
    const root=cnpjRoot(company.cnpj),key=companyKey(company.name);
    if(!root||!key||names.has(key)||roots.has(root))continue;
    roots.add(root);

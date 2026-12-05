@@ -1,6 +1,7 @@
 import {area,button,esc,input} from './view.js';
 import {localDate} from './method.js';
 import {priority,safeUrl} from './outbound-research.js';
+import {suggestedCnpjContact} from './outbound-cnpj-catalog.js';
 
 export const channels={email:'E-mail',whatsapp:'WhatsApp',telefone:'Telefone',formulario:'Formulário',outro:'Outro'};
 export const outcomes={sem_resposta:'Sem resposta',respondeu:'Respondeu',diagnostico:'Diagnóstico agendado',sem_interesse:'Sem interesse'};
@@ -12,12 +13,12 @@ const select=(name,label,choices)=>`<label>${esc(label)}<select name="${esc(name
  <option value="">Selecione</option>${Object.entries(choices).map(([value,text])=>`<option value="${esc(value)}">${esc(text)}</option>`).join('')}</select></label>`;
 const contactChannel=data=>data.email?esc(data.email):link(data.channelUrl,'Abrir canal comercial')||'A confirmar';
 
-function fields(data){
+function fields(data,channelId=''){
  return `<div class="outbound-fields">
   ${optional('name','Empresa',data.name)}${optional('industry','Segmento da empresa',data.industry)}
   ${optional('region','Cidade/UF da empresa',data.region)}${optional('site','Site da empresa',data.site,'url')}
   ${optional('source','URL da fonte pública',data.discoverySource||data.source,'url')}
-  ${optional('email','E-mail comercial publicado',data.email,'email')}
+  <div${channelId?` id="${esc(channelId)}"`:''}>${optional('email','E-mail comercial publicado',data.email,'email')}</div>
   ${optional('channelUrl','Link comercial publicado',data.channelUrl,'url')}
   ${optional('contactSource','URL onde o contato foi publicado',data.contactSource,'url')}</div>`;
 }
@@ -71,7 +72,8 @@ function finder(res,context){
 function list(context){
  const {selected,items,detailUrl,searchStatus}=context;
  const recent=new Set(searchStatus?.ids||[]);
- const ordered=[...items].sort((a,b)=>Number(recent.has(b.id))-Number(recent.has(a.id))||priority(b.data).score-priority(a.data).score);
+ const hasChannel=row=>!row.opted_out&&Boolean(row.data.email||row.data.channelUrl||suggestedCnpjContact(row.data.cnpj));
+ const ordered=[...items].sort((a,b)=>Number(hasChannel(b))-Number(hasChannel(a))||Number(recent.has(b.id))-Number(recent.has(a.id))||priority(b.data).score-priority(a.data).score);
  const status=searchStatus?`<p class="notice" role="status" id="outbound-search-summary">${searchStatus.added
   ?`${searchStatus.found} ${searchStatus.found===1?'resultado':'resultados'} da busca. ${searchStatus.added} ${searchStatus.added===1?'nova empresa salva':'novas empresas salvas'}.`
   :'Nenhuma empresa nova foi adicionada.'}
@@ -81,7 +83,7 @@ function list(context){
   <h3 id="outbound-results">Empresas para analisar</h3>${status}
   ${ordered.length?`<p class="muted">Escolha uma empresa para abrir a ficha.</p><ul>${ordered.map(row=>`<li><a href="${esc(detailUrl(row.id))}"${row.id===selected?.id?' aria-current="true"':''}>
    <strong>${esc(row.data.name)}${row.data.registryMonth?'':' · '+(row.data.fit??priority(row.data).score)+'/10'}</strong>
-   <span>${row.opted_out?'Descadastrado':row.approved_day?'Aprovado para envio manual':row.data.registryMonth&&!row.data.email&&!row.data.channelUrl?'Canal comercial a confirmar':'Aguardando aprovação humana'}</span></a></li>`).join('')}</ul>`:
+   <span>${row.opted_out?'Descadastrado':row.approved_day?'Aprovado para envio manual':row.data.registryMonth?hasChannel(row)?'Canal comercial disponível':'Canal comercial a confirmar':'Aguardando aprovação humana'}</span></a></li>`).join('')}</ul>`:
    '<p class="muted">Após a primeira busca ou cadastro manual, as empresas aparecerão aqui.</p>'}</section>`;
 }
 
@@ -90,6 +92,13 @@ function qualification(res,context){
  if(!selected)return '';
  const row=selected,data=row.data,action=path+'/'+encodeURIComponent(row.id);
  if(row.opted_out)return `<div class="panel" id="qualificar"><h3>${esc(data.name)}</h3><p>Descadastrado. O contato foi retirado da fila.</p></div>`;
+ const hasChannel=Boolean(data.email||data.channelUrl);
+ const suggested=hasChannel?'':suggestedCnpjContact(data.cnpj);
+ const search=new URLSearchParams({q:[data.name,data.region,data.cnpj,'contato site oficial'].filter(Boolean).join(' ')});
+ const channelHelp=hasChannel?'':`<section id="encontrar-canal" class="outbound-channel-help"><h4>${suggested?'Canal público encontrado':'Encontre o canal da empresa'}</h4>
+  ${suggested?`<p>${link(suggested,'Ver página oficial de contato')}</p>${res.locals.form(action+'/canal-publicado',button('Usar este canal'),'')}`:
+   `<p>Confira o site da empresa. Se encontrar um formulário, WhatsApp comercial ou e-mail publicado, salve o canal e a fonte na ficha.</p>
+    <div class="inline">${link('https://www.google.com/search?'+search,'Pesquisar contato da empresa')}<a href="#outbound-channel">Adicionar canal à ficha</a></div>`}</section>`;
  const revision=hidden('revision',row.revision);
  const body=draftBody(data);
  const draft=body?body+'\n\n'+consentFooter(row.id):'';
@@ -104,9 +113,9 @@ function qualification(res,context){
    ${data.cnpj?`<div><dt>CNPJ</dt><dd>${esc(data.cnpj)}</dd></div>`:''}
    <div><dt>Canal comercial</dt><dd>${contactChannel(data)}</dd></div><div><dt>Sinal observado</dt><dd>${signalStatus}</dd></div></dl>
   <p class="inline">${link(data.site,'Site')}${link(data.discoverySource,'Fonte da empresa')}${link(data.contactSource,'Fonte do contato')}${link(data.signalSource,'Fonte do sinal')}</p>
-  ${note}</div>`;
+  ${note}</div>${channelHelp}`;
  const editor=`<details open><summary>Editar ficha e rascunho</summary>
-  ${res.locals.form(action+'/editar',revision+fields(data)+area('matchReason','Motivo da aderência',data.matchReason||data.justification,false)+
+  ${res.locals.form(action+'/editar',revision+fields(data,'outbound-channel')+area('matchReason','Motivo da aderência',data.matchReason||data.justification,false)+
    area('signal','Sinal observado',data.signal||data.fact,false)+optional('signalSource','URL da fonte do sinal',data.signalSource,'url')+
    `<label class="check"><input type="checkbox" name="signalVerified" value="1"${data.signalVerified?' checked':''}>Conferi o sinal na fonte</label>`+
    optional('hypothesis','Hipótese comercial em forma de pergunta',data.hypothesis)+optional('role','Cargo do decisor a procurar',data.role)+
@@ -119,7 +128,7 @@ function qualification(res,context){
   ${row.approved_day?`<p>Aprovado para envio manual</p><button class="button" type="button" data-copy="outbound-copy"
    data-copy-success="Rascunho copiado." data-copy-failure="Selecione e copie a mensagem no campo acima.">Copiar rascunho</button><p role="status"></p>`:
    res.locals.form(action+'/aprovar',revision+`<button class="button"${draft&&(data.email||data.channelUrl)&&approvalsLeft?'':' disabled'}>Aprovar para envio manual</button>`,'')}
-  ${!(data.email||data.channelUrl)?'<p class="muted">Informe um canal comercial publicado para aprovar.</p>':''}</details>`;
+  ${!hasChannel?'<p><a href="#encontrar-canal">Encontre e salve o canal comercial para aprovar.</a></p>':''}</details>`;
  const followup=`<section class="panel"><h3>Contato e retorno</h3>
   ${row.followup_day?`<p>Retorno agendado para ${localDate(row.followup_day)}.</p>`:''}
   <div class="outbound-fields outbound-actions">
@@ -155,7 +164,7 @@ function contacts({queue,day,stats,detailUrl}){
 }
 
 export function renderOutbound(res,context){
- return `<link rel="stylesheet" href="/outbound.css?v=2"><script src="/outbound.js?v=3" defer></script>
+ return `<link rel="stylesheet" href="/outbound.css?v=3"><script src="/outbound.js?v=4" defer></script>
   <section class="admin-content"><div class="wrap outbound-workspace"><h1>Prospecção ativa</h1>
    <dl class="outbound-metrics"><div><dt>Cadastros restantes hoje</dt><dd>${context.leadsLeft}</dd></div>
     <div><dt>Aprovações de mensagens restantes hoje</dt><dd>${context.approvalsLeft}</dd></div></dl>

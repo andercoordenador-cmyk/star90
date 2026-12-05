@@ -16,7 +16,7 @@ test('consulta o recorte de CNPJs por segmento e município e exclui empresas j�
     {cnpj:'CC.CCC.CCC/0001-44',name:'Distribuidora Fictícia',industry:'Comércio atacadista de máquinas'}
    ]}
   ]}));
-  const {catalogCoverage,discoverCnpj}=await import('../outbound-cnpj-catalog.js');
+  const {catalogCoverage,discoverCnpj,suggestedCnpjContact}=await import('../outbound-cnpj-catalog.js');
   const existing={names:new Set(['equipamentos ficticios']),cnpjs:new Set()};
   const filters={segment:'Distribuidoras técnicas',region:'Curitiba/PR'};
   assert.equal(catalogCoverage().month,'2026-11');
@@ -30,6 +30,8 @@ test('consulta o recorte de CNPJs por segmento e município e exclui empresas j�
   assert.equal(result.prospects[0].fitCity,true);
   assert.equal(result.prospects[0].email,undefined);
   assert.equal(result.prospects[0].signal,undefined);
+  assert.equal(suggestedCnpjContact('19.576.052/0001-39'),'https://fatorsolar.eco.br/contato/');
+  assert.equal(suggestedCnpjContact('19.576.052/0002-10'),'');
   const next=discoverCnpj(filters,5,{...existing,cnpjs:new Set(['AAAAAAAA'])});
   assert.deepEqual(next.prospects.map(item=>item.name),['Distribuidora Fictícia']);
  }finally{
