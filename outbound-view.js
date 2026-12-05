@@ -23,7 +23,7 @@ function fields(data){
 }
 
 function finder(res,context){
- const {path,filters,prefill,available,searchStatus,leadsLeft}=context;
+ const {path,filters,prefill,available,webSearch,searchStatus,leadsLeft,coverage}=context;
  const query=[filters.segment,filters.region].filter(Boolean).join(' ');
  const cnpjResult=prefill.source?`<p>${link(prefill.source,'Fonte cadastral: '+prefill.sourceName)}</p>`:'';
  return `<section aria-labelledby="outbound-find">
@@ -31,11 +31,12 @@ function finder(res,context){
   ${res.locals.form(path,`<div class="outbound-fields"><label>Segmento<input name="segment" list="outbound-segments" value="${esc(filters.segment)}" maxlength="100" required></label>
    <datalist id="outbound-segments"><option value="Distribuidoras de refrigeração"><option value="Distribuidoras técnicas"><option value="Serviços B2B"></datalist>
    <label>Cidade/UF<input name="region" placeholder="Ex. Curitiba/PR" value="${esc(filters.region)}" maxlength="100" required></label></div>
-   <div class="inline"><button class="button"${available&&leadsLeft?'':' disabled'}>Buscar e qualificar com IA</button>
+   <div class="inline"><button class="button" type="submit"${available&&leadsLeft?'':' disabled'}>${coverage&&!webSearch?'Buscar na base de CNPJs':'Buscar e qualificar com IA'}</button>
    <a data-outbound-google href="https://www.google.com/${query?'search?q='+encodeURIComponent(query):''}" target="_blank" rel="noopener noreferrer">Buscar no Google</a>
    <a data-outbound-maps href="https://www.google.com/maps${query?'/search/?api=1&amp;query='+encodeURIComponent(query):''}" target="_blank" rel="noopener noreferrer">Abrir Google Maps</a></div>
    <p class="outbound-progress" data-outbound-progress role="status" hidden><progress aria-label="Busca e qualificação em andamento"></progress> Buscando empresas e preparando as fichas…</p>
-   ${available?'':'<p class="muted">A busca automática requer a configuração do Brave Search. Use uma fonte pública ou cadastre a empresa abaixo.</p>'}
+   ${coverage?`<details open><summary>Cobertura da base de CNPJs · ${esc(coverage.month)}</summary><ul class="list">${coverage.sections.map(row=>`<li><button class="link" type="button" data-catalog-segment="${esc(row.segment)}" data-catalog-region="${esc(row.city)}/${esc(row.state)}">${esc(row.segment)} · ${esc(row.city)}/${esc(row.state)}</button></li>`).join('')}</ul></details>`:''}
+   ${available?'':'<p class="muted">A busca automática precisa de um recorte da base de CNPJs ou de um provedor de busca configurado. Você pode cadastrar a empresa abaixo.</p>'}
    ${!leadsLeft?'<p class="muted">O limite diário de novas empresas foi atingido.</p>':''}`,'panel outbound-search')}
   <details class="panel" id="cadastro-prospeccao"${prefill.cnpj?' open':''}>
    <summary>Cadastro manual e consulta por CNPJ</summary>
@@ -44,9 +45,10 @@ function finder(res,context){
    ${cnpjResult}
    <h3>Cadastrar empresa ou informar uma fonte</h3>
    <p class="muted">Cole um link público ou informe o nome. Um trecho da fonte ajuda a IA a qualificar a empresa. Registre o canal comercial publicado na fonte.</p>
-   ${res.locals.form(path+'/cadastrar',fields(prefill)+area('signal','Trecho da fonte ou sinal observado',prefill.signal,false)+optional('signalSource','URL do sinal',prefill.signalSource,'url')+button('Salvar e abrir ficha'),'')}
+   ${res.locals.form(path+'/cadastrar',(prefill.source&&prefill.cnpj?hidden('cnpj',prefill.cnpj):'')+fields(prefill)+area('signal','Trecho da fonte ou sinal observado',prefill.signal,false)+optional('signalSource','URL do sinal',prefill.signalSource,'url')+button('Salvar e abrir ficha'),'')}
   </details>
   <div id="resultados">${searchStatus?`<p class="notice" role="status">${searchStatus.found} ${searchStatus.found===1?'resultado':'resultados'} da busca. ${searchStatus.added} ${searchStatus.added===1?'nova empresa salva':'novas empresas salvas'}.
+   ${searchStatus.source?`Base ${esc(searchStatus.source)} · ${esc(searchStatus.month)}.`:''}
    ${searchStatus.manual?'Algumas fichas aguardam revisão ou qualificação manual.':''}</p>`:''}</div>
  </section>`;
 }
@@ -76,7 +78,9 @@ function qualification(res,context){
   <h3>${esc(data.name)}</h3>
   ${data.name===data.domain?'<p class="muted">Nome da empresa a confirmar.</p>':''}
   <p>${esc(priority(data).reason)}</p>
+  ${data.registryMonth?`<p class="muted">Base cadastral da Receita Federal · ${esc(data.registryMonth)}. Confira a oferta da empresa e o canal antes de abordar.</p>`:''}
   <dl><div><dt>Segmento</dt><dd>${unknown(data.industry)}</dd></div><div><dt>Cidade/UF</dt><dd>${unknown(data.region)}</dd></div>
+   ${data.cnpj?`<div><dt>CNPJ</dt><dd>${esc(data.cnpj)}</dd></div>`:''}
    <div><dt>Canal comercial</dt><dd>${contactChannel(data)}</dd></div><div><dt>Sinal observado</dt><dd>${signalStatus}</dd></div></dl>
   <p class="inline">${link(data.site,'Site')}${link(data.discoverySource,'Fonte da empresa')}${link(data.contactSource,'Fonte do contato')}${link(data.signalSource,'Fonte do sinal')}</p>
   ${note}</div>`;
@@ -87,7 +91,7 @@ function qualification(res,context){
    optional('hypothesis','Hipótese comercial em forma de pergunta',data.hypothesis)+optional('role','Cargo do decisor a procurar',data.role)+
    optional('nextAction','Próxima ação',data.nextAction)+area('draft','Rascunho de primeiro contato',body,false)+
    '<p class="muted">Alterar o rascunho ou o canal exige nova aprovação. O link de descadastro é incluído na cópia.</p>'+button('Salvar ficha'),'')}</details>`;
- const generate=ai?res.locals.form(action+'/qualificar',revision+button('Gerar sugestões com IA'),'outbound-ai-form'):
+ const generate=ai?res.locals.form(action+'/qualificar',revision+button(data.registryMonth?'Gerar sugestões com OpenAI':'Gerar sugestões com IA'),'outbound-ai-form'):
   '<p class="muted">IA indisponível. Você pode preencher a ficha e o rascunho manualmente.</p>';
  const review=`<details${row.approved_day?' open':''}><summary>Ver rascunho</summary>
   ${draft?`<textarea id="outbound-copy" aria-label="Rascunho para envio manual" readonly rows="7">${esc(draft)}</textarea>`:'<p>A confirmar. Preencha o rascunho na ficha.</p>'}
@@ -130,7 +134,7 @@ function contacts({queue,day,stats,detailUrl}){
 }
 
 export function renderOutbound(res,context){
- return `<link rel="stylesheet" href="/outbound.css?v=1"><script src="/outbound.js?v=1" defer></script>
+ return `<link rel="stylesheet" href="/outbound.css?v=1"><script src="/outbound.js?v=2" defer></script>
   <section class="admin-content"><div class="wrap outbound-workspace"><h1>Prospecção ativa</h1>
    <dl class="outbound-metrics"><div><dt>Novas empresas disponíveis hoje</dt><dd>${context.leadsLeft}</dd></div>
     <div><dt>Aprovações disponíveis hoje</dt><dd>${context.approvalsLeft}</dd></div></dl>
