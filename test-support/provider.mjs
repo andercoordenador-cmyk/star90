@@ -6,6 +6,12 @@ const upstream=globalThis.fetch;
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
 globalThis.fetch=async (resource,options={})=>{
  const url=new URL(resource);
+ if(url.hostname==='brasilapi.com.br')return json({message:'Serviço temporariamente bloqueado'},403);
+ if(url.hostname==='publica.cnpj.ws'){
+  if(url.pathname!=='/cnpj/00000000000191')return json({message:'Limite temporário'},429);
+  return json({razao_social:'Empresa Cadastral Teste S.A.',estabelecimento:{cnpj:'00000000000191',
+   atividade_principal:{descricao:'Atividade de teste'},cidade:{nome:'Brasília'},estado:{sigla:'DF'}}});
+ }
  if(url.hostname==='api.fathom.ai'){
   if(options.headers['X-Api-Key']!=='test-fathom-key')return json({},401);
   if(url.pathname==='/external/v1/meetings'&&url.searchParams.get('include_action_items')==='true')return json({items:[

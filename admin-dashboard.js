@@ -63,7 +63,7 @@ async function lookupCompany(req,res){
  const raw=text(req.body.cnpj).trim().slice(0,300);
  const result=await lookupCnpj(raw);
  req.session.newCompany=result.status==='found'?result:{cnpj:raw};
- res.locals.go(companyCreatePath,cnpjMessages[result.status]||'Confira os dados da BrasilAPI antes de cadastrar a empresa.');
+ res.locals.go(companyCreatePath,cnpjMessages[result.status]||'Confira os dados antes de cadastrar a empresa.');
 }
 
 function companyRegistration(req,res){
@@ -76,7 +76,8 @@ function companyRegistration(req,res){
   input('cnpj','CNPJ',company.cnpj,'text',false)+
   input('location','Cidade e estado',company.location,'text',false)+
   input('industry','Atividade principal',company.industry,'text',false)+button('Cadastrar empresa'),'company-profile-form');
- return `<div id="cadastro">${panel('Nova empresa',`<p class="muted">Consulte os dados públicos na BrasilAPI ou preencha o cadastro manualmente.</p>${lookup}${registration}`,link('/admin/empresas','Cancelar','admin-action'))}</div>`;
+ const source=company.source?`<p class="muted">Fonte cadastral: <a href="${esc(company.source)}">${esc(company.sourceName||'BrasilAPI')}</a></p>`:'';
+ return `<div id="cadastro">${panel('Nova empresa',`<p class="muted">Consulte os dados cadastrais públicos ou preencha o cadastro manualmente.</p>${lookup}${source}${registration}`,link('/admin/empresas','Cancelar','admin-action'))}</div>`;
 }
 const detail=(title,subtitle)=>`<div><strong>${esc(title)}</strong><span class="admin-meta">${esc(subtitle)}</span></div>`;
 const meetingTime=m=>m.start.slice(11,16)+(m.end?'–'+m.end.slice(11,16):'');
