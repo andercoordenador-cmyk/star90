@@ -34,9 +34,16 @@ if (funnel) {
     announcement.textContent = panel.querySelector('h3').textContent + '. ' +
       panel.querySelector('h3 + p').textContent;
   });
-  if ('IntersectionObserver' in window) {
-    new IntersectionObserver(([entry]) => {
-      document.body.classList.toggle('am-funnel-in-view', entry.isIntersecting);
-    }).observe(funnel);
-  }
+}
+
+if ('IntersectionObserver' in window) {
+  const visibleSections = new Set();
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) visibleSections.add(entry.target);
+      else visibleSections.delete(entry.target);
+    }
+    document.body.classList.toggle('am-chat-suppressed', visibleSections.size > 0);
+  });
+  document.querySelectorAll('[data-suppress-chat]').forEach(section => observer.observe(section));
 }

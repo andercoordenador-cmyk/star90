@@ -71,6 +71,12 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(entry.html,/Implantar o piloto.*Ajustar a rotina.*Transferir a gestão/s);
  assert.match(entry.html,/<template id="star-intro-template">/);
  assert.match(entry.html,/90 DIAS PARA TRANSFORMAR A GESTÃO DA SUA EMPRESA/);
+ const challenges=entry.html.match(/<section[^>]*id="desafios"[\s\S]*?<\/section>/)?.[0];
+ assert.ok(challenges);
+ assert.match(challenges,/Sua empresa pode crescer sem depender só de você/);
+ assert.equal((challenges.match(/<details name="am-sales-challenges">/g)||[]).length,3);
+ assert.doesNotMatch(entry.html,/Sua empresa precisa crescer|O que está impedindo sua empresa de crescer\?/);
+ assert.doesNotMatch(challenges,/Conversar com a AM/);
  const funnel=entry.html.match(/<section[^>]*id="consultoria"[\s\S]*?<\/section>/)?.[0];
  assert.ok(funnel);
  assert.match(funnel,/Onde suas vendas estão travando\?/);
