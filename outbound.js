@@ -164,13 +164,13 @@ export function outboundAdmin(app){
   delete req.session.outboundCompany;
   const items=all('SELECT * FROM outbound_prospects ORDER BY day DESC,rowid DESC LIMIT 100');
   const form=configured()?res.locals.form(path,input('segment','Segmento')+input('region','Região')+
-   input('size','Porte')+input('role','Cargo-alvo')+button('Buscar empresas')):'<p class="notice">Configure BRAVE_SEARCH_API_KEY e HUNTER_API_KEY no Render para buscar empresas.</p>';
+   input('size','Porte')+input('role','Cargo-alvo')+button('Buscar empresas')):'<p class="muted">A busca por segmento e região requer as chaves do Brave Search e do Hunter. A consulta por CNPJ abaixo funciona sem essas chaves.</p>';
   res.locals.page('Prospecção ativa',`<section class="admin-content"><div class="wrap"><h1>Prospecção ativa</h1>
    <p>Limites diários de ${leadLimit()} novas empresas e ${approvalLimit()} aprovações para envio manual.</p>${form}
    <h2>Consultar empresa por CNPJ</h2>
-   <p>A consulta gratuita preenche nome e atividade com dados cadastrais públicos da BrasilAPI.</p>
-   ${res.locals.form(path+'/cnpj',input('cnpj','CNPJ da empresa')+button('Consultar CNPJ'))}
-   ${company.source?`<p>${esc(company.location)} · <a href="${esc(company.source)}">Fonte cadastral</a></p>`:''}
+   <p>A consulta preenche nome e atividade com dados cadastrais públicos.</p>
+   ${res.locals.form(path+'/cnpj',input('cnpj','CNPJ da empresa',company.cnpj)+button('Consultar CNPJ'))}
+   ${company.source?`<p>${company.location?esc(company.location)+' · ':''}<a href="${esc(company.source)}">Fonte cadastral: ${esc(company.sourceName||'BrasilAPI')}</a></p>`:''}
    <h2>Cadastro gratuito</h2>
    <p>Encontre uma empresa em uma fonte pública e informe os dados abaixo. O painel prepara o rascunho e verifica duplicatas.</p>
    ${res.locals.form(path+'/cadastrar',input('name','Empresa',company.name)+input('industry','Segmento',company.industry)+input('site','Site da empresa','','url')+
@@ -181,11 +181,15 @@ export function outboundAdmin(app){
    <h2>Empresas encontradas</h2>${items.map(row=>prospectCard(res,row)).join('')||'<p>Nenhuma empresa cadastrada pela prospecção.</p>'}</div></section>`);
  });
  app.post(path+'/cnpj',cnpjLimit,async(req,res)=>{
-  const found=await lookupCnpj(req.body.cnpj);
-  if(found.status!=='found')return res.locals.go(path,cnpjMessages[found.status]);
-  const {location,source}=found;
+  const raw=typeof req.body.cnpj==='string'?req.body.cnpj.trim().slice(0,300):'';
+  const found=await lookupCnpj(raw);
+  if(found.status!=='found'){
+   req.session.outboundCompany={cnpj:raw};
+   return res.locals.go(path,cnpjMessages[found.status]);
+  }
+  const {location,source,sourceName}=found;
   const name=found.name.slice(0,100),industry=found.industry.slice(0,100);
-  req.session.outboundCompany={name,industry,location,source,
+  req.session.outboundCompany={cnpj:raw,name,industry,location,source,sourceName,
    fact:location?`Vi que a ${name} está cadastrada em ${location}.`:''};
   return res.locals.go(path,'Dados preenchidos. Confira o cadastro e acrescente o site e o contato comercial.');
  });
