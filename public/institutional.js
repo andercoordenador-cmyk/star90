@@ -23,3 +23,20 @@ if (hero) {
   motion.addEventListener('change', syncMotion);
   syncMotion();
 }
+
+const funnel = document.querySelector('.am-funnel');
+if (funnel) {
+  const announcement = funnel.querySelector('[data-funnel-announcement]');
+  funnel.addEventListener('change', event => {
+    const radio = event.target;
+    if (radio.name !== 'am-challenge' || !radio.checked) return;
+    const panel = document.getElementById(radio.getAttribute('aria-controls'));
+    announcement.textContent = panel.querySelector('h3').textContent + '. ' +
+      panel.querySelector('h3 + p').textContent;
+  });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      document.body.classList.toggle('am-funnel-in-view', entry.isIntersecting);
+    }).observe(funnel);
+  }
+}

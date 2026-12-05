@@ -1,3 +1,4 @@
+import {salesFunnel} from './sales-funnel.js';
 import {starIntro,starIntroStyle} from './star-intro.js';
 import {cycleModules,cycles,modules,officialMilestones} from './method.js';
 import {esc,form,intakeAiNotice,publicTransitionAssets,salesChatAssets,salesChatWidget} from './view.js';
@@ -30,15 +31,6 @@ const pain=[
  ['Dificuldade para conquistar clientes','As oportunidades dependem de indicações ou contatos espontâneos.'],
  ['Ausência de indicadores','Faltam dados comerciais confiáveis para tomar decisões.'],
  ['Processos desorganizados','Cada pessoa atende, registra e acompanha as negociações de um jeito.']
-];
-const services=[
- ['Consultoria comercial estratégica','Identifique os gargalos do funil e escolha a primeira prioridade com a equipe.'],
- ['Estruturação de equipes comerciais','Defina papéis, responsabilidades e a rotina de acompanhamento dos vendedores.'],
- ['Aquisição de novos clientes','Organize a prospecção, os canais de entrada e os critérios para qualificar oportunidades.'],
- ['Desenvolvimento de lideranças','Prepare o gestor para conduzir revisões e acompanhar os compromissos da equipe.'],
- ['Gestão de indicadores e metas','Escolha o que medir e acompanhe a evolução com uma linha de base.'],
- ['Processos e playbooks comerciais','Documente as etapas do atendimento, os critérios de avanço e os próximos passos.'],
- ['Planejamento comercial','Estabeleça prioridades, donos e prazos para tirar o plano do papel.']
 ];
 export const revenueRanges=['Até R$ 30 mil','De R$ 30 mil a R$ 100 mil','De R$ 100 mil a R$ 300 mil','Acima de R$ 300 mil','Prefiro informar depois'];
 const icons=[
@@ -74,8 +66,8 @@ export function institutionalPage(csrf,leadId,{notice='',values={},showIntro=tru
  <title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${site}/">
  <meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${site}/"><meta property="og:image" content="${site}${portrait}"><meta property="og:locale" content="pt_BR">
  <script type="application/ld+json">${JSON.stringify(schema)}</script><link rel="icon" type="image/png" href="/am-favicon.png">
- <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><link rel="stylesheet" href="/entry.css?v=12">
- <script src="/institutional.js?v=1" defer></script>${publicTransitionAssets}${showIntro?starIntroStyle:''}${salesChatAssets}</head>
+ <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><link rel="stylesheet" href="/entry.css?v=13">
+ <script src="/institutional.js?v=2" defer></script>${publicTransitionAssets}${showIntro?starIntroStyle:''}${salesChatAssets}</head>
  <body class="am-home">${showIntro?starIntro():''}<a class="skip" href="#inicio">Ir ao conteúdo</a>
  <header class="am-header"><div class="am-wrap am-nav-shell"><a class="am-brand" href="/" aria-label="Grupo AM Consultoria, início">${logo}</a>
    <nav class="am-nav" aria-label="Principal">${menu()}</nav>
@@ -110,9 +102,7 @@ export function institutionalPage(csrf,leadId,{notice='',values={},showIntro=tru
   <ol class="am-journey">${cycles.map(([heading,delivery],i)=>`<li><p class="am-cycle">Dias ${(officialMilestones[i-1]??0)+1} a ${officialMilestones[i]}</p><h3>${heading}</h3><p>${delivery}</p><ul>${modules.slice(...cycleModules[i]).map(module=>`<li>${module}</li>`).join('')}</ul></li>`).join('')}</ol>
   <a class="button am-outline" href="/metodo">Conhecer a metodologia STAR 90</a>
  </div></section>
- <section class="am-section am-surface" id="consultoria"><div class="am-wrap"><h2>Estratégia que se transforma em execução.</h2>
-  <div class="am-service-grid">${services.map(([heading,detail],i)=>`<article><span class="am-icon">${icon(i)}</span><h3>${heading}</h3><p>${detail}</p><a class="am-card-link" href="${whatsapp()}?text=${encodeURIComponent('Olá! Quero saber mais sobre '+heading+'.')}" aria-label="Conversar sobre ${heading}">Conversar sobre esta solução</a></article>`).join('')}</div>
- </div></section>
+ ${salesFunnel(whatsapp())}
  <section class="am-section" id="sobre"><div class="am-wrap am-about">
   <figure><img src="${portrait}" width="820" height="865" loading="lazy" alt="Retrato de Anderson Magalhães"><figcaption>Anderson Magalhães</figcaption></figure>
   <div><h2>Gestão comercial é construir uma empresa preparada para crescer.</h2><p>Anderson Magalhães é administrador, tem MBA em Gestão Estratégica de Negócios e experiência em gestão comercial e relacionamento com clientes.</p><p>Seu trabalho é ajudar gestores de pequenas e médias empresas a organizar o funil, desenvolver a equipe e implantar uma rotina de acompanhamento que possam manter no dia a dia.</p>${contactButton()}</div>
