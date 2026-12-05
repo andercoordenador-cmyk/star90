@@ -3,6 +3,7 @@ import {agendaAbsencePanel,agendaAbsenceRoutes} from './agenda-absence.js';
 import {randomUUID} from 'node:crypto';
 import {rateLimit} from 'express-rate-limit';
 import {supportInbox,updateSupportRequest} from './support.js';
+import {itflowQueueOwnsStatus,itflowRecoveryReference,linkITFlowSupport} from './itflow-support.js';
 import {all,get,run,tx} from './db.js';
 import {defaultWorkspace,recordInboxEvent} from './crm-lead-data.js';
 import {open,negotiating} from './finance.js';
@@ -376,6 +377,16 @@ function finances(req,res){
   `<div id="nova">${panel('Nova cobrança',projectPicker('/admin/financeiro','Abrir cadastro','/financeiro#nova-cobranca',req.query.empresa))}</div>`,
   `<div class="client-actions">${link('#nova','+ Nova cobrança','button')}</div>`);
 }
+function supportIntegration(selected,res,active){
+ if(selected.itflowState==='linked')return `<p>Chamado ITFlow ${esc(selected.itflowReference)}. A situação é atualizada pelo ITFlow.</p>${selected.itflowCheckFailed?'<p>A última atualização falhou. A fila exibe a última situação confirmada.</p>':''}`;
+ if(selected.itflowState==='queued'||selected.itflowState==='creating')return '<p>Chamado aguardando envio ao ITFlow.</p>';
+ if(selected.itflowState!=='review')return '';
+ const supportId=selected.id.slice('suporte:'.length);
+ return `<p>Envio ao ITFlow sem confirmação. Procure pela referência <strong>${esc(itflowRecoveryReference(supportId))}</strong> antes de vincular o chamado.</p>`+
+  res.locals.form('/admin/solicitacoes/'+encodeURIComponent(selected.id),
+  `<input type="hidden" name="back" value="${esc(active)}"><label>ID do chamado no ITFlow<input name="ticket" inputmode="numeric" pattern="[0-9]+" required></label>
+   <button class="button" name="action" value="itflow-link">Vincular chamado existente</button>`,'');
+}
 function requests(req,res){
  const list=requestsInbox(req.user.email);
  if(req.query.id!==undefined&&!list.some(item=>item.id===req.query.id))return res.sendStatus(404);
@@ -386,8 +397,8 @@ function requests(req,res){
  let body=empty('Selecione uma solicitação para consultar os detalhes.');
  if(selected){
   const d=selected.data;
-  const advice=selected.support?'':intakeAiPanel(selected.id);
-  const action=active==='done'?'':res.locals.form('/admin/solicitacoes/'+encodeURIComponent(selected.id),
+  const advice=selected.support?supportIntegration(selected,res,active):intakeAiPanel(selected.id);
+  const action=active==='done'||itflowQueueOwnsStatus(selected.itflowState)?'':res.locals.form('/admin/solicitacoes/'+encodeURIComponent(selected.id),
    `<button class="button" name="action" value="${active==='pending'?'start':'finish'}">${active==='pending'?'Iniciar atendimento':'Concluir acompanhamento'}</button>`,'');
   body=`<p>${selected.support?'Suporte · '+esc(d.email):esc(d.name)+' · '+esc(d.email)+' '+esc(d.phone)}</p>${selected.support?`<h3>${esc(d.subject)}</h3>`:''}<p class="admin-message">${esc(d.challenge)}</p>${d.source==='chat_comercial'?`<p>Origem: Chat comercial · ${d.human?'Atendimento humano solicitado':'Lead qualificado'}</p>${d.timeframe?`<p>Prazo informado: ${esc(d.timeframe)}</p>`:''}`:''}${d.source==='institucional'?`<p>Origem: Diagnóstico institucional</p><p>Segmento: ${esc(d.segment)} · Faturamento mensal: ${esc(d.revenueRange)}</p>`:''}${advice}${action}`;
  }
@@ -406,11 +417,17 @@ export function adminDashboard(app){
  agendaAbsenceRoutes(app);
  app.get('/admin/financeiro',finances);
  app.get('/admin/solicitacoes',requests);
- app.post('/admin/solicitacoes/:id',(req,res)=>{
+ app.post('/admin/solicitacoes/:id',async(req,res)=>{
   if(req.params.id.startsWith('suporte:')){
+   const id=req.params.id.slice('suporte:'.length);
+   if(req.body.action==='itflow-link'){
+    const linked=await linkITFlowSupport(id,req.body.ticket);
+    return res.locals.go(query('/admin/solicitacoes',{status:linked||choice(leadFilters,req.body.back),id:req.params.id}),
+     linked?'Chamado vinculado ao ITFlow.':'Não foi possível confirmar o chamado para esta empresa e referência.');
+   }
    const status={start:'handling',finish:'done'}[req.body.action];
    if(!['handling','done'].includes(status))return res.sendStatus(400);
-   const changed=updateSupportRequest(req.params.id.slice('suporte:'.length),status);
+   const changed=updateSupportRequest(id,status);
    return res.locals.go(query('/admin/solicitacoes',{status,id:req.params.id}),changed?'Situação do suporte atualizada.':'A solicitação já foi atualizada ou não está disponível.');
   }
   const allowed=get(`SELECT 1 ${legacyLeadScope} AND l.id=?`,defaultWorkspace,req.user.email,req.params.id);
