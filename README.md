@@ -147,6 +147,8 @@ Para atualizar o recorte, gere o SQLite com [cnpj-sqlite](https://github.com/ric
 
 A consulta por CNPJ e o cadastro manual funcionam sem chaves. Para qualificar com uma fonte manual, informe o endereço e, quando possível, o trecho que sustenta o sinal comercial. A ficha conserva a fonte, e a abertura do rascunho só cita o sinal após a conferência da equipe. O descadastro retira o canal da fila e conserva o bloqueio de duplicatas. Configure `APP_URL` se o site usar um domínio público diferente do Render para gerar os links de descadastro.
 
+As páginas oficiais de contato conferidas para o piloto ficam em `materials/prospeccao-canais.json`, vinculadas ao CNPJ completo. A ficha mostra a fonte e permite adotar o canal com **Usar este canal**. Para os demais registros há uma busca direcionada e um atalho para a edição do canal.
+
 Os limites diários são 15 empresas e 5 aprovações, com possibilidade de redução em `OUTBOUND_DAILY_LEADS` e `OUTBOUND_DAILY_SENDS`. Alterar o rascunho ou o canal exige nova aprovação e mantém a contagem das aprovações anteriores. A equipe copia o rascunho aprovado, envia pelo canal de sua escolha e registra o contato separadamente. O painel reúne retornos vencidos, retornos do dia e primeiras abordagens prontas. Os indicadores do dia usam o fuso de São Paulo. Use `npm test` para validar com os provedores simulados.
 
 ### Backup e recuperação do banco de produção

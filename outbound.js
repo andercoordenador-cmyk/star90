@@ -6,7 +6,7 @@ import {dateOK,today} from './method.js';
 import {defaultWorkspace} from './crm-lead-data.js';
 import {button,esc} from './view.js';
 import {cnpjMessages,lookupCnpj,normalizeCnpj} from './cnpj-lookup.js';
-import {catalogCoverage,cnpjRoot,discoverCnpj} from './outbound-cnpj-catalog.js';
+import {catalogCoverage,cnpjRoot,discoverCnpj,suggestedCnpjContact} from './outbound-cnpj-catalog.js';
 import {aiConfigured,companyKey,discover,domainOf,ignoredDomains,publicEmail,qualify,safeUrl,searchConfigured} from './outbound-research.js';
 import {renderOutbound,channels,outcomes} from './outbound-view.js';
 
@@ -193,6 +193,13 @@ export function outboundAdmin(app){
   }catch{
    return res.locals.go(path+'#cadastro-prospeccao','A busca automática está indisponível. Cadastre uma empresa ou informe o endereço da fonte.');
   }
+ });
+ selectedRoute('canal-publicado',(req,res,row,go)=>{
+  const channel=suggestedCnpjContact(row.data.cnpj);
+  if(!channel||row.data.email||row.data.channelUrl)return go('Confira o canal comercial na ficha.');
+  const changed=run('UPDATE outbound_prospects SET data=?,approved_day=NULL,revision=revision+1 WHERE id=? AND revision=? AND opted_out=0',
+   JSON.stringify({...row.data,channelUrl:channel,contactSource:channel}),row.id,row.revision).changes;
+  return go(changed?'Canal comercial salvo. Agora você pode revisar e aprovar o rascunho.':'A ficha mudou. Confira o canal atual.');
  });
  selectedRoute('editar',(req,res,row,go)=>{
   const fields=submittedProspect(req.body,row.data);
