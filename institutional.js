@@ -24,13 +24,10 @@ const differentiators=[
  ['Gestão comercial estratégica','Pessoas, processos e indicadores.'],
  ['Crescimento com previsibilidade','Uma rotina para acompanhar o que avança.']
 ];
-const pain=[
- ['Falta de previsibilidade','Sua empresa tem dificuldade para estimar quanto vai vender nos próximos meses.'],
- ['Dependência do empresário','As decisões e os resultados comerciais passam pelo dono.'],
- ['Equipe comercial sem direção','Os vendedores trabalham sem metas claras, processos ou acompanhamento.'],
- ['Dificuldade para conquistar clientes','As oportunidades dependem de indicações ou contatos espontâneos.'],
- ['Ausência de indicadores','Faltam dados comerciais confiáveis para tomar decisões.'],
- ['Processos desorganizados','Cada pessoa atende, registra e acompanha as negociações de um jeito.']
+const challenges=[
+ ['Vendas imprevisíveis','A equipe vende, mas você tem dificuldade para prever o fechamento do mês e saber onde agir para alcançar a meta.'],
+ ['Tudo passa pelo dono','Aprovações, negociações e decisões dependem de você, o que atrasa a operação e toma tempo da gestão.'],
+ ['Equipe sem direção','Sem metas claras e uma rotina de acompanhamento, cada vendedor trabalha de um jeito e oportunidades ficam sem retorno.']
 ];
 export const revenueRanges=['Até R$ 30 mil','De R$ 30 mil a R$ 100 mil','De R$ 100 mil a R$ 300 mil','Acima de R$ 300 mil','Prefiro informar depois'];
 const icons=[
@@ -66,8 +63,8 @@ export function institutionalPage(csrf,leadId,{notice='',values={},showIntro=tru
  <title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${site}/">
  <meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${site}/"><meta property="og:image" content="${site}${portrait}"><meta property="og:locale" content="pt_BR">
  <script type="application/ld+json">${JSON.stringify(schema)}</script><link rel="icon" type="image/png" href="/am-favicon.png">
- <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><link rel="stylesheet" href="/entry.css?v=13">
- <script src="/institutional.js?v=2" defer></script>${publicTransitionAssets}${showIntro?starIntroStyle:''}${salesChatAssets}</head>
+ <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><link rel="stylesheet" href="/entry.css?v=14">
+ <script src="/institutional.js?v=3" defer></script>${publicTransitionAssets}${showIntro?starIntroStyle:''}${salesChatAssets}</head>
  <body class="am-home">${showIntro?starIntro():''}<a class="skip" href="#inicio">Ir ao conteúdo</a>
  <header class="am-header"><div class="am-wrap am-nav-shell"><a class="am-brand" href="/" aria-label="Grupo AM Consultoria, início">${logo}</a>
    <nav class="am-nav" aria-label="Principal">${menu()}</nav>
@@ -90,13 +87,21 @@ export function institutionalPage(csrf,leadId,{notice='',values={},showIntro=tru
    <button class="am-motion" type="button" hidden>Pausar movimento</button>
   </div>
  </section>
- <section class="am-section am-position" aria-labelledby="am-position-title"><div class="am-wrap am-split">
-  <h2 id="am-position-title">Sua empresa precisa crescer sem depender exclusivamente de você.</h2>
-  <div><p>Muitos empresários têm bons produtos e equipes comprometidas, mas ainda enfrentam dificuldades para transformar esforço comercial em resultados previsíveis.</p>
-  <p>O Grupo AM Consultoria torna estratégias, processos e ferramentas de gestão comercial acessíveis aos pequenos e médios negócios. Ajudamos o empresário a assumir o papel de líder e organizar uma operação que a equipe consegue conduzir.</p></div>
- </div></section>
- <section class="am-section am-surface" aria-labelledby="am-pain-title"><div class="am-wrap"><h2 id="am-pain-title">O que está impedindo sua empresa de crescer?</h2>
-  <div class="am-pain-grid">${pain.map(([heading,detail])=>`<article><h3>${heading}</h3><p>${detail}</p></article>`).join('')}</div></div>
+ <section class="am-section am-position" id="desafios" data-suppress-chat aria-labelledby="am-position-title">
+  <div class="am-wrap am-split am-position-grid">
+   <div class="am-position-copy">
+    <h2 id="am-position-title">Sua empresa pode crescer sem depender só de você.</h2>
+    <p>A AM Consultoria estrutura processos, metas e rotinas para sua equipe vender com mais autonomia.</p>
+   </div>
+   <div class="am-challenges">
+    <h3>O que trava suas vendas?</h3>
+    <div class="am-challenges-list">${challenges.map(([heading,detail])=>`
+     <details name="am-sales-challenges">
+      <summary><span>${heading}</span><span class="am-challenge-icon" aria-hidden="true"></span></summary>
+      <p>${detail}</p>
+     </details>`).join('')}</div>
+   </div>
+  </div>
  </section>
  <section class="am-section" id="metodologia"><div class="am-wrap"><h2>Em 90 dias, estruture sua operação comercial.</h2><p class="am-section-intro">Acompanhe um piloto, ajuste a rotina e prepare o gestor para dar continuidade ao trabalho.</p>
   <ol class="am-journey">${cycles.map(([heading,delivery],i)=>`<li><p class="am-cycle">Dias ${(officialMilestones[i-1]??0)+1} a ${officialMilestones[i]}</p><h3>${heading}</h3><p>${delivery}</p><ul>${modules.slice(...cycleModules[i]).map(module=>`<li>${module}</li>`).join('')}</ul></li>`).join('')}</ol>

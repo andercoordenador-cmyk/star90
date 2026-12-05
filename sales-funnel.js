@@ -28,7 +28,7 @@ const challenges = [
 const check = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3.5 8 3 3 6-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 export function salesFunnel(contactUrl) {
-  return `<section class="am-section am-surface am-funnel" id="consultoria" aria-labelledby="am-funnel-title">
+  return `<section class="am-section am-surface am-funnel" id="consultoria" data-suppress-chat aria-labelledby="am-funnel-title">
    <div class="am-wrap">
     <h2 id="am-funnel-title">Onde suas vendas estão travando?</h2>
     <p class="am-section-intro" id="am-funnel-instruction">Escolha um desafio para ver por onde começar.</p>
