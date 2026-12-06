@@ -17,7 +17,7 @@ Na primeira reunião, a equipe escolhe uma proposta em andamento e identifica o 
 
 ## Perguntas frequentes
 
-- O que acontece depois do contato? Um consultor conhece o desafio. Após receber um convite, o cliente cria a senha e pode preencher o diagnóstico completo no portal.
+- O que acontece depois do contato? O Diagnóstico Comercial é um serviço pago. Após o envio do formulário, a equipe da AM informa o valor e os horários disponíveis. Se houver interesse, a equipe combina o agendamento.
 - Preciso trocar de CRM? A primeira versão usa os dados do CRM ou da planilha que a equipe já utiliza.
 - Qual é o investimento? O escopo e o investimento devem ser tratados em conversa com um consultor. Este chat não confirma valores ou condições.
 - O programa garante um resultado? O trabalho estrutura o acompanhamento e mede a evolução. Este chat não oferece garantias.

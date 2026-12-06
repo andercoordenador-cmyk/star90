@@ -84,7 +84,7 @@ guestVideoRoutes(app);
 salesChat(app);
 outbound(app);
 const throttle=(limit)=>rateLimit({windowMs:15*60000,limit,message:'Muitas tentativas. Aguarde alguns minutos e tente novamente.'});
-app.get('/metodo',(req,res)=>{res.set('Cache-Control','no-store');res.locals.page('Método STAR Comercial',landing(res.locals.csrf,randomUUID()),{publicPage:true});});
+app.get('/metodo',(req,res)=>{res.set('Cache-Control','no-store');res.locals.page('Método STAR Comercial',landing(),{publicPage:true});});
 if(crmEnabled)app.get('/demonstracao-crm',(req,res)=>res.locals.page('Demonstração do CRM STAR 90',crmDemo(res.locals.csrf,randomUUID()),{publicPage:true}));
 const email=z.string().trim().toLowerCase().email().max(254);
 const required=z.string().trim().min(1).max(300);
@@ -127,7 +127,7 @@ app.post('/contato',throttle(8),(req,res)=>{
  }
  if(!crmEnabled&&req.body.interesse==='crm')return res.sendStatus(404);
  if(!parsed.success&&req.body.interesse==='crm')return res.locals.go('/demonstracao-crm','Confira os dados e descreva o que deseja organizar em pelo menos oito caracteres.');
- if(!parsed.success){res.status(422);return res.locals.page('Revise sua solicitação','<section><div class="wrap"><p>Confira o e-mail, telefone e descreva o desafio em pelo menos oito caracteres.</p>'+landing(res.locals.csrf,randomUUID())+'</div></section>');}
+ if(!parsed.success){res.status(422);return res.locals.page('Revise sua solicitação','<section><div class="wrap"><p>Confira o e-mail, telefone e descreva o desafio em pelo menos oito caracteres.</p>'+landing()+'</div></section>');}
  const {id,website,privacy,...data}=parsed.data;
  if(privacy)data.privacyAcknowledgedAt=new Date().toISOString();
  try{

@@ -13,14 +13,14 @@ if(root){
   status.hidden=true;
   const style=document.createElement('link');
   style.rel='stylesheet';
-  style.href='/sales-chat.css?v=1';
+  style.href='/sales-chat.css?v=2';
   try{
    const css=new Promise((resolve,reject)=>{
     style.addEventListener('load',resolve,{once:true});
     style.addEventListener('error',reject,{once:true});
     document.head.append(style);
    });
-   const [{initializeSalesChat}]=await Promise.all([import('/sales-chat.js?v=3'),css]);
+   const [{initializeSalesChat}]=await Promise.all([import('/sales-chat.js?v=4'),css]);
    initializeSalesChat(root);
   }catch{
    style.remove();
