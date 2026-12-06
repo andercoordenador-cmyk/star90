@@ -94,34 +94,66 @@ const institutionalLead=lead.extend({
  phone:lead.shape.phone.refine(value=>/^\d{10,15}$/.test(value.replace(/\D/g,''))),
  segment:z.string().trim().min(2).max(120),privacy:z.literal('on')
 });
+const diagnosticErrors={
+ name:'Informe seu nome.',
+ company:'Informe o nome da empresa.',
+ segment:'Informe um segmento com pelo menos dois caracteres.',
+ phone:'Informe um WhatsApp com DDD, entre 10 e 15 dígitos.',
+ email:'Informe um e-mail válido.',
+ challenge:'Descreva seu desafio em 8 a 2.000 caracteres.',
+ privacy:'Confirme a leitura da Política de privacidade.'
+};
+const diagnosticReceived='Solicitação recebida. A equipe da AM entrará em contato para informar o valor e os horários disponíveis.';
+const diagnosticFailed='Não foi possível confirmar o recebimento. Seus dados foram mantidos. Tente novamente.';
 app.post('/contato',throttle(8),(req,res)=>{
  const fromInstitutional=req.body.source==='institucional';
+ const wantsJson=fromInstitutional&&req.accepts(['html','json'])==='json';
  const parsed=(fromInstitutional?institutionalLead:lead).safeParse(req.body);
- if(!parsed.success&&fromInstitutional)return res.status(422).send(institutionalPage(res.locals.csrf,randomUUID(),{
-  showIntro:false,values:req.body,notice:'Confira o e-mail, o WhatsApp com DDD e a leitura da política. Descreva seu desafio em pelo menos oito caracteres.'
- }));
+ const diagnosticId=z.uuid().safeParse(req.body.id);
+ const diagnosticIssue=(status,errors={},failure='')=>{
+  res.status(status);
+  if(wantsJson)return res.json({errors,message:failure});
+  return res.send(institutionalPage(res.locals.csrf,diagnosticId.success?diagnosticId.data:randomUUID(),{
+   showIntro:false,values:req.body,errors,failure
+  }));
+ };
+ if(!parsed.success&&fromInstitutional){
+  const errors={};
+  for(const issue of parsed.error.issues){
+   const field=issue.path[0];
+   if(Object.hasOwn(diagnosticErrors,field))errors[field]=diagnosticErrors[field];
+  }
+  return diagnosticIssue(422,errors,Object.keys(errors).length?'':'Revise os dados e tente novamente.');
+ }
  if(!crmEnabled&&req.body.interesse==='crm')return res.sendStatus(404);
  if(!parsed.success&&req.body.interesse==='crm')return res.locals.go('/demonstracao-crm','Confira os dados e descreva o que deseja organizar em pelo menos oito caracteres.');
  if(!parsed.success){res.status(422);return res.locals.page('Revise sua solicitação','<section><div class="wrap"><p>Confira o e-mail, telefone e descreva o desafio em pelo menos oito caracteres.</p>'+landing(res.locals.csrf,randomUUID())+'</div></section>');}
  const {id,website,privacy,...data}=parsed.data;
  if(privacy)data.privacyAcknowledgedAt=new Date().toISOString();
- tx(()=>{
-  if(!run('INSERT OR IGNORE INTO leads(id,data) VALUES(?,?)',id,JSON.stringify(data)).changes)return;
-  linkLead(id);
-  if(data.interesse==='crm')run('UPDATE crm_lead_pipeline SET interest=? WHERE workspace_id=? AND lead_id=?','Demonstração do CRM',defaultWorkspace,id);
-  enqueue('lead:'+id,null,'lead',{id});
-  if(process.env.GROQ_PUBLIC_API_KEY?.trim())enqueue('lead-ai:'+id,null,'leadAi',{id});
- });
- const message=fromInstitutional
-  ?'Solicitação registrada. A equipe da AM entrará em contato com o valor e os horários do diagnóstico.'
-  :'Solicitação registrada. A equipe STAR 90 entrará em contato.';
- res.locals.go(fromInstitutional?'/#diagnostico':data.interesse==='crm'?'/demonstracao-crm':'/metodo#conteudo',message);
+ try{
+  tx(()=>{
+   if(!run('INSERT OR IGNORE INTO leads(id,data) VALUES(?,?)',id,JSON.stringify(data)).changes)return;
+   linkLead(id);
+   if(data.interesse==='crm')run('UPDATE crm_lead_pipeline SET interest=? WHERE workspace_id=? AND lead_id=?','Demonstração do CRM',defaultWorkspace,id);
+   enqueue('lead:'+id,null,'lead',{id});
+   if(process.env.GROQ_PUBLIC_API_KEY?.trim())enqueue('lead-ai:'+id,null,'leadAi',{id});
+  });
+ }catch(error){
+  if(!fromInstitutional)throw error;
+  console.error('Falha ao registrar solicitação de diagnóstico',error.name);
+  return diagnosticIssue(503,{},diagnosticFailed);
+ }
+ if(wantsJson)return res.json({received:true,message:diagnosticReceived});
+ res.locals.go(
+  fromInstitutional?'/#diagnostico':data.interesse==='crm'?'/demonstracao-crm':'/metodo#conteudo',
+  fromInstitutional?diagnosticReceived:'Solicitação registrada. A equipe STAR 90 entrará em contato.'
+ );
 });
 const authPage=(res,title,body)=>res.locals.page(title,`<section><div class="wrap narrow"><h1>${title}</h1>${body}</div></section>`);
 app.get('/',(req,res)=>{
  const notice=req.session.notice;
  delete req.session.notice;
- res.send(institutionalPage(res.locals.csrf,randomUUID(),{notice}));
+ res.send(institutionalPage(res.locals.csrf,randomUUID(),{notice:notice===diagnosticReceived?notice:'',failure:notice!==diagnosticReceived?notice:''}));
 });
 app.get('/privacidade',(_req,res)=>res.locals.page('Política de privacidade',institutionalLegal('privacidade')));
 app.get('/termos',(_req,res)=>res.locals.page('Termos de uso',institutionalLegal('termos')));
