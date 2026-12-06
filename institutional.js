@@ -14,7 +14,7 @@ const whatsapp=()=> {
  return 'https://wa.me/'+(/^\d{10,15}$/.test(configured||'')?configured:'5511951183459');
 };
 const nav=[
- ['#inicio','Início'],['#sobre','Sobre'],['#consultoria','Consultoria'],
+ ['#inicio','Início'],['#desafios','Sobre'],['#consultoria','Consultoria'],
  ['/metodo','Metodologia STAR 90'],['#diagnostico','Diagnóstico'],
  ['#ferramentas','Ferramentas'],['#conteudos','Conteúdos']
 ];
@@ -63,7 +63,7 @@ export function institutionalPage(csrf,leadId,{notice='',values={},showIntro=tru
  <title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${site}/">
  <meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${site}/"><meta property="og:image" content="${site}${portrait}"><meta property="og:locale" content="pt_BR">
  <script type="application/ld+json">${JSON.stringify(schema)}</script><link rel="icon" type="image/png" href="/am-favicon.png">
- <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><link rel="stylesheet" href="/entry.css?v=14">
+ <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><link rel="stylesheet" href="/entry.css?v=15">
  <script src="/institutional.js?v=3" defer></script>${publicTransitionAssets}${showIntro?starIntroStyle:''}${salesChatAssets}</head>
  <body class="am-home">${showIntro?starIntro():''}<a class="skip" href="#inicio">Ir ao conteúdo</a>
  <header class="am-header"><div class="am-wrap am-nav-shell"><a class="am-brand" href="/" aria-label="Grupo AM Consultoria, início">${logo}</a>
@@ -108,10 +108,6 @@ export function institutionalPage(csrf,leadId,{notice='',values={},showIntro=tru
   <a class="button am-outline" href="/metodo">Conhecer a metodologia STAR 90</a>
  </div></section>
  ${salesFunnel(whatsapp())}
- <section class="am-section" id="sobre"><div class="am-wrap am-about">
-  <figure><img src="${portrait}" width="820" height="865" loading="lazy" alt="Retrato de Anderson Magalhães"><figcaption>Anderson Magalhães</figcaption></figure>
-  <div><h2>Gestão comercial é construir uma empresa preparada para crescer.</h2><p>Anderson Magalhães é administrador, tem MBA em Gestão Estratégica de Negócios e experiência em gestão comercial e relacionamento com clientes.</p><p>Seu trabalho é ajudar gestores de pequenas e médias empresas a organizar o funil, desenvolver a equipe e implantar uma rotina de acompanhamento que possam manter no dia a dia.</p>${contactButton()}</div>
- </div></section>
  <section class="am-section am-surface" id="diagnostico"><div class="am-wrap am-diagnostic">
   <div><h2>Descubra o que está limitando o crescimento da sua empresa.</h2><p>Conte como sua operação funciona hoje. A equipe da AM vai analisar seu principal desafio e entrar em contato para conversar sobre o próximo passo.</p>${notice?`<p class="am-notice" role="status">${esc(notice)}</p>`:''}</div>
   ${renderDiagnostic(csrf,leadId,values)}
@@ -124,7 +120,7 @@ export function institutionalPage(csrf,leadId,{notice='',values={},showIntro=tru
  <footer class="am-footer"><div class="am-wrap am-footer-grid">
   <div class="am-footer-brand"><a class="am-brand" href="/#inicio" aria-label="Grupo AM Consultoria, voltar ao início">${logo}</a><p>Transformamos estratégia em execução e execução em crescimento.</p></div>
   <nav aria-labelledby="am-footer-institutional"><p class="am-footer-title" id="am-footer-institutional">Institucional</p>
-   <a href="#sobre">Sobre a AM</a><a href="/metodo">Metodologia STAR 90</a><a href="/entrar">Área do cliente</a></nav>
+   <a href="#desafios">Sobre a AM</a><a href="/metodo">Metodologia STAR 90</a><a href="/entrar">Área do cliente</a></nav>
   <nav aria-labelledby="am-footer-contact"><p class="am-footer-title" id="am-footer-contact">Contato e políticas</p>
    <a href="${whatsapp()}" target="_blank" rel="noopener noreferrer" aria-describedby="am-footer-external">WhatsApp</a>
    <a href="${instagram}" target="_blank" rel="noopener noreferrer" aria-describedby="am-footer-external">Instagram</a>
