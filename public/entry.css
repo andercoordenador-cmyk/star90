@@ -111,12 +111,17 @@
 .am-journey .am-cycle { color: var(--am-copper); margin: 0 0 .65rem; font-size: .9rem; font-weight: 700; }
 .am-journey ul { margin: .75rem 0 0; padding-inline-start: 1.15rem; color: var(--am-text); }
 .am-card-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--am-copper); font-weight: 650; text-underline-offset: .28em; }
+.am-home #diagnostico {
+  padding-block: clamp(2.5rem,4vw,3.75rem) clamp(2rem,3vw,2.75rem);
+}
 .am-home .am-diagnostic {
   width: min(74rem, calc(100% - 2 * clamp(1rem,4.7vw,4.75rem)));
   display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr);
-  gap: clamp(1.75rem,5vw,4.5rem); align-items: start;
+  grid-template-areas: "intro form" "steps form";
+  grid-template-rows: auto 1fr;
+  gap: 1.5rem clamp(1.75rem,4vw,3.5rem); align-items: start;
 }
-.am-diagnostic-copy { padding-block: clamp(.35rem,2vw,1.55rem); }
+.am-diagnostic-copy { grid-area: intro; }
 .am-diagnostic-copy .eyebrow {
   margin: 0 0 .8rem; color: var(--am-copper); text-transform: uppercase;
 }
@@ -131,10 +136,20 @@
 }
 .am-diagnostic-next strong { color: var(--am-text); }
 .am-diagnostic-card {
-  min-width: 0; padding: clamp(1.05rem,2.5vw,1.9rem);
+  grid-area: form; min-width: 0; padding: clamp(1.05rem,2.5vw,1.65rem);
   background: var(--am-panel); border: 1px solid var(--am-line); border-radius: 14px;
 }
 .am-home .am-diagnostic-card h3 { margin: 0 0 .7rem; }
+.am-diagnostic-steps {
+  grid-area: steps; max-width: 43ch;
+  border-top: 1px solid var(--am-line); padding-top: 1rem;
+}
+.am-diagnostic-steps ol {
+  display: grid; gap: .45rem; margin: 0; padding-inline-start: 1.4rem;
+  color: var(--am-muted); line-height: 1.5;
+}
+.am-diagnostic-steps li { padding-inline-start: .2rem; }
+.am-diagnostic-steps li::marker { color: var(--am-copper); font-weight: 750; }
 .am-form { min-width: 0; display: grid; gap: .72rem; }
 .am-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .72rem .85rem; }
 .am-field { display: grid; gap: .26rem; min-width: 0; }
@@ -158,12 +173,13 @@
 .am-form .button { width: 100%; margin: 0; }
 .am-diagnostic-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .am-diagnostic-card .am-notice { margin: 0; scroll-margin-top: 6rem; }
-@media (width > 850px) {
-  .am-home #diagnostico { padding-block: clamp(2.9rem,4vw,3.75rem); }
-  .am-home .am-diagnostic { align-items: center; column-gap: clamp(1.75rem,4vw,3.5rem); }
-}
 @media (max-width: 850px) {
-  .am-home .am-diagnostic { grid-template-columns: minmax(0,1fr); width: min(39rem,calc(100% - 2rem)); }
+  .am-home .am-diagnostic {
+    width: min(39rem,calc(100% - 2rem));
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: auto;
+    grid-template-areas: "intro" "form" "steps";
+  }
 }
 @media (max-width: 560px) {
   .am-fields { grid-template-columns: minmax(0,1fr); }
