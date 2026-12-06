@@ -20,7 +20,7 @@ import {z} from 'zod';
 import {get,all,run,tx,save,list,enqueue,read} from './db.js';
 import {secret,hash,same,password,verify,validPassword,sessions,recoverAdmin} from './auth.js';
 import {esc,input,area,button,form,layout,landing,crmDemo,loginView,billInfo,clientSections} from './view.js';
-import {institutionalLegal,institutionalPage,revenueRanges} from './institutional.js';
+import {institutionalLegal,institutionalPage} from './institutional.js';
 import {dateOK} from './method.js';
 import {operations} from './operations.js';
 import {startWorker} from './worker.js';
@@ -92,13 +92,13 @@ const lead=z.object({id:z.uuid(),name:required,company:required,email,phone:z.st
 const institutionalLead=lead.extend({
  source:z.literal('institucional'),interesse:z.undefined().optional(),
  phone:lead.shape.phone.refine(value=>/^\d{10,15}$/.test(value.replace(/\D/g,''))),
- segment:z.string().trim().min(2).max(120),revenueRange:z.enum(revenueRanges),privacy:z.literal('on')
+ segment:z.string().trim().min(2).max(120),privacy:z.literal('on')
 });
 app.post('/contato',throttle(8),(req,res)=>{
  const fromInstitutional=req.body.source==='institucional';
  const parsed=(fromInstitutional?institutionalLead:lead).safeParse(req.body);
  if(!parsed.success&&fromInstitutional)return res.status(422).send(institutionalPage(res.locals.csrf,randomUUID(),{
-  showIntro:false,values:req.body,notice:'Confira o e-mail, o WhatsApp com DDD, a faixa de faturamento e a leitura da política. Descreva seu desafio em pelo menos oito caracteres.'
+  showIntro:false,values:req.body,notice:'Confira o e-mail, o WhatsApp com DDD e a leitura da política. Descreva seu desafio em pelo menos oito caracteres.'
  }));
  if(!crmEnabled&&req.body.interesse==='crm')return res.sendStatus(404);
  if(!parsed.success&&req.body.interesse==='crm')return res.locals.go('/demonstracao-crm','Confira os dados e descreva o que deseja organizar em pelo menos oito caracteres.');
@@ -112,7 +112,10 @@ app.post('/contato',throttle(8),(req,res)=>{
   enqueue('lead:'+id,null,'lead',{id});
   if(process.env.GROQ_PUBLIC_API_KEY?.trim())enqueue('lead-ai:'+id,null,'leadAi',{id});
  });
- res.locals.go(fromInstitutional?'/#diagnostico':data.interesse==='crm'?'/demonstracao-crm':'/metodo#conteudo','Solicitação registrada. A equipe STAR 90 entrará em contato.');
+ const message=fromInstitutional
+  ?'Solicitação registrada. A equipe da AM entrará em contato com o valor e os horários do diagnóstico.'
+  :'Solicitação registrada. A equipe STAR 90 entrará em contato.';
+ res.locals.go(fromInstitutional?'/#diagnostico':data.interesse==='crm'?'/demonstracao-crm':'/metodo#conteudo',message);
 });
 const authPage=(res,title,body)=>res.locals.page(title,`<section><div class="wrap narrow"><h1>${title}</h1>${body}</div></section>`);
 app.get('/',(req,res)=>{

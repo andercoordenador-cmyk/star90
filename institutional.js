@@ -29,7 +29,6 @@ const challenges=[
  ['Tudo passa pelo dono','Aprovações, negociações e decisões dependem de você, o que atrasa a operação e toma tempo da gestão.'],
  ['Equipe sem direção','Sem metas claras e uma rotina de acompanhamento, cada vendedor trabalha de um jeito e oportunidades ficam sem retorno.']
 ];
-export const revenueRanges=['Até R$ 30 mil','De R$ 30 mil a R$ 100 mil','De R$ 100 mil a R$ 300 mil','Acima de R$ 300 mil','Prefiro informar depois'];
 const icons=[
  '<path d="M5 19V5m0 14h14M8 15l4-4 3 2 4-6"/>',
  '<path d="M4 9h16M4 15h16M9 4v16m6-16v16"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="15" r="1"/>',
@@ -47,14 +46,13 @@ function renderDiagnostic(csrf,leadId,values){
   <div class="am-fields">
    ${field('name','Nome','name')}${field('company','Empresa','organization')}${field('segment','Segmento','off')}
    <label>WhatsApp com DDD<input name="phone" type="tel" inputmode="tel" autocomplete="tel" value="${value('phone')}" required minlength="10" maxlength="30"></label>
-   ${field('email','E-mail profissional','email','type="email"')}
-   <label>Faixa de faturamento mensal<select name="revenueRange" required><option value="">Selecione uma opção</option>${revenueRanges.map(range=>`<option${range===values.revenueRange?' selected':''}>${range}</option>`).join('')}</select></label>
   </div>
+  ${field('email','E-mail profissional','email','type="email"')}
   <label>Principal desafio comercial<textarea name="challenge" rows="4" minlength="8" maxlength="2000" required>${value('challenge')}</textarea></label>
-  <p class="am-form-note" id="am-privacy-note">Usaremos os dados para avaliar seu desafio e entrar em contato sobre esta solicitação. Evite incluir documentos ou dados sensíveis.</p>
+  <p class="am-form-note" id="am-privacy-note">Usaremos os dados para responder à sua solicitação de valor e agendamento. Evite incluir documentos ou dados sensíveis.</p>
   ${intakeAiNotice()}
   <label class="am-consent"><input type="checkbox" name="privacy" value="on" required${values.privacy==='on'?' checked':''}><span>Li a <a href="/privacidade">Política de privacidade</a>.</span></label>
-  <button class="button" type="submit" aria-describedby="am-privacy-note">Quero meu diagnóstico comercial</button>`,csrf,'am-form');
+  <button class="button" type="submit" aria-describedby="am-privacy-note">Consultar valor e horários</button>`,csrf,'am-form');
 }
 
 export function institutionalPage(csrf,leadId,{notice='',values={},showIntro=true}={}){
@@ -78,7 +76,7 @@ export function institutionalPage(csrf,leadId,{notice='',values={},showIntro=tru
     <h1 id="am-title">O arquiteto do <em>crescimento.</em><br>Transformando empresas em <em>negócios de alta performance.</em></h1>
     <p>Ajudamos empresários a estruturarem suas operações comerciais, conquistarem novos clientes e construírem negócios com processos, previsibilidade e crescimento sustentável.</p>
     <ul class="am-differentials">${differentiators.map(([heading,detail],i)=>`<li><span class="am-icon">${icon(i)}</span><span><strong>${heading}</strong> <span>${detail}</span></span></li>`).join('')}</ul>
-    <div class="am-actions">${contactButton()}<a class="button am-outline" href="#diagnostico">Fazer diagnóstico comercial</a></div>
+    <div class="am-actions">${contactButton()}<a class="button am-outline" href="#diagnostico">Conhecer o diagnóstico comercial</a></div>
    </div>
    <figure class="am-portrait"><img src="${portrait}" width="820" height="865" fetchpriority="high" alt="Anderson Magalhães, consultor comercial">
     <figcaption><strong>Anderson Magalhães</strong><span>Especialista em gestão comercial</span></figcaption>
@@ -109,7 +107,7 @@ export function institutionalPage(csrf,leadId,{notice='',values={},showIntro=tru
  </div></section>
  ${salesFunnel(whatsapp())}
  <section class="am-section am-surface" id="diagnostico"><div class="am-wrap am-diagnostic">
-  <div><h2>Descubra o que está limitando o crescimento da sua empresa.</h2><p>Conte como sua operação funciona hoje. A equipe da AM vai analisar seu principal desafio e entrar em contato para conversar sobre o próximo passo.</p>${notice?`<p class="am-notice" role="status">${esc(notice)}</p>`:''}</div>
+  <div><h2>Diagnóstico comercial</h2><p>O diagnóstico é um serviço pago para identificar o que limita suas vendas e definir prioridades. Conte brevemente seu desafio. A equipe da AM entrará em contato para apresentar o valor e os horários disponíveis.</p>${notice?`<p class="am-notice" role="status">${esc(notice)}</p>`:''}</div>
   ${renderDiagnostic(csrf,leadId,values)}
  </div></section>
  <div class="am-section am-resources"><div class="am-wrap am-split">
@@ -131,12 +129,12 @@ export function institutionalPage(csrf,leadId,{notice='',values={},showIntro=tru
 
 export function institutionalLegal(page){
  const body=page==='privacidade'?[
-  ['Dados que recebemos','Ao enviar o diagnóstico, você informa nome, empresa, segmento, e-mail, WhatsApp, faixa de faturamento e o principal desafio comercial. A consulta ao site usa um cookie de sessão para manter os formulários e os recursos de acesso operando.'],
+  ['Dados que recebemos','Ao consultar o diagnóstico comercial, você informa nome, empresa, segmento, e-mail, WhatsApp e o principal desafio comercial. A consulta ao site usa um cookie de sessão para manter os formulários e os recursos de acesso operando.'],
   ['Como usamos os dados','A equipe da AM usa essas informações para analisar seu pedido, responder pelo canal fornecido e acompanhar a solicitação. Quando a assistência por IA está habilitada, a descrição do desafio pode ser processada pela Groq. O chat informa separadamente quando perguntas gerais podem ser processadas pela OpenAI.'],
   ['Como exercer seus direitos','Para solicitar acesso, correção, exclusão ou esclarecer dúvidas sobre seus dados, contate a AM pelo WhatsApp abaixo. Informe apenas os dados necessários para identificar sua solicitação.']
  ]:[
   ['Uso do site','A página apresenta os serviços da AM Consultoria, o Método STAR 90 e os canais para solicitar atendimento. Use os formulários apenas com informações que você pode compartilhar.'],
-  ['Solicitações e contratação','O envio de um diagnóstico é um pedido de contato. Escopo, condições, prazos e valores são tratados diretamente com a consultoria.'],
+  ['Solicitações e contratação','O diagnóstico comercial é um serviço pago. Ao enviar o formulário, você solicita informações sobre valor e agendamento. A contratação é acertada diretamente com a consultoria.'],
   ['Portal e materiais','Os materiais do STAR 90 destinam-se ao uso autorizado no projeto. A conta de acesso é pessoal. Para dúvidas sobre os materiais ou sobre o uso do site, fale com a AM.']
  ];
  return `<section><div class="wrap narrow"><h1>${page==='privacidade'?'Política de privacidade':'Termos de uso'}</h1>${body.map(([heading,detail])=>`<h2>${heading}</h2><p>${detail}</p>`).join('')}${contactButton('Falar com a AM Consultoria')}</div></section>`;
