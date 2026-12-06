@@ -80,7 +80,7 @@ export function institutionalPage(csrf,leadId,{notice='',values={},errors={},fai
  <title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${site}/">
  <meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${site}/"><meta property="og:image" content="${site}${portrait}"><meta property="og:locale" content="pt_BR">
  <script type="application/ld+json">${JSON.stringify(schema)}</script><link rel="icon" type="image/png" href="/am-favicon.png">
- <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><link rel="stylesheet" href="/entry.css?v=17">
+ <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><link rel="stylesheet" href="/entry.css?v=18">
  <script src="/institutional.js?v=4" defer></script>${publicTransitionAssets}${showIntro?starIntroStyle:''}${salesChatAssets}</head>
  <body class="am-home">${showIntro?starIntro():''}<a class="skip" href="#inicio">Ir ao conteúdo</a>
  <header class="am-header"><div class="am-wrap am-nav-shell"><a class="am-brand" href="/" aria-label="Grupo AM Consultoria, início">${logo}</a>
@@ -133,6 +133,14 @@ export function institutionalPage(csrf,leadId,{notice='',values={},errors={},fai
    <p class="am-diagnostic-next"><strong>O diagnóstico é um serviço pago.</strong> Conte seu principal desafio e nossa equipe entra em contato para informar o valor e os horários disponíveis.</p>
   </div>
   ${renderDiagnostic(csrf,leadId,values,errors,notice,failure)}
+  <div class="am-diagnostic-steps">
+   <h3>Como funciona</h3>
+   <ol>
+    <li>Conte o principal desafio comercial da sua empresa.</li>
+    <li>Nossa equipe retorna com o valor e os horários disponíveis.</li>
+    <li>Se fizer sentido para você, combinamos o agendamento.</li>
+   </ol>
+  </div>
  </div></section>
  <div class="am-section am-resources"><div class="am-wrap am-split">
   <section id="ferramentas"><h2>Ferramentas STAR 90</h2><p>Conheça o assistente e acesse o portal para acompanhar os materiais e as entregas do seu projeto.</p><div class="am-actions"><a class="button am-outline" href="/assistente">Abrir assistente</a><a class="am-card-link" href="/entrar">Entrar no portal</a></div></section>
