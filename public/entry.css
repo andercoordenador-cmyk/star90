@@ -158,6 +158,10 @@
 .am-form .button { width: 100%; margin: 0; }
 .am-diagnostic-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .am-diagnostic-card .am-notice { margin: 0; scroll-margin-top: 6rem; }
+@media (width > 850px) {
+  .am-home #diagnostico { padding-block: clamp(2.9rem,4vw,3.75rem); }
+  .am-home .am-diagnostic { align-items: center; column-gap: clamp(1.75rem,4vw,3.5rem); }
+}
 @media (max-width: 850px) {
   .am-home .am-diagnostic { grid-template-columns: minmax(0,1fr); width: min(39rem,calc(100% - 2rem)); }
 }
