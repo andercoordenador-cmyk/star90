@@ -73,6 +73,8 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match(entry.html,/90 DIAS PARA TRANSFORMAR A GESTÃO DA SUA EMPRESA/);
  const challenges=entry.html.match(/<section[^>]*id="desafios"[\s\S]*?<\/section>/)?.[0];
  assert.ok(challenges);
+ assert.match(entry.html, /href="#desafios">Sobre<\/a>/);
+ assert.doesNotMatch(entry.html, /Gestão comercial é construir uma empresa preparada para crescer|id="sobre"/);
  assert.match(challenges,/Sua empresa pode crescer sem depender só de você/);
  assert.equal((challenges.match(/<details name="am-sales-challenges">/g)||[]).length,3);
  assert.doesNotMatch(entry.html,/Sua empresa precisa crescer|O que está impedindo sua empresa de crescer\?/);
@@ -90,7 +92,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const footer=entry.html.match(/<footer class="am-footer">([\s\S]*?)<\/footer>/)?.[1];
  assert.ok(footer);
  for(const [label,href] of [
-  ['Sobre a AM','#sobre'],['Metodologia STAR 90','/metodo'],['Área do cliente','/entrar'],
+  ['Sobre a AM','#desafios'],['Metodologia STAR 90','/metodo'],['Área do cliente','/entrar'],
   ['Política de privacidade','/privacidade'],['Termos de uso','/termos']
  ])assert.ok(footer.includes('<a href="'+href+'">'+label+'</a>'),label);
  for(const [label,href] of [

@@ -12,7 +12,7 @@
 .am-home [hidden] { display: none !important; }
 .am-home .am-wrap { width: min(84rem, calc(100% - 2 * clamp(1rem,4.7vw,4.75rem))); margin-inline: auto; }
 .am-home :is(h1,h2,h3) { font-family: system-ui,sans-serif; font-weight: 670; text-wrap: balance; }
-.am-home :is(#metodologia,#consultoria,#desafios,#sobre,#diagnostico,#ferramentas,#conteudos) { scroll-margin-top: 6.5rem; }
+.am-home :is(#metodologia,#consultoria,#desafios,#diagnostico,#ferramentas,#conteudos) { scroll-margin-top: 6.5rem; }
 .am-home .am-header { position: sticky; top: 0; z-index: 20; padding-top: .7rem; background: transparent; border: 0; }
 .am-nav-shell {
   position: relative; display: flex; align-items: center; justify-content: space-between; min-height: 68px;
@@ -81,7 +81,7 @@
 .am-home .am-section h2 { max-width: 24ch; margin: 0 0 1.15rem; font-size: clamp(1.92rem,3.5vw,3.25rem); line-height: 1.1; letter-spacing: -.042em; }
 .am-home .am-section h3 { margin: 0 0 .55rem; font-size: clamp(1.08rem,1.7vw,1.35rem); line-height: 1.24; }
 .am-section p { margin: 0 0 1rem; color: var(--am-muted); }
-.am-split, .am-about, .am-diagnostic { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: clamp(1.5rem,5vw,5rem); align-items: start; }
+.am-split, .am-diagnostic { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: clamp(1.5rem,5vw,5rem); align-items: start; }
 .am-position { background: var(--am-base); border-bottom: 1px solid var(--am-line); }
 .am-position-grid { align-items: center; }
 .am-home .am-position h2 {
@@ -111,10 +111,6 @@
 .am-journey .am-cycle { color: var(--am-copper); margin: 0 0 .65rem; font-size: .9rem; font-weight: 700; }
 .am-journey ul { margin: .75rem 0 0; padding-inline-start: 1.15rem; color: var(--am-text); }
 .am-card-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--am-copper); font-weight: 650; text-underline-offset: .28em; }
-.am-about { align-items: center; grid-template-columns: minmax(0,.8fr) minmax(0,1.2fr); }
-.am-about figure { position: relative; display: grid; justify-items: center; overflow: hidden; min-height: 235px; margin: 0; background: radial-gradient(at 66% 60%,#43302d,#101b29 70%); border: 1px solid var(--am-line); border-radius: 13px; }
-.am-about img { width: min(100%,320px); height: auto; aspect-ratio: 820/865; filter: grayscale(1); }
-.am-about figcaption { width: 100%; padding: .65rem 1rem; color: var(--am-muted); background: #10131a; }
 .am-diagnostic { grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr); }
 .am-form { min-width: 0; display: grid; gap: .9rem; background: var(--am-panel); padding: clamp(1rem,3vw,2rem); border: 1px solid var(--am-line); border-radius: 12px; }
 .am-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .85rem; }
@@ -169,12 +165,11 @@
   .am-portrait-notes { display: none; }
   .am-ambient::before, .am-ambient::after { inset: 16% -45% -21% -26%; }
   .am-journey { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .am-about { grid-template-columns: minmax(0,.83fr) minmax(0,1.17fr); gap: 1.25rem; }
   .am-footer-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .am-footer-brand { grid-column: 1 / -1; padding-bottom: 1rem; border-bottom: 1px solid var(--am-line); }
 }
 @media (max-width: 460px) {
-  .am-journey,.am-about,.am-fields { grid-template-columns: minmax(0,1fr); }
+  .am-journey,.am-fields { grid-template-columns: minmax(0,1fr); }
   .am-hero .am-actions .button { width: 100%; }
 }
 
