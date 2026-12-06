@@ -68,7 +68,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.doesNotMatch(entry.html,/Saiba quem precisa de|crm-kanban-demonstracao|href="\/demonstracao-crm"/);
  assert.match(entry.html,/href="\/entrar">Entrar no portal/);
  assert.match(entry.html,/action="\/contato#diagnostico"/);
- assert.match(entry.html,/O diagnóstico é um serviço pago.*Consultar valor e horários/s);
+ assert.match(entry.html,/Descubra o que está travando suas vendas.*O diagnóstico é um serviço pago.*Solicitar valor e horários/s);
  assert.doesNotMatch(entry.html,/Faixa de faturamento mensal|name="revenueRange"/);
  assert.match(entry.html,/Implantar o piloto.*Ajustar a rotina.*Transferir a gestão/s);
  assert.match(entry.html,/<template id="star-intro-template">/);
@@ -1117,14 +1117,37 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  const institutionalRequest={...lead,id:randomUUID(),name:'Pessoa Diagnóstico',source:'institucional',phone:'(11) 99876-5432',segment:'Serviços B2B'};
  const invalid=await publicSite('/contato',institutionalRequest);
  assert.equal(invalid.status,422);
- assert.match(invalid.html,/value="Serviços B2B"/);
+ assert.match(invalid.html,/value="Serviços B2B".*name="privacy"[^>]*aria-invalid="true"[^>]*>.*Confirme a leitura/s);
  assert.doesNotMatch(invalid.html,/id="star-intro-template"/);
  const submitted=await publicSite('/contato',{...institutionalRequest,privacy:'on'});
  assert.equal(submitted.location,'/#diagnostico');
- assert.match((await publicSite(submitted.location)).html,/Solicitação registrada.*valor e os horários do diagnóstico/);
+ assert.match((await publicSite(submitted.location)).html,/Solicitação recebida.*o valor e os horários disponíveis/);
  const institutionalInbox=await admin('/admin/solicitacoes?id='+institutionalRequest.id);
  assert.match(institutionalInbox.html,/Diagnóstico institucional.*Serviços B2B/s);
  assert.doesNotMatch(institutionalInbox.html,/Faturamento mensal:/);
+ const asyncRequest={...institutionalRequest,id:randomUUID(),privacy:'on'};
+ const invalidAsync=await publicSite('/contato',{...asyncRequest,phone:'123'},'application/json');
+ assert.equal(invalidAsync.status,422);
+ assert.match(JSON.parse(invalidAsync.html).errors.phone,/WhatsApp com DDD/);
+ if(!remote){
+  const storage=new DatabaseSync(database);
+  storage.exec(`CREATE TRIGGER reject_diagnostic BEFORE INSERT ON leads
+   WHEN NEW.id='${asyncRequest.id}' BEGIN SELECT RAISE(ABORT,'simulated failure'); END;`);
+  try{
+   const failure=await publicSite('/contato',asyncRequest,'application/json');
+   assert.equal(failure.status,503);
+   assert.match(JSON.parse(failure.html).message,/Seus dados foram mantidos/);
+  }finally{
+   storage.exec('DROP TRIGGER reject_diagnostic');
+   storage.close();
+  }
+ }
+ for(let attempt=0;attempt<2;attempt++){
+  const confirmed=await publicSite('/contato',asyncRequest,'application/json');
+  assert.equal(confirmed.status,200);
+  assert.equal(JSON.parse(confirmed.html).received,true);
+ }
+ assert.match((await admin('/admin/solicitacoes?id='+asyncRequest.id)).html,/Pessoa Diagnóstico/);
  assert.equal((await publicSite('/privacidade')).status,200);
  assert.equal((await publicSite('/termos')).status,200);
  assert.doesNotMatch(logs,/Falha na aplicação/);

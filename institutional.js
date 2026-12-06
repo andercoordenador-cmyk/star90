@@ -38,31 +38,50 @@ const icon=index=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" s
 const menu=()=>nav.map(([url,label],i)=>`<a href="${url}"${i===0?' aria-current="page"':''}>${label}</a>`).join('');
 const contactButton=(label='Conversar com especialista')=>`<a class="button" href="${whatsapp()}">${label}</a>`;
 
-function renderDiagnostic(csrf,leadId,values){
+function renderDiagnostic(csrf,leadId,values,errors,notice,failure){
  const value=key=>esc(typeof values[key]==='string'?values[key]:'');
- const field=(key,label,autocomplete,attributes='')=>`<label>${label}<input name="${key}" value="${value(key)}" autocomplete="${autocomplete}" required maxlength="120" ${attributes}></label>`;
- return form('/contato#diagnostico',`<input type="hidden" name="id" value="${esc(leadId)}"><input type="hidden" name="source" value="institucional">
+ const attributes=key=>`id="am-diagnostic-${key}" name="${key}" required aria-describedby="am-error-${key}"${errors[key]?' aria-invalid="true"':''}`;
+ const error=key=>`<p class="am-field-error" id="am-error-${key}"${errors[key]?'':' hidden'}>${esc(errors[key]||'')}</p>`;
+ const label=(key,text)=>`<label for="am-diagnostic-${key}">${text} <span aria-hidden="true">*</span></label>`;
+ const field=(key,text,type,autocomplete,limits)=>`<div class="am-field">${label(key,text)}<input ${attributes(key)} type="${type}" autocomplete="${autocomplete}" ${limits} value="${value(key)}">${error(key)}</div>`;
+ return `<div class="am-diagnostic-card" role="group" aria-labelledby="am-diagnostic-form-title">
+ <h3 id="am-diagnostic-form-title">Solicite informações sobre o diagnóstico</h3>
+ <p class="am-notice" data-diagnostic-success role="status" tabindex="-1"${notice?'':' hidden'}>${esc(notice)}</p>
+ ${notice?'':form('/contato#diagnostico',`<input type="hidden" name="id" value="${esc(leadId)}"><input type="hidden" name="source" value="institucional">
   <div class="honey" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+  <p class="am-form-note">* Campos obrigatórios</p>
   <div class="am-fields">
-   ${field('name','Nome','name')}${field('company','Empresa','organization')}${field('segment','Segmento','off')}
-   <label>WhatsApp com DDD<input name="phone" type="tel" inputmode="tel" autocomplete="tel" value="${value('phone')}" required minlength="10" maxlength="30"></label>
+   ${field('name','Nome','text','name','maxlength="300"')}
+   ${field('company','Empresa','text','organization','maxlength="300"')}
+   ${field('segment','Segmento','text','off','minlength="2" maxlength="120"')}
+   ${field('phone','WhatsApp com DDD','tel','tel','inputmode="tel" minlength="10" maxlength="30"')}
   </div>
-  ${field('email','E-mail profissional','email','type="email"')}
-  <label>Principal desafio comercial<textarea name="challenge" rows="4" minlength="8" maxlength="2000" required>${value('challenge')}</textarea></label>
-  <p class="am-form-note" id="am-privacy-note">Usaremos os dados para responder à sua solicitação de valor e agendamento. Evite incluir documentos ou dados sensíveis.</p>
-  ${intakeAiNotice()}
-  <label class="am-consent"><input type="checkbox" name="privacy" value="on" required${values.privacy==='on'?' checked':''}><span>Li a <a href="/privacidade">Política de privacidade</a>.</span></label>
-  <button class="button" type="submit" aria-describedby="am-privacy-note">Consultar valor e horários</button>`,csrf,'am-form');
+  ${field('email','E-mail profissional','email','email','inputmode="email" maxlength="254"')}
+  <div class="am-field">${label('challenge','Principal desafio comercial')}
+   <textarea ${attributes('challenge')} rows="3" minlength="8" maxlength="2000" placeholder="Ex.: recebemos pedidos de orçamento, mas poucas propostas viram vendas.">${value('challenge')}</textarea>${error('challenge')}
+  </div>
+  <div class="am-diagnostic-privacy" id="am-privacy-note">
+   <p>Usaremos seus dados para responder à solicitação. Evite incluir documentos ou dados sensíveis.</p>
+   ${intakeAiNotice()}
+   <div>
+    <label class="am-consent"><input ${attributes('privacy')} type="checkbox" value="on"${values.privacy==='on'?' checked':''}><span>Li a <a href="/privacidade">Política de privacidade</a>. <span aria-hidden="true">*</span></span></label>
+    ${error('privacy')}
+   </div>
+  </div>
+  <p class="am-field-error" data-diagnostic-error role="alert"${failure?'':' hidden'}>${esc(failure)}</p>
+  <button class="button" type="submit">Solicitar valor e horários</button>
+  <span class="am-diagnostic-announcement" data-diagnostic-progress role="status"></span>`,csrf,'am-form')}
+ </div>`;
 }
 
-export function institutionalPage(csrf,leadId,{notice='',values={},showIntro=true}={}){
+export function institutionalPage(csrf,leadId,{notice='',values={},errors={},failure='',showIntro=true}={}){
  const schema={'@context':'https://schema.org','@type':'ProfessionalService',name:'Grupo AM Consultoria',url:site+'/',logo:site+'/marca-01.webp',image:site+portrait,founder:{'@type':'Person',name:'Anderson Magalhães'},sameAs:[instagram]};
  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${site}/">
  <meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${site}/"><meta property="og:image" content="${site}${portrait}"><meta property="og:locale" content="pt_BR">
  <script type="application/ld+json">${JSON.stringify(schema)}</script><link rel="icon" type="image/png" href="/am-favicon.png">
- <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><link rel="stylesheet" href="/entry.css?v=15">
- <script src="/institutional.js?v=3" defer></script>${publicTransitionAssets}${showIntro?starIntroStyle:''}${salesChatAssets}</head>
+ <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><link rel="stylesheet" href="/entry.css?v=16">
+ <script src="/institutional.js?v=4" defer></script>${publicTransitionAssets}${showIntro?starIntroStyle:''}${salesChatAssets}</head>
  <body class="am-home">${showIntro?starIntro():''}<a class="skip" href="#inicio">Ir ao conteúdo</a>
  <header class="am-header"><div class="am-wrap am-nav-shell"><a class="am-brand" href="/" aria-label="Grupo AM Consultoria, início">${logo}</a>
    <nav class="am-nav" aria-label="Principal">${menu()}</nav>
@@ -106,9 +125,14 @@ export function institutionalPage(csrf,leadId,{notice='',values={},showIntro=tru
   <a class="button am-outline" href="/metodo">Conhecer a metodologia STAR 90</a>
  </div></section>
  ${salesFunnel(whatsapp())}
- <section class="am-section am-surface" id="diagnostico"><div class="am-wrap am-diagnostic">
-  <div><h2>Diagnóstico comercial</h2><p>O diagnóstico é um serviço pago para identificar o que limita suas vendas e definir prioridades. Conte brevemente seu desafio. A equipe da AM entrará em contato para apresentar o valor e os horários disponíveis.</p>${notice?`<p class="am-notice" role="status">${esc(notice)}</p>`:''}</div>
-  ${renderDiagnostic(csrf,leadId,values)}
+ <section class="am-section am-surface" id="diagnostico" aria-labelledby="am-diagnostic-title" data-suppress-chat><div class="am-wrap am-diagnostic">
+  <div class="am-diagnostic-copy">
+   <p class="eyebrow">Diagnóstico comercial</p>
+   <h2 id="am-diagnostic-title">Descubra o que está travando suas vendas</h2>
+   <p class="am-diagnostic-description">Identifique onde sua empresa perde oportunidades e defina o que precisa mudar primeiro no seu processo comercial.</p>
+   <p class="am-diagnostic-next"><strong>O diagnóstico é um serviço pago.</strong> Conte seu principal desafio e nossa equipe entra em contato para informar o valor e os horários disponíveis.</p>
+  </div>
+  ${renderDiagnostic(csrf,leadId,values,errors,notice,failure)}
  </div></section>
  <div class="am-section am-resources"><div class="am-wrap am-split">
   <section id="ferramentas"><h2>Ferramentas STAR 90</h2><p>Conheça o assistente e acesse o portal para acompanhar os materiais e as entregas do seu projeto.</p><div class="am-actions"><a class="button am-outline" href="/assistente">Abrir assistente</a><a class="am-card-link" href="/entrar">Entrar no portal</a></div></section>
