@@ -15,7 +15,7 @@ const whatsapp=()=> {
 };
 const nav=[
  ['#inicio','Início'],['#sobre','Sobre'],['#consultoria','Consultoria'],
- ['#metodologia','Metodologia STAR 90'],['#diagnostico','Diagnóstico'],
+ ['/metodo','Metodologia STAR 90'],['#diagnostico','Diagnóstico'],
  ['#ferramentas','Ferramentas'],['#conteudos','Conteúdos']
 ];
 const focus=['Gestão comercial','Estratégia','Consultoria','Crescimento empresarial'];
