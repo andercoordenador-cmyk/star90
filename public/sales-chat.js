@@ -7,18 +7,16 @@ export function initializeSalesChat(root){
  const send=find('[data-chat-send]');
  const status=find('[data-chat-status]');
  const consent=find('[data-chat-consent]');
- const qualify=find('[data-chat-qualify]');
+ const diagnostic=find('[data-chat-diagnostic]');
  const handoff=find('[data-chat-handoff]');
  const unavailable='Não consegui responder por aqui agora. Se quiser deixar seu contato para a equipe comercial, escolha “Falar com uma pessoa”.';
  const fields={
   name:['Como posso chamar você?',value=>value.length>=2&&value.length<=160],
-  company:['Qual é o nome da sua empresa?',value=>value.length>=2&&value.length<=160],
   challenge:['Qual desafio comercial você quer resolver?',value=>value.length>=2&&value.length<=600,'Informe seu desafio, por exemplo, “vendas” ou “acompanhar propostas”.'],
-  timeframe:['Em que prazo você gostaria de começar?',value=>value.length>=2&&value.length<=160],
   email:['Qual e-mail a equipe pode usar para conversar com você?',value=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)&&value.length<=254],
-  phone:['Qual telefone ou WhatsApp a equipe pode usar?',value=>/^[+0-9(). -]+$/.test(value)&&/^\d{10,15}$/.test(value.replace(/\D/g,''))&&value.length<=30]
  };
- let step=0,queue=[],draft=null,opened=false,busy=false,requestedHuman=false;
+ const queue=['name','challenge','email'];
+ let step=0,draft=null,opened=false,busy=false;
  const append=(text,visitor=false)=>{
   const item=document.createElement('p');
   item.textContent=text;
@@ -54,12 +52,12 @@ export function initializeSalesChat(root){
    void request('eventos',{event:'chat_aberto'}).catch(()=>{});
   }
  }
- function close(){
+ function close({restoreFocus=true}={}){
   panel.hidden=true;
   opener.setAttribute('aria-expanded','false');
-  opener.focus();
+  if(restoreFocus)opener.focus();
  }
- function explainConsent(human){
+ function explainConsent(){
   if(draft){
    if(!busy){
     status.textContent=step===queue.length?'Pressione Enviar para tentar registrar sua solicitação novamente.':'Sua solicitação já está em andamento. Responda à pergunta acima para continuar.';
@@ -68,7 +66,6 @@ export function initializeSalesChat(root){
    return false;
   }
   if(!consent.hidden)return false;
-  requestedHuman=human;
   consent.hidden=false;
   input.disabled=send.disabled=true;
   find('[data-chat-accept]').focus();
@@ -77,9 +74,9 @@ export function initializeSalesChat(root){
  opener.addEventListener('click',()=>panel.hidden?open():close());
  find('[data-chat-close]').addEventListener('click',close);
  panel.addEventListener('keydown',event=>{if(event.key==='Escape')close();});
- qualify.addEventListener('click',()=>explainConsent(false));
+ diagnostic.addEventListener('click',()=>close({restoreFocus:false}));
  handoff.addEventListener('click',async()=>{
-  if(!explainConsent(true))return;
+  if(!explainConsent())return;
   try{
    const response=await request('eventos',{event:'handoff_humano'});
    if(response.ok)showLinks((await response.json()).links);
@@ -94,8 +91,7 @@ export function initializeSalesChat(root){
  find('[data-chat-accept]').addEventListener('click',()=>{
   if(consent.hidden||draft)return;
   if(busy){status.textContent='Aguarde a resposta para continuar.';return;}
-  draft={id:crypto.randomUUID(),human:requestedHuman,consent:true,phone:'',company:'',timeframe:''};
-  queue=requestedHuman?['name','challenge','email']:['name','company','challenge','timeframe','email','phone'];
+  draft={id:crypto.randomUUID(),human:true,consent:true,phone:'',company:'',timeframe:''};
   step=0;
   consent.hidden=true;
   input.disabled=send.disabled=busy;

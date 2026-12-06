@@ -27,6 +27,7 @@
 .sales-chat-actions, .sales-chat-consent, .sales-chat-compose, .sales-chat-status { padding-inline: .75rem; }
 .sales-chat-actions { display: flex; flex-wrap: wrap; gap: .35rem .75rem; }
 .sales-chat button:not(.button) { color: var(--gold); background: transparent; border: 0; min-height: 44px; padding: 0 .15rem; cursor: pointer; }
+.sales-chat-actions a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .15rem; color: var(--gold); }
 .sales-chat-header button { min-width: 44px; font-size: 1.25rem; }
 .sales-chat-consent { background: #243550; padding-block: .35rem; }
 .sales-chat-consent p { margin: .3rem 0; }

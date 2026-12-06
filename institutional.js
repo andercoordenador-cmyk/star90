@@ -1,6 +1,6 @@
 import {salesFunnel} from './sales-funnel.js';
 import {starIntro,starIntroStyle} from './star-intro.js';
-import {cycleModules,cycles,modules,officialMilestones} from './method.js';
+import {officialMilestones} from './method.js';
 import {esc,form,intakeAiNotice,publicTransitionAssets,salesChatAssets,salesChatWidget} from './view.js';
 
 const site='https://grupoamconsultoria.com.br';
@@ -18,25 +18,18 @@ const nav=[
  ['/metodo','Metodologia STAR 90'],['#diagnostico','Diagnóstico'],
  ['#ferramentas','Ferramentas'],['#conteudos','Conteúdos']
 ];
-const focus=['Gestão comercial','Estratégia','Consultoria','Crescimento empresarial'];
-const differentiators=[
- ['Metodologia STAR 90','Plano de ação comercial em 90 dias.'],
- ['Gestão comercial estratégica','Pessoas, processos e indicadores.'],
- ['Crescimento com previsibilidade','Uma rotina para acompanhar o que avança.']
+const milestones=[
+ 'Mapa do funil, meta e primeira revisão',
+ 'Propostas priorizadas e painel revisto',
+ 'Comparativo e plano de continuidade com o gestor'
 ];
 const challenges=[
  ['Vendas imprevisíveis','A equipe vende, mas você tem dificuldade para prever o fechamento do mês e saber onde agir para alcançar a meta.'],
  ['Tudo passa pelo dono','Aprovações, negociações e decisões dependem de você, o que atrasa a operação e toma tempo da gestão.'],
  ['Equipe sem direção','Sem metas claras e uma rotina de acompanhamento, cada vendedor trabalha de um jeito e oportunidades ficam sem retorno.']
 ];
-const icons=[
- '<path d="M5 19V5m0 14h14M8 15l4-4 3 2 4-6"/>',
- '<path d="M4 9h16M4 15h16M9 4v16m6-16v16"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="15" r="1"/>',
- '<path d="M12 20S7 16.6 7 10l5-5 5 5c0 6.6-5 10-5 10Z"/><path d="m10 12 1.5 1.5L14 11"/>'
-];
-const icon=index=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[index%icons.length]}</svg>`;
 const menu=()=>nav.map(([url,label],i)=>`<a href="${url}"${i===0?' aria-current="page"':''}>${label}</a>`).join('');
-const contactButton=(label='Conversar com especialista')=>`<a class="button" href="${whatsapp()}">${label}</a>`;
+const contactButton=(label='Falar pelo WhatsApp')=>`<a class="button" href="${whatsapp()}">${label}</a>`;
 
 function renderDiagnostic(csrf,leadId,values,errors,notice,failure){
  const value=key=>esc(typeof values[key]==='string'?values[key]:'');
@@ -80,7 +73,7 @@ export function institutionalPage(csrf,leadId,{notice='',values={},errors={},fai
  <title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${site}/">
  <meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${site}/"><meta property="og:image" content="${site}${portrait}"><meta property="og:locale" content="pt_BR">
  <script type="application/ld+json">${JSON.stringify(schema)}</script><link rel="icon" type="image/png" href="/am-favicon.png">
- <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><link rel="stylesheet" href="/entry.css?v=18">
+ <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><link rel="stylesheet" href="/entry.css?v=19">
  <script src="/institutional.js?v=4" defer></script>${publicTransitionAssets}${showIntro?starIntroStyle:''}${salesChatAssets}</head>
  <body class="am-home">${showIntro?starIntro():''}<a class="skip" href="#inicio">Ir ao conteúdo</a>
  <header class="am-header"><div class="am-wrap am-nav-shell"><a class="am-brand" href="/" aria-label="Grupo AM Consultoria, início">${logo}</a>
@@ -91,19 +84,23 @@ export function institutionalPage(csrf,leadId,{notice='',values={},errors={},fai
  <main id="inicio" tabindex="-1">
  <section class="am-hero" aria-labelledby="am-title"><div class="am-ambient" aria-hidden="true"></div>
   <div class="am-wrap am-hero-grid">
-   <div class="am-copy"><ul class="am-tags" aria-label="Áreas de atuação">${focus.map(label=>`<li>${label}</li>`).join('')}</ul>
-    <h1 id="am-title">O arquiteto do <em>crescimento.</em><br>Transformando empresas em <em>negócios de alta performance.</em></h1>
-    <p>Ajudamos empresários a estruturarem suas operações comerciais, conquistarem novos clientes e construírem negócios com processos, previsibilidade e crescimento sustentável.</p>
-    <ul class="am-differentials">${differentiators.map(([heading,detail],i)=>`<li><span class="am-icon">${icon(i)}</span><span><strong>${heading}</strong> <span>${detail}</span></span></li>`).join('')}</ul>
-    <div class="am-actions">${contactButton()}<a class="button am-outline" href="#diagnostico">Conhecer o diagnóstico comercial</a></div>
+   <div class="am-copy">
+    <p class="eyebrow am-hero-eyebrow">AM Consultoria · Implantação comercial B2B</p>
+    <h1 id="am-title">Organize as vendas da sua empresa <em>em 90 dias</em></h1>
+    <p>Com o STAR 90, a AM Consultoria ajuda sua equipe a mapear o funil, definir próximos passos para as propostas e acompanhar a evolução do Dia 1 ao Dia 90.</p>
+    <div class="am-actions"><a class="button" href="#diagnostico">Consultar valor e horários do diagnóstico</a><a class="button am-outline" href="/metodo">Conhecer o STAR 90</a></div>
    </div>
    <figure class="am-portrait"><img src="${portrait}" width="820" height="865" fetchpriority="high" alt="Anderson Magalhães, consultor comercial">
     <figcaption><strong>Anderson Magalhães</strong><span>Especialista em gestão comercial</span></figcaption>
-    <ul class="am-portrait-notes">${['Estratégia e crescimento','Metodologia STAR 90','Desenvolvimento empresarial'].map((label,i)=>`<li>${icon(i)}${label}</li>`).join('')}</ul>
    </figure>
    <button class="am-motion" type="button" hidden>Pausar movimento</button>
   </div>
  </section>
+ <section class="am-section am-milestones" id="metodologia" data-suppress-chat><div class="am-wrap">
+  <h2>O que sua equipe recebe em 90 dias</h2>
+  <ol class="am-journey">${milestones.map((delivery,i)=>`<li><p class="am-cycle">Dia ${officialMilestones[i]}</p><h3>${delivery}</h3></li>`).join('')}</ol>
+  <a class="button am-outline" href="/metodo#jornada">Ver a jornada completa do STAR 90</a>
+ </div></section>
  <section class="am-section am-position" id="desafios" data-suppress-chat aria-labelledby="am-position-title">
   <div class="am-wrap am-split am-position-grid">
    <div class="am-position-copy">
@@ -120,17 +117,13 @@ export function institutionalPage(csrf,leadId,{notice='',values={},errors={},fai
    </div>
   </div>
  </section>
- <section class="am-section" id="metodologia"><div class="am-wrap"><h2>Em 90 dias, estruture sua operação comercial.</h2><p class="am-section-intro">Acompanhe um piloto, ajuste a rotina e prepare o gestor para dar continuidade ao trabalho.</p>
-  <ol class="am-journey">${cycles.map(([heading,delivery],i)=>`<li><p class="am-cycle">Dias ${(officialMilestones[i-1]??0)+1} a ${officialMilestones[i]}</p><h3>${heading}</h3><p>${delivery}</p><ul>${modules.slice(...cycleModules[i]).map(module=>`<li>${module}</li>`).join('')}</ul></li>`).join('')}</ol>
-  <a class="button am-outline" href="/metodo">Conhecer a metodologia STAR 90</a>
- </div></section>
  ${salesFunnel(whatsapp())}
- <section class="am-section am-surface" id="diagnostico" aria-labelledby="am-diagnostic-title" data-suppress-chat><div class="am-wrap am-diagnostic">
+ <section class="am-section am-surface" id="diagnostico" tabindex="-1" aria-labelledby="am-diagnostic-title" data-suppress-chat><div class="am-wrap am-diagnostic">
   <div class="am-diagnostic-copy">
    <p class="eyebrow">Diagnóstico comercial</p>
    <h2 id="am-diagnostic-title">Descubra o que está travando suas vendas</h2>
    <p class="am-diagnostic-description">Identifique onde sua empresa perde oportunidades e defina o que precisa mudar primeiro no seu processo comercial.</p>
-   <p class="am-diagnostic-next"><strong>O diagnóstico é um serviço pago.</strong> Conte seu principal desafio e nossa equipe entra em contato para informar o valor e os horários disponíveis.</p>
+   <p class="am-diagnostic-next"><strong>O Diagnóstico Comercial é um serviço pago.</strong> Envie seu desafio para receber o valor e os horários disponíveis.</p>
   </div>
   ${renderDiagnostic(csrf,leadId,values,errors,notice,failure)}
   <div class="am-diagnostic-steps">

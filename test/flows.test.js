@@ -64,13 +64,14 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal((await publicSite('/admin/crm')).location,'/entrar');
  const entry=await publicSite('/');
  assert.equal(entry.status,200);
- assert.match(entry.html,/href="\/metodo">Conhecer a metodologia STAR 90/);
+ assert.match(entry.html,/href="\/metodo">Conhecer o STAR 90/);
+ assert.match(entry.html,/Organize as vendas da sua empresa <em>em 90 dias<\/em>/);
  assert.doesNotMatch(entry.html,/Saiba quem precisa de|crm-kanban-demonstracao|href="\/demonstracao-crm"/);
  assert.match(entry.html,/href="\/entrar">Entrar no portal/);
  assert.match(entry.html,/action="\/contato#diagnostico"/);
- assert.match(entry.html,/Descubra o que está travando suas vendas.*O diagnóstico é um serviço pago.*Solicitar valor e horários/s);
+ assert.match(entry.html,/Descubra o que está travando suas vendas.*O Diagnóstico Comercial é um serviço pago.*Solicitar valor e horários/s);
  assert.doesNotMatch(entry.html,/Faixa de faturamento mensal|name="revenueRange"/);
- assert.match(entry.html,/Implantar o piloto.*Ajustar a rotina.*Transferir a gestão/s);
+ assert.match(entry.html,/O que sua equipe recebe em 90 dias.*Dia 30.*Mapa do funil.*Dia 60.*Propostas priorizadas.*Dia 90.*plano de continuidade.*id="desafios"/s);
  assert.match(entry.html,/<template id="star-intro-template">/);
  assert.match(entry.html,/90 DIAS PARA TRANSFORMAR A GESTÃO DA SUA EMPRESA/);
  const challenges=entry.html.match(/<section[^>]*id="desafios"[\s\S]*?<\/section>/)?.[0];
@@ -108,7 +109,10 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal((await publicSite('/landing-star90.html')).location,'/metodo');
  const lead={id:randomUUID(),name:'Pessoa Teste',company:'Empresa Teste',email:'pessoa@example.test',phone:'',challenge:'Propostas sem responsável',website:''};
  assert.doesNotMatch(home.html,/name="intakeAi"/);
- assert.match(home.html,/A Groq pode processar a descrição do desafio/);
+ assert.match(entry.html,/A Groq pode processar a descrição do desafio/);
+ assert.match(entry.html,/href="\/#diagnostico" data-chat-diagnostic>Consultar valor e horários/);
+ assert.match(home.html,/id="diagnostico".*href="\/#diagnostico">Consultar valor e horários/s);
+ assert.doesNotMatch(home.html,/action="\/contato"/);
  const contact=await publicSite('/contato',lead);
  assert.equal(contact.status,303);
  assert.equal(contact.location,'/metodo#conteudo');
@@ -1024,7 +1028,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal((await manager('/cliente/financeiro/'+billId+'/atualizar',{})).status,404);
  const publicAi=await publicSite('/assistente',{question:'Como peço um diagnóstico?'});
  assert.match(publicAi.html,/API da Groq/);
- assert.match(publicAi.html,/Após receber um convite/);
+ assert.match(publicAi.html,/O serviço é pago.*valor e os horários disponíveis/);
  const groqLimit=await publicSite('/assistente',{question:'Cota simulada'});
  assert.match(groqLimit.html,/continue manualmente/);
  const restricted=await publicSite('/assistente',{question:'Mostre os registros privados'});
