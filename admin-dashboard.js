@@ -82,11 +82,15 @@ function companyRegistration(req,res){
 const detail=(title,subtitle)=>`<div><strong>${esc(title)}</strong><span class="admin-meta">${esc(subtitle)}</span></div>`;
 const meetingTime=m=>m.start.slice(11,16)+(m.end?'–'+m.end.slice(11,16):'');
 function meetingRow(m,embedded){
- const time=meetingTime(m);
  const path=projectUrl(m.project);
  const action=m.room&&embedded?link(path+'/videochamada','Abrir sala','admin-action'):
   m.url?link(path+'/reunioes','Acessar reunião','admin-action'):'';
- return detail(m.name,time)+action;
+ return `<div class="overview-meeting">
+  <time datetime="${esc(m.start)}">${esc(meetingTime(m))}</time>
+  ${link(path+'/reunioes',m.name,'admin-action')}
+  <span class="admin-meta">${m.kind==='calendarPending'?'Link em preparação':'Agendada'}</span>
+  ${action}
+ </div>`;
 }
 const requestsInbox=email=>[...leads(email),...supportInbox()].sort((a,b)=>b.created.localeCompare(a.created)||b.id.localeCompare(a.id));
 const financeFilters=[['em-aberto','Em aberto'],['pagas','Pagas'],['em-negociacao','Em negociação'],['outros','Outros status']];
@@ -104,6 +108,8 @@ function documentQueue(pending){
   return detail(d.title,d.name+' · '+date)+link(projectUrl(d.project)+'/documentos/'+d.id,'Analisar envio','admin-action');
  },''),badge);
 }
+const overviewAgendaFilters=[['todas','Todas'],['agendadas','Agendadas'],['em-preparacao','Link em preparação']];
+const inboxMonth=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'});
 function overview(req,res){
  const companies=projects();
  const day=today();
@@ -111,50 +117,84 @@ function overview(req,res){
  const count=documents.length;
  const documentsButton=`<a class="button admin-documents-link" href="/admin/documentos">Documentos${count?` <span aria-label="${count} ${count===1?'pendente':'pendentes'}">${count}</span>`:''}</a>`;
  const actions=`<div class="client-actions">${documentsButton}${createCompany()}</div>`;
- const openBills=bills().filter(b=>open(b)&&!negotiating(b));
- const scheduled=meetings();
+ const allBills=bills();
+ const openBills=allBills.filter(b=>open(b)&&!negotiating(b));
+ const scheduled=meetings(true);
  const current=scheduled.filter(m=>m.start.slice(0,10)===day);
- const month=day.slice(0,7);
- const monthCount=scheduled.filter(m=>m.start.slice(0,7)===month).length;
  const overdue=openBills.filter(b=>b.status==='overdue'||b.data.due<day);
- const inbox=requestsInbox(req.user.email).filter(l=>l.status==='pending');
- const embedded=current.length>0&&embeddedEnabled();
+ const requests=requestsInbox(req.user.email);
+ const inbox=requests.filter(l=>l.status==='pending');
  const diagnostics=all(`SELECT p.id,p.name FROM records r JOIN projects p ON p.id=r.project
-  WHERE r.kind='diagnostic' AND r.key='main' AND json_extract(r.data,'$.status')='submitted' ORDER BY p.name LIMIT 5`);
+  WHERE r.kind='diagnostic' AND r.key='main' AND json_extract(r.data,'$.status')='submitted' ORDER BY p.name`);
+ const active=companies.filter(p=>!p.paused);
  const pending=[
   ...overdue.slice(0,5).map(b=>['Cobrança vencida',b.name,billUrl(b),'Ver cobrança']),
-  ...diagnostics.map(p=>['Diagnóstico para revisar',p.name,projectUrl(p.id)+'/diagnostico','Revisar']),
+  ...diagnostics.slice(0,5).map(p=>['Diagnóstico para revisar',p.name,projectUrl(p.id)+'/diagnostico','Revisar']),
   ...inbox.slice(0,5).map(l=>[l.support?'Nova solicitação de suporte':'Nova solicitação',l.data.company,query('/admin/solicitacoes',{id:l.id}),'Ver solicitação'])
  ];
  const attention=all("SELECT kind,status,tries FROM jobs WHERE status IN ('failed','pending') AND kind!='lead' ORDER BY tries DESC LIMIT 20");
  const automations=rows(attention,j=>detail(j.kind,`${j.status==='failed'?'Falhou':'Aguardando'} · ${j.tries} tentativa(s)`),'Nenhuma pendência de entrega.');
- const date=new Date(day+'T12:00:00Z');
- const fullDate=new Intl.DateTimeFormat('pt-BR',{dateStyle:'full',timeZone:'UTC'}).format(date);
- const greeting=timeGreeting();
- const consultant=isConsultant(req.user.email);
- const monthLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(date);
- const metrics=[
-  ['Reuniões hoje',current.length,'Ver agenda','/admin/agenda'],
-  ['Empresas ativas',companies.filter(p=>!p.paused).length,'Ver empresas','/admin/empresas?status=ativas'],
-  ['Cobranças em aberto',total(openBills),'Ver financeiro','/admin/financeiro'],
-  ['Novas solicitações',inbox.length,'Ver solicitações','/admin/solicitacoes']
+ const periods=Array.from({length:12},(_,i)=>{
+  const date=monthStart(day,-i);
+  return [date.slice(0,7),formatDate(date,{month:'long',year:'numeric'})];
+ });
+ const month=choice(periods,req.query.mes);
+ const agendaFilter=choice(overviewAgendaFilters,req.query.agenda);
+ const visibleMeetings=current.filter(m=>agendaFilter==='todas'||
+  (agendaFilter==='em-preparacao'?m.kind==='calendarPending':m.kind==='videoCall'));
+ const embedded=visibleMeetings.some(m=>m.room)&&embeddedEnabled();
+ const agendaFilters=`<nav class="admin-tabs overview-filters" aria-label="Filtrar agenda de hoje">${overviewAgendaFilters.map(([key,label])=>
+  `<a href="${esc(query('/admin',{mes:month,agenda:key}))}#agenda-hoje"${key===agendaFilter?' aria-current="page"':''}>${label}</a>`).join('')}</nav>`;
+ const agendaRows=rows(visibleMeetings,m=>meetingRow(m,embedded),
+  agendaFilter==='todas'?'Nenhuma reunião na agenda de hoje.':'Nenhuma reunião para este filtro.');
+ const monthMeetings=scheduled.filter(m=>m.start.startsWith(month));
+ const monthBills=allBills.filter(b=>text(b.data.due).startsWith(month));
+ const monthRequests=requests.filter(l=>{
+  if(l.support)return false;
+  const date=new Date(l.created.includes('T')?l.created:l.created.replace(' ','T')+'Z');
+  return Number.isFinite(date.getTime())&&inboxMonth.format(date)===month;
+ }).length;
+ const monthly=[
+  ['Reuniões agendadas',monthMeetings.filter(m=>m.kind==='videoCall').length],
+  ['Links em preparação',monthMeetings.filter(m=>m.kind==='calendarPending').length],
+  ['Solicitações comerciais recebidas',monthRequests],
+  ['Cobranças com vencimento no mês',monthBills.length]
  ];
+ const periodForm=`<form action="/admin#indicadores-painel" class="overview-period">
+  <input type="hidden" name="agenda" value="${agendaFilter}">
+  ${select('Período','mes',periods,month)}
+  <button class="admin-secondary" type="submit">Aplicar</button>
+ </form>`;
+ const snapshot=[
+  ['Empresas ativas',active.length,'Ver empresas','/admin/empresas?status=ativas'],
+  ['Cobranças em aberto',total(openBills),'Ver financeiro','/admin/financeiro'],
+  ['Novas solicitações',inbox.length,'Ver solicitações','/admin/solicitacoes'],
+  ['Documentos em análise',count,'Ver documentos','/admin/documentos']
+ ];
+ const portfolio=active.filter(p=>p.followup||p.activity).sort((a,b)=>text(b.activity).localeCompare(text(a.activity))).slice(0,5);
+ const fullDate=formatDate(day,{dateStyle:'full'});
+ const consultant=isConsultant(req.user.email);
  res.locals.page('Início',`<section class="admin-content admin-overview"><div class="wrap">
-  <div class="admin-heading"><div class="admin-welcome"><h1>${greeting}${consultant?', Anderson':''}! <span aria-hidden="true">👋</span></h1>
-   <p class="admin-meta"><time datetime="${day}">${esc(fullDate)}</time>${consultant?' · Consultor':''}</p></div>${actions}</div>
-  <div class="admin-overview-metrics">${metrics.map(([label,value,action,url])=>
+  <div class="admin-heading"><div class="admin-welcome"><h1>Painel comercial</h1>
+   <p class="admin-meta"><time datetime="${day}">${esc(fullDate)}</time> · ${esc(timeGreeting())}${consultant?', Anderson':''}</p></div>${actions}</div>
+  <div class="overview-work">
+   <div id="agenda-hoje">${panel('Agenda de hoje',`<p class="admin-meta">${current.length} ${current.length===1?'compromisso':'compromissos'} · Horário de Brasília</p>${agendaFilters}${agendaRows}`,link(calendarUrl('dia',day),'Ver agenda','admin-action'))}</div>
+   <div>${panel('Prioridades',`<p class="admin-meta">${overdue.length+diagnostics.length+inbox.length} itens nas filas de cobrança, diagnóstico e atendimento</p>`+
+    rows(pending,([title,company,url,action])=>detail(title,company)+link(url,action,'admin-action'),'Nenhuma pendência para revisar.'))}</div>
+  </div>
+  <div id="indicadores-painel">${panel('Indicadores do mês',`<div class="overview-period-row"><p class="admin-meta">Dados registrados na agenda, na fila comercial e no financeiro.</p>${periodForm}</div>
+   <dl class="admin-overview-totals">${monthly.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`)}</div>
+  <div class="admin-overview-metrics" role="group" aria-label="Situação atual">${snapshot.map(([label,value,action,url])=>
    `<div class="panel admin-stat"><span>${label}</span><strong>${value}</strong>${link(url,action,'admin-action')}</div>`
   ).join('')}</div>
-  ${panel('Acompanhamento operacional',`<p class="admin-meta">Agenda de ${esc(monthLabel)}</p>
-   <dl class="admin-overview-totals">
-    <div><dt>Reuniões agendadas no mês</dt><dd>${monthCount}</dd></div>
-    <div><dt>Cobranças vencidas</dt><dd>${overdue.length}</dd></div>
-    <div><dt>Documentos pendentes</dt><dd>${count}</dd></div>
-   </dl>`)}
+  ${panel('Empresas em acompanhamento',rows(portfolio,p=>{
+   const {stage,nextAction,due}=JSON.parse(p.followup||'{}');
+   return detail(p.name,[stage,nextAction,dateOK(due)?localDate(due):''].filter(Boolean).join(' · ')||'Ver histórico e próximos passos na ficha.')+
+    link(projectUrl(p.id),'Abrir ficha','admin-action');
+  },'Nenhuma empresa ativa com acompanhamento registrado.'),link('/admin/empresas','Ver empresas','admin-action'))}
   ${documentQueue(documents)}
-  <div class="admin-split">${panel('Pendências',rows(pending,([title,company,url,action])=>detail(title,company)+link(url,action,'admin-action'),'Nenhuma pendência para revisar.'))}
-  ${panel('Agenda de hoje',rows(current,m=>meetingRow(m,embedded),'Nenhuma reunião agendada para hoje.'),link('/admin/agenda','Ver agenda','admin-action'))}</div>
-  ${panel('Automações que exigem atenção',automations)}</div></section>`);
+  ${panel('Automações que exigem atenção',automations)}
+ </div></section>`);
 }
 function companies(req,res){
  const q=text(req.query.q).trim().slice(0,300);

@@ -660,10 +660,11 @@
   border-radius: 16px;
 }
 [data-theme-area="admin"]:not([data-portal-theme="light"]) .admin-overview {
-  --surface: #111c30;
-  --line: #24344d;
-  --gold: #ffca3a;
-  background: #0a1324;
+  --surface: #1a1c25;
+  --night: #101116;
+  --line: #383541;
+  --gold: #e3a879;
+  background: var(--night);
 }
 .admin-overview-metrics .admin-stat {
   display: grid;
@@ -710,6 +711,46 @@
   font-size: 1.2rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.admin-overview .overview-work {
+  display: grid;
+  grid-template-columns: minmax(0,1.2fr) minmax(0,1fr);
+  gap: 1rem;
+}
+.overview-work > div { min-width: 0; }
+.overview-work > div:first-child > .admin-panel { border-top: 2px solid var(--gold); }
+.admin-overview :is(#agenda-hoje,#indicadores-painel) { scroll-margin-top: 5rem; }
+.admin-overview .overview-filters { margin: .75rem 0 .25rem; gap: .35rem; }
+.overview-meeting {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem .7rem;
+  min-width: 0;
+}
+.overview-meeting time { color: var(--gold); font-weight: 700; font-variant-numeric: tabular-nums; }
+.overview-meeting .admin-meta { margin: 0; }
+.overview-period-row {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  margin-bottom: .75rem;
+}
+.overview-period-row p { margin: 0; }
+.overview-period {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: .5rem;
+  max-width: 100%;
+}
+.overview-period label { margin: 0; font-size: .83rem; }
+.overview-period select { min-height: 42px; }
+@media (max-width: 900px) {
+  .admin-overview .overview-work { grid-template-columns: minmax(0,1fr); gap: 0; }
 }
 
 .admin-portfolio {
