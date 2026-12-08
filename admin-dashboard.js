@@ -121,11 +121,14 @@ function overview(req,res){
  const openBills=allBills.filter(b=>open(b)&&!negotiating(b));
  const scheduled=meetings(true);
  const current=scheduled.filter(m=>m.start.slice(0,10)===day);
+ const readyToday=current.filter(m=>m.kind==='videoCall').length;
+ const linksToday=current.length-readyToday;
  const overdue=openBills.filter(b=>b.status==='overdue'||b.data.due<day);
  const requests=requestsInbox(req.user.email);
  const inbox=requests.filter(l=>l.status==='pending');
  const diagnostics=all(`SELECT p.id,p.name FROM records r JOIN projects p ON p.id=r.project
   WHERE r.kind='diagnostic' AND r.key='main' AND json_extract(r.data,'$.status')='submitted' ORDER BY p.name`);
+ const priorities=diagnostics.length+inbox.length;
  const active=companies.filter(p=>!p.paused);
  const pending=[
   ...overdue.slice(0,5).map(b=>['Cobrança vencida',b.name,billUrl(b),'Ver cobrança']),
@@ -140,6 +143,9 @@ function overview(req,res){
  });
  const month=choice(periods,req.query.mes);
  const agendaFilter=choice(overviewAgendaFilters,req.query.agenda);
+ const monthIndex=periods.findIndex(([value])=>value===month);
+ const periodLink=(index,label,arrow)=>periods[index]?
+  `<a class="overview-period-arrow" aria-label="${label}" href="${esc(query('/admin',{mes:periods[index][0],agenda:agendaFilter}))}#indicadores-painel">${arrow}</a>`:'';
  const visibleMeetings=current.filter(m=>agendaFilter==='todas'||
   (agendaFilter==='em-preparacao'?m.kind==='calendarPending':m.kind==='videoCall'));
  const embedded=visibleMeetings.some(m=>m.room)&&embeddedEnabled();
@@ -155,16 +161,22 @@ function overview(req,res){
   return Number.isFinite(date.getTime())&&inboxMonth.format(date)===month;
  }).length;
  const monthly=[
-  ['Reuniões agendadas',monthMeetings.filter(m=>m.kind==='videoCall').length],
-  ['Links em preparação',monthMeetings.filter(m=>m.kind==='calendarPending').length],
-  ['Solicitações comerciais recebidas',monthRequests],
-  ['Cobranças com vencimento no mês',monthBills.length]
+  ['Reuniões agendadas',monthMeetings.filter(m=>m.kind==='videoCall').length,'agenda'],
+  ['Links em preparação',monthMeetings.filter(m=>m.kind==='calendarPending').length,'links'],
+  ['Solicitações comerciais recebidas',monthRequests,'requests'],
+  ['Cobranças com vencimento no mês',monthBills.length,'billing']
  ];
  const periodForm=`<form action="/admin#indicadores-painel" class="overview-period">
   <input type="hidden" name="agenda" value="${agendaFilter}">
   ${select('Período','mes',periods,month)}
   <button class="admin-secondary" type="submit">Aplicar</button>
  </form>`;
+ const daily=[
+  ['Agenda de hoje',current.length,`${readyToday} agendadas · ${linksToday} em preparação`,'Ver compromissos','#agenda-hoje','agenda'],
+  ['Cobranças vencidas',overdue.length,`${total(overdue)} em atraso`,'Ver cobranças','/admin/financeiro','billing'],
+  ['Prioridades de atendimento',priorities,`${inbox.length} novas solicitações · ${diagnostics.length} diagnósticos para revisar`,'Ver prioridades','#prioridades-painel','requests']
+ ];
+ const readiness=current.length?Math.round(100*readyToday/current.length):0;
  const snapshot=[
   ['Empresas ativas',active.length,'Ver empresas','/admin/empresas?status=ativas'],
   ['Cobranças em aberto',total(openBills),'Ver financeiro','/admin/financeiro'],
@@ -175,15 +187,25 @@ function overview(req,res){
  const fullDate=formatDate(day,{dateStyle:'full'});
  const consultant=isConsultant(req.user.email);
  res.locals.page('Início',`<section class="admin-content admin-overview"><div class="wrap">
-  <div class="admin-heading"><div class="admin-welcome"><h1>Painel comercial</h1>
-   <p class="admin-meta"><time datetime="${day}">${esc(fullDate)}</time> · ${esc(timeGreeting())}${consultant?', Anderson':''}</p></div>${actions}</div>
+  <div class="admin-heading"><div class="admin-welcome"><p class="overview-label">Painel comercial</p>
+   <h1>${esc(timeGreeting())}${consultant?', Anderson':''}</h1><p class="admin-meta"><time datetime="${day}">${esc(fullDate)}</time></p></div>${actions}</div>
+  <section class="overview-dayline" aria-label="Resumo operacional">
+   ${daily.map(([label,value,summary,action,url,accent])=>`<article class="panel overview-card overview-accent-${accent}">
+    <h2>${label}</h2><strong class="overview-number">${value}</strong><p>${esc(summary)}</p>${link(url,action,'admin-action')}
+   </article>`).join('')}
+   <article class="panel overview-card overview-readiness"><h2>Agenda preparada</h2>
+    <div class="overview-ring" style="--overview-progress:${readiness}%" aria-hidden="true"><strong>${current.length?readiness+'%':'—'}</strong></div>
+    <p>${current.length?`${readyToday} de ${current.length} compromissos agendados`:'Sem compromissos para hoje'}</p>
+   </article>
+  </section>
+  <div id="indicadores-painel">${panel('Indicadores do mês',`
+   <dl class="admin-overview-totals">${monthly.map(([label,value,accent])=>`<div class="overview-accent-${accent}"><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`,
+   `<div class="overview-period-row">${periodLink(monthIndex+1,'Mês anterior','‹')}${periodForm}${periodLink(monthIndex-1,'Mês seguinte','›')}</div>`)}</div>
   <div class="overview-work">
-   <div id="agenda-hoje">${panel('Agenda de hoje',`<p class="admin-meta">${current.length} ${current.length===1?'compromisso':'compromissos'} · Horário de Brasília</p>${agendaFilters}${agendaRows}`,link(calendarUrl('dia',day),'Ver agenda','admin-action'))}</div>
-   <div>${panel('Prioridades',`<p class="admin-meta">${overdue.length+diagnostics.length+inbox.length} itens nas filas de cobrança, diagnóstico e atendimento</p>`+
+   <div id="agenda-hoje">${panel('Compromissos de hoje',`<p class="admin-meta">${current.length} ${current.length===1?'compromisso':'compromissos'} · Horário de Brasília</p>${agendaFilters}${agendaRows}`,link(calendarUrl('dia',day),'Ver agenda','admin-action'))}</div>
+   <div id="prioridades-painel">${panel('Fila de prioridades',`<p class="admin-meta">${overdue.length+priorities} itens nas filas de cobrança, diagnóstico e atendimento</p>`+
     rows(pending,([title,company,url,action])=>detail(title,company)+link(url,action,'admin-action'),'Nenhuma pendência para revisar.'))}</div>
   </div>
-  <div id="indicadores-painel">${panel('Indicadores do mês',`<div class="overview-period-row"><p class="admin-meta">Dados registrados na agenda, na fila comercial e no financeiro.</p>${periodForm}</div>
-   <dl class="admin-overview-totals">${monthly.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`)}</div>
   <div class="admin-overview-metrics" role="group" aria-label="Situação atual">${snapshot.map(([label,value,action,url])=>
    `<div class="panel admin-stat"><span>${label}</span><strong>${value}</strong>${link(url,action,'admin-action')}</div>`
   ).join('')}</div>
