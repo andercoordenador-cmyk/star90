@@ -232,7 +232,7 @@ function companies(req,res){
    dateOK(due)?localDate(due):'—');
  });
  const create=req.query.nova==='1'?companyRegistration(req,res):'';
- page(res,'Empresas',create+filters+table(['Empresa','Contatos','Situação','Última atividade','Etapa do atendimento','Próxima ação','Prazo'],data,'Nenhuma empresa encontrada.'),createCompany());
+ page(res,'Empresas',create+filters+table(['Empresa','Contatos','Situação','Última atividade','Etapa do atendimento','Próxima ação','Prazo'],data,'Nenhuma empresa encontrada.'),link('/admin/empresas/inteligencia','Inteligência empresarial','admin-secondary')+' '+createCompany());
 }
 const contactsPath='/admin/decisores';
 const birthdaysPath='/admin/aniversariantes';

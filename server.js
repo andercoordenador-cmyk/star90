@@ -1,3 +1,4 @@
+import {companyIntelligence} from './company-intelligence.js';
 import {crmEnabled} from './crm-enabled.js';
 import {agencyPath,agencyRoutes} from './agency-routes.js';
 import {initializeAgencyCatalog,startAgencyWorker} from './agency-engine.js';
@@ -65,7 +66,8 @@ app.use((req,res,next)=>{
  if(!['/','/metodo'].includes(req.path)&&!(crmEnabled&&req.path==='/demonstracao-crm'))res.set('X-Robots-Tag','noindex, nofollow');
  req.user=req.session.email&&get('SELECT u.email,u.project,'+userLookup,req.session.email);
  // The authenticated document route checks its token after parsing the bounded multipart body.
- const documentUpload=req.path==='/cliente/documentos'&&req.is('multipart/form-data');
+ const documentUpload=req.is('multipart/form-data')&&(req.path==='/cliente/documentos'||
+  /^\/admin\/empresas\/inteligencia\/[^/]+\/importar$/.test(req.path));
  if(req.method==='POST'&&!documentUpload&&(!req.session.csrf||!same(req.body?._csrf,req.session.csrf))) return res.status(403).send('Sessão do formulário expirada. Recarregue a página.');
  req.session.csrf??=secret();
  res.locals.csrf=req.session.csrf;
@@ -246,6 +248,7 @@ if(!crmEnabled)app.use('/admin/crm',(_req,res)=>res.sendStatus(404));
 app.use('/admin',auth,admin);
 app.use('/cliente',auth,(req,res,next)=>req.user.project?project(req,res,next):res.redirect(destination(req.user)));
 adminDashboard(app);
+companyIntelligence(app);
 app.use(agencyPath,workspaceAccess(true));
 agencyRoutes(app,initializeAgencyCatalog());
 if(crmEnabled)await crmRoutes(app);
