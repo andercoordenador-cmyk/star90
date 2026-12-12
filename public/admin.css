@@ -1501,3 +1501,35 @@
   [data-theme-area="admin"] .admin-shell .admin-sidebar nav,
   .admin-shell .admin-nav-group { display: grid; }
 }
+
+.client-preparation { max-width: 72rem; }
+.client-preparation-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 1.25rem 0;
+}
+.client-preparation-item {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  padding: .8rem;
+}
+.client-preparation-item legend {
+  max-width: 100%;
+  padding-inline: .25rem;
+  color: inherit;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.client-preparation .client-preparation-check {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 44px;
+}
+.client-preparation-check input[type="checkbox"] { width: auto; margin: 0; }
+@media (max-width: 720px) {
+  .client-preparation-grid { grid-template-columns: minmax(0, 1fr); }
+}

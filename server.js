@@ -1,3 +1,4 @@
+import {clientPreparation,onboardingReady} from './client-preparation.js';
 import {companyIntelligence} from './company-intelligence.js';
 import {crmEnabled} from './crm-enabled.js';
 import {agencyPath,agencyRoutes} from './agency-routes.js';
@@ -301,11 +302,14 @@ adminProjects.post('/config',(req,res)=>{
  const {start,customer,ai_limit}=req.body;
  const aiLimit=ai_limit==null||ai_limit===''?null:/^\d{1,4}$/.test(ai_limit)?Number(ai_limit):NaN;
  if(Number.isNaN(aiLimit)||(start&&!dateOK(start))||(customer&&!/^cus_[a-zA-Z0-9]+$/.test(customer)))return res.locals.go(req.root,'Confira a data e o identificador do cliente Asaas.');
- tx(()=>{
+ const saved=tx(()=>{
+  const current=get('SELECT start FROM projects WHERE id=?',req.project.id);
+  if(start&&start!==current.start&&!onboardingReady(req.project.id))return false;
   run('UPDATE projects SET start=?,customer=?,ai_limit=? WHERE id=?',start||null,customer||null,aiLimit,req.project.id);
   save(req.project.id,'config','main',{start,aiLimit},req.user.email);
+  return true;
  });
- res.locals.go(req.root,'Configuração atualizada.');
+ res.locals.go(req.root,saved?'Configuração atualizada.':'Conclua o checklist de onboarding antes de definir a data de início.');
 });
 adminProjects.post('/convite',throttle(12),(req,res)=>{
  const address=email.safeParse(req.body.email);
@@ -348,7 +352,7 @@ app.get(['/admin/area-cliente','/admin/area-cliente/:section'],(req,res)=>{
 const client=express.Router();
 const clientPreview=(fromAdminMenu)=>(req,res,next)=>{
  if(!['GET','HEAD'].includes(req.method))return res.sendStatus(405);
- const readable=/^\/(?:diagnostico|reunioes|suporte|pesquisa-nps|dashboard|financeiro(?:\/[a-f0-9-]{36})?|materiais(?:\/(?:apostila|reconhecimento|disc))?|documentos(?:\/[a-f0-9-]{36}(?:\/baixar)?)?|fichas\/[1-7]|marcos\/(?:30|60|90)|relatorio(?:\/baixar)?)?\/?$/;
+ const readable=/^\/(?:diagnostico|onboarding|reunioes|suporte|pesquisa-nps|dashboard|financeiro(?:\/[a-f0-9-]{36})?|materiais(?:\/(?:apostila|reconhecimento|disc))?|documentos(?:\/[a-f0-9-]{36}(?:\/baixar)?)?|fichas\/[1-7]|marcos\/(?:30|60|90)|relatorio(?:\/baixar)?)?\/?$/;
  if(!readable.test(req.path))return res.sendStatus(404);
  const root=req.root+(fromAdminMenu?'/area-cliente':'/visualizar-cliente');
  const section='/'+req.path.split('/')[1];
@@ -363,6 +367,7 @@ const clientPreview=(fromAdminMenu)=>(req,res,next)=>{
 adminProjects.use('/visualizar-cliente',clientPreview(false),client);
 adminProjects.use('/area-cliente',clientPreview(true),client);
 app.use('/cliente',client);
+clientPreparation(client);
 operations(adminProjects,true);operations(client,false);
 finance(adminProjects,true);finance(client,false);
 documents(adminProjects,true);documents(client,false);

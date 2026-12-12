@@ -13,12 +13,12 @@ export const modules = [
  'Destrave as propostas prioritárias','Ajuste a rotina usando indicadores','Compare o Dia 1 com o Dia 90','Transfira a gestão para a equipe'
 ];
 export const cycles = [
- ['Implantar o piloto','Mapa do funil, meta e primeira revisão.','Carla confirma com o comprador quem aprova o orçamento e quando será a decisão.'],
+ ['Organizar a implantação','Mapa do funil, meta e primeira revisão.','Carla confirma com o comprador quem aprova o orçamento e quando será a decisão.'],
  ['Ajustar a rotina','Propostas priorizadas, painel revisto e ajuste com data.','Marcos confirma a data da validação técnica antes da próxima revisão.'],
  ['Transferir a gestão','Comparativo Dia 1 × Dia 90 e plano de continuidade.','O gestor conduz a próxima reunião e revisa o indicador acordado.']
 ];
 export const moduleGuidance=[
- 'Situação. Faça um recorte do piloto, confira as etapas e critérios e separe o impedimento confirmado da informação a confirmar.',
+ 'Situação. Faça um recorte do projeto, confira as etapas e critérios e separe o impedimento confirmado da informação a confirmar.',
  'Tarefa. Selecione um gargalo tratável. Registre indicador, linha de base, meta acordada, responsável e data de revisão.',
  'Ação. Escreva o próximo passo com verbo, finalidade, responsável e prazo. Revise primeiro ações vencidas e decisões da liderança.',
  'Ação. Priorize por possibilidade de agir, prazo e decisão da liderança. Separe motivo confirmado e hipótese.',
@@ -27,13 +27,13 @@ export const moduleGuidance=[
  'Resultado. O gestor conduz a revisão e registra a próxima reunião, o indicador, os responsáveis e os prazos.'
 ];
 export const diagnostic = [
- ['Recorte do piloto','Equipe, carteira ou unidade','Gestor responsável','Ponto focal dos dados'],
+ ['Recorte do projeto','Equipe, carteira ou unidade','Gestor responsável','Ponto focal dos dados'],
  ['Funil atual','Etapas reais','Critérios de avanço','CRM ou planilha','Gargalo percebido'],
  ['Proposta em andamento','Código interno','Etapa','Data de envio','Última interação','Impedimento confirmado','Informação a confirmar','Próxima ação','Responsável','Prazo'],
  ['Linha de base','Indicador','Valor inicial','Fonte','Período ou data de corte','Volume analisado','Evidência','Lacunas de dados']
 ];
 export const sheets = [
- ['Retrato do Dia 1','Equipe ou carteira do piloto','Gestor e ponto focal de dados','Gargalo e evidência','Indicador, linha de base, fonte e data','Funil e critérios de avanço'],
+ ['Retrato do Dia 1','Equipe ou carteira do projeto','Gestor e ponto focal de dados','Gargalo e evidência','Indicador, linha de base, fonte e data','Funil e critérios de avanço'],
  ['Raio-X de uma proposta parada',...diagnostic[2].slice(1),'Desfecho no Dia 90'],
  ['Plano de ação STAR','Situação e evidência','Tarefa, indicador e meta','Ação, responsável e prazo','Resultado observado e decisão','Data de revisão'],
  ['Pauta da revisão semanal','Data da reunião','Gestor','Indicador em análise'],
