@@ -156,6 +156,7 @@ export function institutionalLegal(page){
  const body=page==='privacidade'?[
   ['Dados que recebemos','Ao consultar o diagnóstico comercial, você informa nome, empresa, segmento, e-mail, WhatsApp e o principal desafio comercial. A consulta ao site usa um cookie de sessão para manter os formulários e os recursos de acesso operando.'],
   ['Como usamos os dados','A equipe da AM usa essas informações para analisar seu pedido, responder pelo canal fornecido e acompanhar a solicitação. Quando a assistência por IA está habilitada, a descrição do desafio pode ser processada pela Groq. O chat informa separadamente quando perguntas gerais podem ser processadas pela OpenAI.'],
+  ['Diagnóstico e onboarding do cliente','As respostas do diagnóstico, a opção “Não sei” e os responsáveis, prazos e status do onboarding ficam armazenados no banco do portal e vinculados à empresa. A equipe autorizada da AM pode consultá-los para preparar e acompanhar a implantação. Essas respostas não são enviadas a ferramentas de IA ou analytics e não são incluídas nos logs da aplicação.'],
   ['Como exercer seus direitos','Para solicitar acesso, correção, exclusão ou esclarecer dúvidas sobre seus dados, contate a AM pelo WhatsApp abaixo. Informe apenas os dados necessários para identificar sua solicitação.']
  ]:[
   ['Uso do site','A página apresenta os serviços da AM Consultoria, o Método STAR 90 e os canais para solicitar atendimento. Use os formulários apenas com informações que você pode compartilhar.'],

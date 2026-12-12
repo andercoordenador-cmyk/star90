@@ -420,6 +420,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.match((await admin(project)).html,/>Inativar empresa<\/button>/);
  assert.equal((await admin(project+'/situacao',{status:'inativa'})).location,project);
  await admin(project+'/config',{start:'2026-01-01',customer:''});
+ assert.match((await admin(project)).html,/Conclua o checklist de onboarding antes de definir a data/);
  assert.match((await admin('/admin/empresas?status=inativas')).html,/Empresa Teste.*Inativa/s);
  assert.doesNotMatch((await admin('/admin/empresas?status=ativas')).html,/Empresa Teste/);
  assert.match((await admin(project)).html,/>Reativar empresa<\/button>/);
@@ -567,6 +568,41 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.doesNotMatch((await admin(project+'/visualizar-cliente')).html,/<h1>[^<]*Marina/);
 
  await login(other,'vereda@example.test','Estrela-demo-90!');
+ const diagnosticPath='/cliente/diagnostico',onboardingPath='/cliente/onboarding';
+ assert.equal((await publicSite(diagnosticPath)).location,'/entrar');
+ assert.equal((await publicSite(onboardingPath)).location,'/entrar');
+ assert.notEqual((await publicSite(diagnosticPath+'/rascunho',{version:'0',answer0:'Sem login'})).status,200);
+ const intake=await manager(diagnosticPath);
+ assert.match(intake.html,/Quem decide a contratação e até quando/);
+ assert.equal((await manager(diagnosticPath+'/rascunho',{
+  version:version(intake.html),answer0:'Somente empresa A',answer1:'Ignorar campo',unknown1:'on',project:'vereda'
+ })).location,diagnosticPath);
+ const reopened=await manager(diagnosticPath);
+ assert.match(reopened.html,/Somente empresa A/);
+ assert.match(reopened.html,/name="unknown1" checked/);
+ assert.doesNotMatch(reopened.html,/Ignorar campo/);
+ assert.doesNotMatch((await other(diagnosticPath+'?project='+companyId)).html,/Somente empresa A/);
+ const otherIntake=await other(diagnosticPath);
+ await other(diagnosticPath+'/rascunho',{version:version(otherIntake.html),answer0:'Somente empresa B',project:companyId});
+ assert.match((await other(diagnosticPath)).html,/Somente empresa B/);
+ assert.doesNotMatch((await manager(diagnosticPath)).html,/Somente empresa B/);
+ const checklist=await manager(onboardingPath);
+ assert.match(checklist.html,/Reunião de abertura \(45 minutos\)/);
+ await manager(onboardingPath,{version:version(checklist.html),done0:'on'});
+ assert.match((await manager(onboardingPath)).html,/Para concluir um item, informe responsável e prazo válidos/);
+ const tasks=Object.fromEntries(Array.from({length:6},(_,i)=>[
+  ['owner'+i,'Responsável da empresa A'],['due'+i,'2025-12-30'],['done'+i,'on']
+ ]).flat());
+ assert.equal((await manager(onboardingPath,{version:version(checklist.html),...tasks,project:'vereda'})).location,onboardingPath);
+ const savedOnboarding=await manager(onboardingPath);
+ assert.match(savedOnboarding.html,/6 de 6 itens concluídos/);
+ assert.match(savedOnboarding.html,/Responsável da empresa A/);
+ assert.doesNotMatch((await other(onboardingPath+'?project='+companyId)).html,/Responsável da empresa A/);
+ assert.equal((await other(project+'/area-cliente/onboarding')).status,403);
+ assert.equal((await admin(project+'/area-cliente/onboarding',tasks)).status,405);
+ await admin(project+'/config',{start:'2026-01-01',customer:'cus_1234'});
+ assert.match((await admin(project)).html,/Configuração atualizada/);
+
  const survey='/cliente/pesquisa-nps';
  const surveyReport=project+'/pesquisa-nps';
  assert.equal((await publicSite(survey)).location,'/entrar');
