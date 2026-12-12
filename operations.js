@@ -6,18 +6,25 @@ import {fathomMeetingPanel,fathomRoutes} from './fathom.js';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {get,all,tx,save,read,list,enqueue} from './db.js';
-import {diagnostic,sheets,checks,today,dayDiff,dateOK,milestone,localDate,metrics,timeGreeting,cycles,modules,cycleModules,officialMilestones} from './method.js';
+import {diagnostic,diagnosticStatuses as diagLabels,sheets,checks,today,dayDiff,dateOK,milestone,localDate,metrics,timeGreeting,cycles,modules,cycleModules,officialMilestones} from './method.js';
 import {esc,input,area,button,billInfo,companyPage,companyActivity} from './view.js';
 import {bills} from './finance.js';
 const text=(body,name)=>typeof body[name]==='string'?body[name].trim().slice(0,2000):'';
 const fields=(body,count,prefix='f')=>Array.from({length:count},(_,i)=>text(body,prefix+i));
 const section=(title,body,beforeTitle='')=>`<section><div class="wrap"><p class="eyebrow">STAR 90 · PROJETO</p>${beforeTitle}<h1>${esc(title)}</h1>${body}</div></section>`;
 const href=(root,path,label)=>`<a href="${root}${path}">${esc(label)}</a>`;
-const diagLabels={draft:'Rascunho',submitted:'Em revisão',more:'Complementos solicitados',validated:'Validado'};
 const r=(req)=>req.project.id;
 const by=(req)=>req.user.email;
 const blank=()=>diagnostic.map(group=>group.slice(1).map(()=>''));
-const requiredDiag=(data)=>data.every((row,i)=>row.every((value,j)=>(i===3&&j===6)||Boolean(value)))&&dateOK(data[2][2])&&dateOK(data[2][8])&&/^\d+$/.test(data[3][4]);
+const diagnosticOptional=(group,index)=>group===3&&index===6;
+const diagnosticStepComplete=(groups,group)=>diagnostic[group].slice(1).every((_,index)=>{
+ const value=groups[group]?.[index];
+ if(diagnosticOptional(group,index))return true;
+ if(group===2&&[2,8].includes(index))return Boolean(value)&&dateOK(value);
+ if(group===3&&index===4)return /^\d+$/.test(value??'');
+ return Boolean(value);
+});
+const requiredDiag=groups=>diagnostic.every((_,group)=>diagnosticStepComplete(groups,group));
 const dates=['Data de envio','Prazo','Data de revisão','Data da reunião','Data da próxima revisão','Data da revisão conduzida pelo gestor'];
 const field=(name,label,value,required=false)=>dates.includes(label)?input(name,label,value,'date',required):area(name,label,value,required);
 const showRows=(labels,values)=>`<dl>${labels.map((label,i)=>`<dt><strong>${esc(label)}</strong></dt><dd>${esc(values?.[i]||'—')}</dd>`).join('')}</dl>`;
@@ -278,6 +285,8 @@ export function operations(router,isAdmin){
    <div class="client-title admin-heading"><div class="admin-welcome"><h1>${req.clientPreview?'Início':timeGreeting()+(firstName?', '+esc(firstName):'')+'!'} ${req.clientPreview?'':'<span aria-hidden="true">👋</span>'}</h1><p class="admin-meta">${esc(name)}</p></div><a class="button" href="${esc(root)}/dashboard">Dashboard</a></div>
    ${!person&&!req.clientPreview?`<section class="panel"><h2>Como podemos chamar você?</h2>${nameForm}</section>`:''}
    <div class="client-dashboard">
+    <section class="panel"><h2>Diagnóstico comercial</h2><p>${diagLabels[diag?.status||'draft']}</p>
+     <a class="button" href="${root}/diagnostico">${req.clientPreview||['submitted','validated'].includes(diag?.status)?'Ver diagnóstico':diag?'Continuar questionário':'Responder questionário'}</a></section>
     ${discClientCard(req)}
     <div class="panel"><h2>Próximo passo</h2><p>${nextText}</p>${nextAction}</div>
     <div class="panel"><h2>Próxima reunião</h2>${calendarMeetingDate(meeting)||`<p>${meetingAction?'Sala disponível':'Nenhuma reunião agendada.'}</p>`}
@@ -373,16 +382,21 @@ export function operations(router,isAdmin){
   const row=read(r(req),'diagnostic');
   const {status='draft',groups=blank(),note} = row?.data||{};
   const root=req.root;
-  const step=/^[1-5]$/.test(req.query.etapa)?Number(req.query.etapa):1;
   const editable=!isAdmin&&!req.clientPreview&&['draft','more'].includes(status);
+  const completed=diagnostic.map((_,index)=>diagnosticStepComplete(groups,index));
+  const nextStep=completed.indexOf(false)+1||5;
+  const step=/^[1-5]$/.test(req.query.etapa)?Number(req.query.etapa):editable?nextStep:1;
   const renderGroup=(group,i)=>(isAdmin?diagnosticResponseRows:showRows)(group.slice(1),groups[i]);
-  const nav=`<nav class="inline" aria-label="Etapas do diagnóstico">${[1,2,3,4,5].map(n=>`<a href="?etapa=${n}" ${step===n?'aria-current="step"':''}>${n===5?'Revisão':'Etapa '+n}</a>`).join('')}</nav>`;
+  const nav=`<p>${completed.filter(Boolean).length} de 4 etapas completas. Salve a etapa antes de sair para retomar depois.</p>
+   <nav class="inline" aria-label="Etapas do diagnóstico">${diagnostic.map(([title],i)=>
+    `<a href="?etapa=${i+1}" ${step===i+1?'aria-current="step"':''}>${title}</a>`).join('')}<a href="?etapa=5" ${step===5?'aria-current="step"':''}>Revisão</a></nav>`;
   let body='';
   if(editable&&step<5){
    body=res.locals.form(root+'/diagnostico/'+step,`<input type="hidden" name="version" value="${row?.version||0}"><h2>${diagnostic[step-1][0]}</h2>`+diagnostic[step-1].slice(1).map((label,i)=>field('f'+i,label,groups[step-1][i])).join('')+button('Salvar e continuar'), 'panel');
   }else{
    body=diagnostic.map((group,i)=>`<article class="panel${isAdmin?' diagnostic-response-group':''}"><h3>${group[0]}</h3>${renderGroup(group,i)}</article>`).join('');
-   if(editable)body+=res.locals.form(root+'/diagnostico/enviar',`<input type="hidden" name="version" value="${row?.version||0}">`+button('Enviar para revisão'));
+   if(editable&&nextStep<5)body+=`<p>Complete as quatro etapas antes de enviar. ${href(root,'/diagnostico?etapa='+nextStep,'Ir para '+diagnostic[nextStep-1][0])}</p>`;
+   if(editable&&nextStep===5)body+=res.locals.form(root+'/diagnostico/enviar',`<input type="hidden" name="version" value="${row?.version||0}">`+button('Enviar para revisão'));
   }
   if(isAdmin&&status==='submitted'){
    const [pilot,funil,proposal,base]=groups;

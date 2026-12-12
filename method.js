@@ -26,6 +26,7 @@ export const moduleGuidance=[
  'Resultado. Compare Dia 1 e Dia 90 no mesmo recorte e definição. Apresente volumes e limites. Registre o desfecho da proposta inicial.',
  'Resultado. O gestor conduz a revisão e registra a próxima reunião, o indicador, os responsáveis e os prazos.'
 ];
+export const diagnosticStatuses={draft:'Rascunho',submitted:'Em revisão',more:'Complementos solicitados',validated:'Validado'};
 export const diagnostic = [
  ['Recorte do piloto','Equipe, carteira ou unidade','Gestor responsável','Ponto focal dos dados'],
  ['Funil atual','Etapas reais','Critérios de avanço','CRM ou planilha','Gargalo percebido'],

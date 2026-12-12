@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import rateLimit from 'express-rate-limit';
 import {all,get,read,run} from './db.js';
 import {same} from './auth.js';
-import {localDate} from './method.js';
+import {localDate,diagnosticStatuses} from './method.js';
 import {area,button,esc,input} from './view.js';
 import {crmEnabled} from './crm-enabled.js';
 import {defaultWorkspace} from './crm-lead-data.js';
@@ -127,6 +127,10 @@ function profileView(req,res,answer){
  const audit=all(`SELECT actor,operation,at,detail FROM company_intelligence_history
   WHERE workspace_id=? AND company_id=? ORDER BY id DESC LIMIT 50`,...scope);
  const projectLink=row.project_id?link('/admin/projetos/'+encodeURIComponent(row.project_id),'Abrir projeto do portal'):'';
+ const clientDiagnostic=row.project_id?read(row.project_id,'diagnostic')?.data:null;
+ const clientQuestionnaire=row.project_id?panel('Questionário do cliente',
+  `<p>${show(diagnosticStatuses[clientDiagnostic?.status]||'Ainda não iniciado')}</p>
+   <p>${link('/admin/projetos/'+encodeURIComponent(row.project_id)+'/diagnostico','Abrir diagnóstico comercial')}</p>`):'';
  const projectDocs=row.project_id?link('/admin/projetos/'+encodeURIComponent(row.project_id)+'/documentos','Documentos do projeto'):'';
  const profile=panel('Ficha',`<dl>${fields(row).map(([key,label,value])=>`<dt>${label}</dt><dd>${show(value??(key==='city'?row.location:undefined))}</dd>`).join('')}
   <dt>Classificação</dt><dd>${show(classifications[row.classification])}</dd><dt>Maturidade geral</dt><dd>${esc(formatScore(evaluations))}</dd>
@@ -177,7 +181,7 @@ function profileView(req,res,answer){
     link(target+'#plano',evidenceLabel(ref)):ref.kind==='library'?link(libraryUrl,evidenceLabel(ref)):link(target+'/fontes/'+ref.id,evidenceLabel(ref))).join(' · ')}</li>`).join('')||'<li>Sem itens sustentados pelas fontes.</li>'}</ul>`).join(''):''));
  const knowledge=row.segment?panel('Experiências anonimizadas do segmento',libraryTable(libraryEntries(scope[0],row.segment))):'';
  page(res,row.name,`<p>${[link(root,'Voltar à inteligência empresarial'),projectLink,projectDocs,crmLink(row),link(target+'/relatorio','Exportar PDF')].filter(Boolean).join(' · ')}</p>`+
-  profile+timelinePanel+diagnostic+indicators+`<div id="plano">${plans}</div>`+assistant+knowledge+
+  profile+clientQuestionnaire+timelinePanel+diagnostic+indicators+`<div id="plano">${plans}</div>`+assistant+knowledge+
   details('Alterações recentes',table(['Data','Autor','Alteração','Origem ou evidência'],audit.map(item=>{
    const detail=JSON.parse(item.detail);
    return [esc(item.at),esc(item.actor),esc(item.operation),show(detail.reference||detail.source||detail.evidence)];
