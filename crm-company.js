@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {all,get,run,tx} from './db.js';
+import {defaultWorkspace} from './crm-lead-data.js';
 import {dateOK,localDate} from './method.js';
 import {button,esc,input} from './view.js';
 
@@ -169,9 +170,11 @@ export function companyDetails(req,res,company,path,workspaceUrl){
  }).join('');
  const list=(rows,empty)=>rows?`<ul class="admin-list">${rows}</ul>`:`<p class="muted">${empty}</p>`;
  const portfolio=company.project_id?`<a class="admin-action" href="/admin/projetos/${encodeURIComponent(company.project_id)}">Abrir ficha da empresa</a>`:'';
+ const intelligence=workspace===defaultWorkspace&&!req.user.crmScoped&&company.id?
+  `<a class="admin-action" href="/admin/empresas/inteligencia/${encodeURIComponent(company.id)}">Inteligência empresarial</a>`:'';
  res.locals.page(company.name,`<section class="admin-content"><div class="wrap">
   <a class="admin-action" href="${esc(workspaceUrl(workspace))}">Voltar ao CRM</a>
-  <div class="admin-heading"><div><h1>${esc(company.name)}</h1><p class="admin-meta">${esc(workspaceName)}</p></div>${portfolio}</div>
+  <div class="admin-heading"><div><h1>${esc(company.name)}</h1><p class="admin-meta">${esc(workspaceName)}</p></div><div class="client-actions">${portfolio}${intelligence}</div></div>
   <div class="admin-split">
    <section class="panel admin-panel" aria-labelledby="crm-contacts"><h2 id="crm-contacts">Contatos</h2>
     ${list(contactRows,'Nenhum contato cadastrado nesta empresa.')}${contactForm}</section>
