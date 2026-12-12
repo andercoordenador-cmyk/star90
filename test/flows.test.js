@@ -99,7 +99,7 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
   ['Política de privacidade','/privacidade'],['Termos de uso','/termos']
  ])assert.ok(footer.includes('<a href="'+href+'">'+label+'</a>'),label);
  for(const [label,href] of [
-  ['WhatsApp','https://wa.me/5511951183459'],['Instagram','https://www.instagram.com/anderson.coordenador/']
+  ['WhatsApp','https://wa.me/5511951183459'],['Instagram','https://www.instagram.com/andersonmagalhaes.am/']
  ])assert.ok(footer.includes('<a href="'+href+'" target="_blank" rel="noopener noreferrer" aria-describedby="am-footer-external">'+label+'</a>'),label);
  assert.equal(entry.headers.get('cache-control'),'no-store');
  const home=await publicSite('/metodo');

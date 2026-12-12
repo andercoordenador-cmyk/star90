@@ -8,7 +8,7 @@ const title='Grupo AM Consultoria | Gestão Comercial e Metodologia STAR 90';
 const description='Estruture sua área comercial, conquiste novos clientes e desenvolva uma operação comercial preparada para crescer com o Grupo AM Consultoria e a metodologia STAR 90.';
 const logo='<img src="/marca-01.webp" width="850" height="177" alt="Anderson Magalhães | Método STAR Comercial">';
 const portrait='/anderson-magalhaes.webp';
-const instagram='https://www.instagram.com/anderson.coordenador/';
+const instagram='https://www.instagram.com/andersonmagalhaes.am/';
 const whatsapp=()=> {
  const configured=process.env.SALES_CHAT_WHATSAPP?.trim();
  return 'https://wa.me/'+(/^\d{10,15}$/.test(configured||'')?configured:'5511951183459');
