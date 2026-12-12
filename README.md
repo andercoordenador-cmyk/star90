@@ -240,3 +240,13 @@ Configure `ITFLOW_CLIENT_MAP` com um objeto JSON que liga cada ID de projeto STA
 Novas solicitações dos projetos vinculados são gravadas no STAR 90 antes de entrar na fila de envio. O ITFlow recebe o assunto, a descrição e a referência do pedido, sem disparar notificações de abertura. O agendador consulta a situação dos chamados ativos a cada poucos minutos enquanto o serviço está em execução. Chamados resolvidos ou fechados aparecem como concluídos. Empresas sem vínculo e solicitações anteriores seguem o fluxo local.
 
 Se o envio ficar sem confirmação, o STAR 90 preserva o pedido e o encaminha para revisão em **Solicitações**. Procure no ITFlow a referência `STAR90-<id>`, gravada no campo de referência externa do chamado, antes de criar outro. Use **Vincular chamado existente** com o ID numérico do chamado encontrado. O servidor confirma a empresa e a referência antes de gravar o vínculo. Se não houver chamado no ITFlow, a equipe pode tratar a solicitação localmente.
+
+## Proteção temporária do site
+
+Defina `SITE_ACCESS_ENABLED=1` e `SITE_ACCESS_PASSWORD` como variável secreta no ambiente,
+usando HTTPS. No diálogo do navegador, entre com o usuário `am` e a senha configurada.
+Sem uma senha configurada, o modo protegido bloqueia o conteúdo. Desative com
+`SITE_ACCESS_ENABLED=0` e reinicie o serviço. A proteção vale antes dos arquivos,
+do formulário, do chat e do portal. Durante esse modo, webhooks de terceiros sem
+as credenciais da proteção não são aceitos. A verificação técnica `/healthz`
+continua disponível, exibindo apenas “Site em construção” sem credenciais.

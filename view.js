@@ -46,22 +46,26 @@ export const clientSections=[
  ['/financeiro','Financeiro','wallet'],['/materiais','Materiais','document'],['/documentos','Documentos','document'],
  ['/suporte','Suporte','document'],['/pesquisa-nps','Pesquisa de satisfação','document']
 ];
+export function institutionalMenu(home=''){
+ return [['#desafios','Sobre'],['/metodo','Método'],['#diagnostico','Diagnóstico'],['#contato','Contato']]
+  .map(([path,label])=>`<a href="${path.startsWith('#')?home+path:path}">${label}</a>`).join('');
+}
 export function salesChatWidget(csrf){
  return `<div class="sales-chat" data-sales-chat data-csrf="${esc(csrf)}" hidden>
   <p class="sales-chat-load-error" data-chat-load-error role="status" hidden></p>
-  <button class="button" type="button" data-chat-open aria-expanded="false" aria-controls="sales-chat-panel">Abrir chat da AM</button>
+  <button class="button am-outline" type="button" data-chat-open aria-expanded="false" aria-controls="sales-chat-panel">Abrir chat da AM</button>
   <section id="sales-chat-panel" class="sales-chat-panel" aria-labelledby="sales-chat-title" hidden>
    <div class="sales-chat-header"><h2 id="sales-chat-title">Chat comercial</h2><button type="button" data-chat-close aria-label="Fechar chat">×</button></div>
    <div class="sales-chat-log" role="log" aria-label="Conversa" tabindex="0">
     <p>Olá! Sou o assistente comercial da AM Consultoria. Como posso ajudar sua empresa a organizar as vendas?</p>
-    <p>Perguntas gerais podem ser processadas pela OpenAI. Para deixar seu contato, escolha uma opção abaixo. Evite enviar documentos ou dados sensíveis.</p>
+    <p>Quando a IA está disponível, cada pergunta e as orientações do assistente são enviadas à OpenAI com o armazenamento da resposta desativado na solicitação. Use as opções abaixo para compartilhar seu contato separadamente. Evite incluir dados pessoais ou documentos na pergunta. <a href="/privacidade">Política de privacidade</a>.</p>
    </div>
    <div class="sales-chat-actions">
     <button type="button" data-chat-handoff>Falar com uma pessoa</button>
     <a href="/#diagnostico" data-chat-diagnostic>Consultar valor e horários</a>
    </div>
    <div class="sales-chat-consent" data-chat-consent hidden>
-    <p>Se você autorizar, a AM Consultoria guardará seus dados nesta solicitação para avaliar seu interesse e entrar em contato. Os dados de contato são coletados em etapas e ficam na fila interna da equipe. Perguntas gerais podem ser processadas pela OpenAI.</p>
+    <p>Se você autorizar, a AM Consultoria guardará seus dados nesta solicitação para avaliar seu interesse e entrar em contato. Os dados de contato são coletados separadamente e registrados na fila interna da equipe. O envio desse cadastro não chama a OpenAI.</p>
     <button type="button" data-chat-accept>Autorizo o contato</button>
     <button type="button" data-chat-cancel>Agora não</button>
    </div>
@@ -117,7 +121,7 @@ export function layout(title,body,{user,csrf,publicPage=false,notice,adminPath,p
  const isMethod=publicPage&&adminPath==='/metodo';
  const pageTitle=isMethod?'STAR 90: consultoria comercial para PMEs | Grupo AM':title+' | STAR 90';
  const desc=isMethod
-  ?'Organize a prospecção, o acompanhamento de propostas e os indicadores da sua PME com o STAR 90. Solicite um diagnóstico comercial.'
+  ?'Organize o acompanhamento de propostas já enviadas e acompanhe seus indicadores com o STAR 90. Solicite um diagnóstico comercial.'
   :'Implante uma rotina de acompanhamento de propostas B2B e compare a evolução do Dia 1 ao Dia 90.';
  const canonical=isMethod?'<link rel="canonical" href="https://grupoamconsultoria.com.br/metodo"><meta property="og:url" content="https://grupoamconsultoria.com.br/metodo">':'';
  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(pageTitle)}</title><meta name="description" content="${esc(desc)}"><meta property="og:title" content="${esc(pageTitle)}"><meta property="og:description" content="${esc(desc)}">${canonical}${publicFavicon}${publicPage?'':'<meta name="robots" content="noindex,nofollow">'}<link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><script src="/app.js?v=2" defer></script>${['/metodo','/privacidade','/termos','/assistente'].includes(adminPath)?publicTransitionAssets:''}${publicPage?salesChatAssets:''}</head><body><a class="skip" href="#conteudo">Ir ao conteúdo</a><header><div class="wrap nav">${brand}<nav aria-label="Principal">${user?`<a href="${user.project?'/cliente':user.crmScoped?(crmEnabled?'/admin/crm':'/admin/agentes'):'/admin'}">Início</a>${user.project?'<a href="/cliente/financeiro">Financeiro</a>':''}${form('/sair','<button class="link">Sair</button>',csrf)}`:'<a href="/entrar">Área do cliente</a><a class="button top-cta" href="/#diagnostico">Consultar valor e horários do diagnóstico</a>'}</nav></div></header><main id="conteudo">${notice?`<div class="wrap notice" role="status">${esc(notice)}</div>`:''}${body}</main><footer><div class="wrap footer">${brand}<a href="/assistente">Assistente STAR 90</a><a href="/entrar">Área do cliente</a></div></footer>${publicPage?salesChatWidget(csrf):''}</body></html>`;
@@ -160,7 +164,7 @@ export function landing(){
  ['Como consulto o valor e os horários do Diagnóstico Comercial?','O Diagnóstico Comercial é um serviço pago. Informe seu principal desafio no formulário da AM. A equipe entra em contato com o valor e os horários disponíveis.'],
  ['Como funciona a implantação STAR 90?','O diagnóstico orienta a escolha da prioridade. A implantação acompanhada organiza a revisão semanal, os indicadores e a continuidade com o gestor. O escopo é apresentado em conversa comercial.'],
  ['Preciso trocar de CRM?','A primeira versão trabalha com dados informados a partir do CRM ou da planilha que a equipe já usa.'],
- ['Quando os 90 dias começam?','A contagem usa a data oficial definida pela consultoria. Você pode aceitar o convite e responder ao diagnóstico antes do início.']
+ ['Quando os 90 dias começam?','A data de início é combinada entre o cliente e a consultoria. Você pode aceitar o convite e responder ao diagnóstico antes do início.']
  ].map(([q,a])=>`<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></section>
  <section id="diagnostico"><div class="wrap narrow"><p class="eyebrow">DIAGNÓSTICO COMERCIAL</p><h2>Consulte o valor e os horários</h2><p>O Diagnóstico Comercial é um serviço pago. Conte seu principal desafio para que a AM possa informar o valor e os horários disponíveis.</p><a class="button" href="/#diagnostico">Consultar valor e horários</a></div></section>`;
 }

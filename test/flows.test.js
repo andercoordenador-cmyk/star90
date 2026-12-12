@@ -64,8 +64,8 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal((await publicSite('/admin/crm')).location,'/entrar');
  const entry=await publicSite('/');
  assert.equal(entry.status,200);
- assert.match(entry.html,/href="\/metodo">Conhecer o STAR 90/);
- assert.match(entry.html,/Organize as vendas da sua empresa <em>em 90 dias<\/em>/);
+ assert.match(entry.html,/href="\/metodo">Método/);
+ assert.match(entry.html,/Suas propostas estão ficando sem resposta\? <em>Organize o acompanhamento em 90 dias\.<\/em>/);
  assert.doesNotMatch(entry.html,/Saiba quem precisa de|crm-kanban-demonstracao|href="\/demonstracao-crm"/);
  assert.match(entry.html,/href="\/entrar">Entrar no portal/);
  assert.match(entry.html,/action="\/contato#diagnostico"/);
@@ -92,14 +92,14 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  assert.equal(funnelContacts.length,3);
  assert.ok(funnelContacts.every(url=>url.origin==='https://wa.me'&&url.searchParams.has('text')));
  assert.equal(new Set(funnelContacts.map(url=>url.searchParams.get('text'))).size,3);
- const footer=entry.html.match(/<footer class="am-footer">([\s\S]*?)<\/footer>/)?.[1];
+ const footer=entry.html.match(/<footer class="am-footer" id="contato">([\s\S]*?)<\/footer>/)?.[1];
  assert.ok(footer);
  for(const [label,href] of [
   ['Sobre a AM','#desafios'],['Metodologia STAR 90','/metodo'],['Área do cliente','/entrar'],
   ['Política de privacidade','/privacidade'],['Termos de uso','/termos']
  ])assert.ok(footer.includes('<a href="'+href+'">'+label+'</a>'),label);
  for(const [label,href] of [
-  ['WhatsApp','https://wa.me/5511951183459'],['Instagram','https://www.instagram.com/andersonmagalhaes.am/']
+  ['WhatsApp','https://wa.me/5511951183459'],['Instagram','https://instagram.com/andersonmagalhaes.am']
  ])assert.ok(footer.includes('<a href="'+href+'" target="_blank" rel="noopener noreferrer" aria-describedby="am-footer-external">'+label+'</a>'),label);
  assert.equal(entry.headers.get('cache-control'),'no-store');
  const home=await publicSite('/metodo');
