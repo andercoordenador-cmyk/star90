@@ -35,14 +35,12 @@ function offlineReply(message){
   return 'O Diagnóstico Comercial é um serviço pago que ajuda a identificar onde as negociações travam e o que priorizar. Para receber informações, escolha “Consultar valor e horários”.';
  if(/\b(star|implantacao|consultoria|90 dias)\b/.test(query))
   return 'O STAR 90 ajuda equipes B2B a organizar o funil e acompanhar propostas em três ciclos. Quer conhecer seu ponto de partida com um diagnóstico?';
- if(query.trim()==='leads'||/\borganizar (os )?leads\b/.test(query))
-  return 'Comece reunindo os leads em um só funil. Registre quem vai atender cada lead e qual é o próximo passo. Para revisar como isso funciona na sua empresa, escolha “Consultar valor e horários”.';
  if(query.trim()==='propostas'||/\bacompanhar (as )?propostas\b/.test(query))
   return 'Separe as propostas em aberto e registre o responsável e a data do próximo retorno de cada uma. Para revisar esse processo com a AM Consultoria, escolha “Consultar valor e horários”.';
  if(query.trim()==='retornos'||/\b(retornos? no prazo|follow[ -]?ups?)\b/.test(query))
   return 'Comece pelos retornos vencidos. Defina quem fará cada contato e em que data. Para montar uma rotina de acompanhamento com a AM Consultoria, escolha “Consultar valor e horários”.';
  if(/\b(comercial|vendas?|leads?|propostas?|funil|negociacoes|retornos?)\b/.test(query))
-  return 'Claro! A AM Consultoria pode ajudar sua equipe a organizar o funil e definir o próximo passo de cada negociação. O que mais atrapalha suas vendas hoje: organizar os leads, acompanhar propostas ou fazer os retornos no prazo?';
+  return 'Claro! A AM Consultoria pode ajudar sua equipe a organizar o funil e definir o próximo passo de cada negociação. O que mais atrapalha suas vendas hoje: priorizar propostas já enviadas, definir a próxima ação ou fazer os retornos no prazo?';
  return handoffText;
 }
 

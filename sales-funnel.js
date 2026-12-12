@@ -1,10 +1,10 @@
 const challenges = [
   {
-    id: 'prospeccao',
-    label: 'Faltam novos clientes',
-    title: 'Estruture a prospecção',
-    description: 'Defina quais empresas priorizar e reserve um horário fixo na semana para iniciar novas conversas.',
-    message: 'Olá, AM! Quero conversar sobre como estruturar a prospecção para conquistar novos clientes.',
+    id: 'retorno',
+    label: 'As propostas ficam sem resposta',
+    title: 'Organize o acompanhamento',
+    description: 'Priorize as propostas já enviadas e registre a próxima ação de acompanhamento de cada uma.',
+    message: 'Olá, AM! Quero conversar sobre como acompanhar as propostas que já enviei.',
     path: 'M0 40 C104 40 102 120 210 120 S316 40 420 40'
   },
   {
@@ -42,7 +42,7 @@ export function salesFunnel(contactUrl) {
         <p class="am-funnel-panel-label">Por onde começar</p>
         <h3 id="am-funnel-heading-${id}">${title}</h3>
         <p>${description}</p>
-        <a class="button" href="${contactUrl}?text=${encodeURIComponent(message)}">Conversar com a AM</a>
+        <a class="button am-outline" href="${contactUrl}?text=${encodeURIComponent(message)}">Conversar com a AM</a>
        </article>`).join('')}
       <div class="am-funnel-map">
        <svg viewBox="0 0 420 240" preserveAspectRatio="none" aria-hidden="true">

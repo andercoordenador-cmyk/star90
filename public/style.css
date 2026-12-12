@@ -37,3 +37,10 @@
 }
 .sales-chat [hidden] { display: none; }
 .sales-chat-load-error { max-width: min(16rem, 85vw); margin: 0 0 .5rem; padding: .45rem .65rem; background: var(--surface); border-radius: .5rem; }
+
+.sales-chat [data-chat-open] {
+  background: transparent;
+  color: var(--cream);
+  border-color: var(--gold);
+}
+.sales-chat [data-chat-open]:hover { background: #ffffff16; }

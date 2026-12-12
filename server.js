@@ -1,3 +1,4 @@
+import {siteAccess} from './site-access.js';
 import {companyIntelligence} from './company-intelligence.js';
 import {crmEnabled} from './crm-enabled.js';
 import {agencyPath,agencyRoutes} from './agency-routes.js';
@@ -40,14 +41,17 @@ const base=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localho
 const demo=process.env.DEMO==='1'&&process.env.NODE_ENV!=='production';
 if(process.env.TRUST_PROXY==='1') app.set('trust proxy',1);
 app.use(helmet({contentSecurityPolicy:{directives:{imgSrc:["'self'","data:"]}},strictTransportSecurity:process.env.NODE_ENV==='production'?undefined:false}));
+siteAccess(app);
 app.get('/healthz',(_req,res)=>{
  get('SELECT 1');
- res.set('Cache-Control','no-store').sendStatus(200);
+ res.set('Cache-Control','no-store');
+ if(res.locals.construction)return res.type('text').send(res.locals.construction);
+ res.sendStatus(200);
 });
 app.get('/landing-star90.html',(_req,res)=>res.redirect(301,'/metodo'));
 app.get(/^\/metodo\/+$/,(req,res)=>res.redirect(301,'/metodo'+req.originalUrl.slice(req.path.length)));
 app.use(express.static('public',{index:false,setHeaders(res,file){
- if(file.endsWith('/marca-01.webp'))res.setHeader('Cache-Control','public, max-age=86400');
+ if(process.env.SITE_ACCESS_ENABLED!=='1'&&file.endsWith('/marca-01.webp'))res.setHeader('Cache-Control','public, max-age=86400');
 }}));
 const sdrWorker=crmEnabled?(await import('./crm-sdr.js')).startSdrWorker:null;
 if(crmEnabled)(await import('./crm-sdr-routes.js')).sdrWebhooks(app,express);
