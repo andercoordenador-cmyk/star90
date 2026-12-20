@@ -82,7 +82,7 @@ export function renderCrmDashboard(req,res,companies,memberships,workspaceUrl){
  const automation=panel('Triagem com IA',`<p>${groq?'Groq configurada para solicitações do site.':'Triagem automática indisponível neste workspace.'}</p>`+
   items(triaged,lead=>`${link(leadUrl(lead),name(lead))}<span>Resumo e rascunho disponíveis</span>`,'Nenhuma triagem concluída neste funil.'),link(inbox,'Abrir caixa SDR','crm-dash-link'));
  res.locals.page('CRM comercial',`<link rel="stylesheet" href="/crm-dashboard.css?v=1"><section class="admin-content crm-dash"><div class="wrap">
-  <div class="crm-dash-heading"><div><p>${esc(workspace.name)}</p><h1>CRM comercial</h1></div><div class="crm-dash-actions">${link(inbox,'Caixa de entrada SDR','crm-dash-link')}${pipeline&&(manager(workspace.role)||workspace.role==='sales')?link(kanbanUrl({...base,novo:'1'}),'Novo lead','button'):''}</div></div>
+  <div class="crm-dash-heading"><div><p>${esc(workspace.name)}</p><h1>CRM comercial</h1></div><div class="crm-dash-actions">${link(inbox,'Inside Sales IA · Caixa de entrada SDR','crm-dash-link')}${pipeline&&(manager(workspace.role)||workspace.role==='sales')?link(kanbanUrl({...base,novo:'1'}),'Novo lead','button'):''}</div></div>
   ${nav}<div class="crm-dash-metrics">${metrics}</div>
   <div class="crm-dash-main"><div>${panel('Funil comercial',controls+(lanes?`<div class="crm-dash-board" tabindex="0" role="region" aria-label="Etapas do funil">${lanes}</div>`:empty('Nenhum pipeline ativo neste workspace.')),pipeline?link(boardUrl,'Abrir Kanban comercial','crm-dash-link'):'')}
   <div class="crm-dash-bottom">${performance}${automation}</div></div>

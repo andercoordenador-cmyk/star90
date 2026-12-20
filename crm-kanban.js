@@ -1,3 +1,4 @@
+import {trigger} from './inside-automation.js';
 import {randomUUID} from 'node:crypto';
 import {all,get,run,tx} from './db.js';
 import {dateOK} from './method.js';
@@ -161,10 +162,15 @@ export function moveLead(req,lead,member,automation){
   interest=?,estimated_cents=?,next_action=?,follow_up_on=?,proposal_at=?,version=version+1 WHERE workspace_id=? AND lead_id=?`,
   stage.id,now,reason||null,final,closed,supplied.owner_email,supplied.interest,supplied.estimated_cents,
   supplied.next_action,supplied.follow_up_on,stage.id===stage.proposal_stage?now:lead.proposal_at,lead.workspace_id,lead.lead_id);
- recordLeadEvent(lead.workspace_id,lead.lead_id,member.email,'stage',{
+ if(stage.id!==lead.stage_id)run("UPDATE crm_sdr_tasks SET completed_at=?,title=title||' · Cancelada' WHERE workspace_id=? AND lead_id=? AND completed_at IS NULL AND (dedup_key LIKE 'call:%' OR ((dedup_key='opening' OR dedup_key LIKE 'rule:silent:%') AND ?<>'sdr'))",Date.now(),lead.workspace_id,lead.lead_id,automation?.origin||"kanban");
+ const movement=recordLeadEvent(lead.workspace_id,lead.lead_id,member.email,'stage',{
   from:lead.stage_name,to:stage.name,fromId:lead.stage_id,toId:stage.id,reason,final,closed,
   origin:automation?.origin||(suggested?'assistant':'kanban'),event:automation?.event,evidence:automation?.evidence
  });
+ const key=String(movement.lastInsertRowid??now);
+ trigger(lead.workspace_id,lead.lead_id,'stage',key);
+ if(stage.kind!=='open')trigger(lead.workspace_id,lead.lead_id,stage.kind,key);
+ else if(stage.id===stage.proposal_stage||automation?.event==='proposal')trigger(lead.workspace_id,lead.lead_id,'proposal',key);
  return {message:'Lead movido para '+stage.name+'.'};
 }
 function reportOutcome(req,res,result){

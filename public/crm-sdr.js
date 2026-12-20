@@ -24,9 +24,33 @@ if(form){
   stages.append(row);
   $(row,'[data-stage-name]').focus();
  });
+ $(form,'[data-momento]').addEventListener('click',()=>{
+  questions.replaceChildren();
+  for(const [id,label] of Object.entries({nome:'Como posso chamar você?',estabelecimento:'Qual é o nome do estabelecimento?',uso:'A compra é para uso próprio ou revenda?',produto:'Quais produtos interessam a você?',tamanho:'Qual gramatura ou tamanho você procura?',quantidade:'Qual a quantidade desejada?',modelo:'Prefere produtos personalizados ou padronizados?'})){
+   const row=$(form,'[data-question-template]').content.cloneNode(true);
+   $(row,'[data-key]').value=id;
+   $(row,'[data-question]').value=label;
+   questions.append(row);
+  }
+  questions.closest('details').open=true;
+ });
+ for(const section of items(form,'[data-editor]')){
+  section.addEventListener('click',event=>{
+   if(event.target.closest('[data-delete]'))event.target.closest('[data-line]').remove();
+   if(event.target.closest('[data-append]')){
+    const list=$(section,'[data-list]');
+    if(list.children.length<(section.dataset.editor==='agents'?4:20))list.append($(section,'template').content.cloneNode(true));
+   }
+  });
+ }
+ const collect=key=>items(form,'[data-editor="'+key+'"] [data-line]').map(line=>Object.fromEntries(
+  items(line,'[data-prop]').map(el=>[el.dataset.prop,el.type==='number'?Number(el.value):el.value])));
  const rules=selector=>Object.fromEntries(items(form,selector+' select').map(field=>[field.name,field.value]));
  form.addEventListener('submit',()=>{
   form.elements.settings.value=JSON.stringify({
+   inside:{agents:collect('agents'),rules:collect('rules'),video:form.elements.video.value,distribution:form.elements.distribution.value,enabled:form.elements.inside.checked,segment:form.elements.segment.value,icp:form.elements.icp.value,
+    greeting:form.elements.greeting.value,holidays:form.elements.holidays.value.split(/\s+/).filter(Boolean),
+    secondMinutes:Number(form.elements.second.value),thirdMinutes:Number(form.elements.third.value)||null},
    auto:form.elements.auto.checked,always:form.elements.always.checked,entry:form.elements.entry.value,start:form.elements.start.value,end:form.elements.end.value,
    followupHours:Number(form.elements.followupHours.value),days:items(form,'[name="days"]:checked').map(field=>Number(field.value)),owner:form.elements.owner.value||null,
    knowledge:form.elements.knowledge.value,

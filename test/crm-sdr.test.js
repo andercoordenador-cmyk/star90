@@ -236,4 +236,60 @@ test('OpenWA and SDR preserve signed ingress, tenant scope, stage evidence and o
  assert.match((await other(inboxPath+'&pagina=3')).html,/João do Histórico/);
  assert.match((await other(inboxPath+'&busca=joao')).html,/João do Histórico/);
  assert.match((await other(inboxPath+'&busca=11988880022')).html,/João do Histórico/);
+ settings.inside={distribution:'balanced',enabled:true,holidays:[],secondMinutes:120,thirdMinutes:90,greeting:'Bem-vindo!',segment:'',icp:''};
+ settings.inside.agents=[{name:'Equipe',channel:'openwa',focus:'Vendas',greeting:'Boas-vindas ao canal!'}];
+ settings.inside.video='1234567';
+ settings.inside.rules=[
+  {event:'silent',channel:'openwa',stage:'attending',minutes:90,action:'task',title:'Conferir resposta'},
+  {event:'qualified',channel:'openwa',stage:'qualified',minutes:0,action:'alert',title:'Qualificação verificada'},
+  {event:'lead',channel:'instagram',stage:'',minutes:0,action:'task',title:'Somente Instagram'}
+ ];
+ settings.questions[0].allowed=['cozinha'];
+ const version=db.prepare("SELECT version FROM crm_sdr_settings WHERE workspace_id='am-consultoria'").get().version;
+ await admin(path('salvar'),{settings:JSON.stringify(settings),stages:JSON.stringify(stages),version:String(version)});
+ const message=text=>admin(path('demo'),{contact:'5511987654999',platform:'openwa',text});
+ await message('Olá equipe');
+ const target=db.prepare("SELECT lead_id FROM crm_sdr_messages WHERE body='Olá equipe'").get().lead_id;
+ assert.match(db.prepare("SELECT body FROM crm_sdr_messages WHERE lead_id=? AND direction='out'").get(target).body,/Boas-vindas ao canal/);
+ const pendingRules=()=>db.prepare("SELECT title FROM crm_sdr_tasks WHERE lead_id=? AND dedup_key LIKE 'rule:%' AND completed_at IS NULL").all(target);
+ assert.deepEqual(pendingRules().map(t=>t.title),['Conferir resposta']);
+ await message('ambiente: cozinha; cidade: Santos; fase: obra; prazo: dezembro');
+ assert.equal(pendingRules().length,0);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM crm_lead_events WHERE lead_id=? AND json_extract(data,'$.note')='Qualificação verificada'").get(target).n,1);
+ const calls=()=>db.prepare("SELECT * FROM crm_sdr_tasks WHERE lead_id=? AND dedup_key LIKE 'call:%' AND completed_at IS NULL").all(target);
+ assert.equal(calls().length,1,logs);
+ const task=String(calls()[0].id);
+ db.prepare('UPDATE crm_sdr_tasks SET due_at=0 WHERE id=?').run(task);
+ const result=()=>admin(path('lead/'+target+'/tarefa'),{task,outcome:'missed'});
+ await result();
+ await result();
+ assert.equal(calls().length,1);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM crm_lead_events WHERE lead_id=? AND json_extract(data,'$.note') LIKE 'Vídeo não enviado%'").get(target).n,1);
+ assert.match(calls()[0].title,/2\/3/);
+ await message('Estou disponível');
+ assert.equal(calls().length,0);
+ const installed=await admin(path('empresa'),{company:'Serviços',email:'nova@example.test',model:'inside'});
+ const tenant=new URL(installed.location,base).searchParams.get('workspace');
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM crm_pipeline_stages WHERE workspace_id=? AND pipeline_id='moveis-planejados'").get(tenant).n,12);
+ const cfg=JSON.parse(db.prepare('SELECT data FROM crm_sdr_settings WHERE workspace_id=?').get(tenant).data);
+ assert.equal(cfg.inside.thirdMinutes,null);
+ assert.equal(cfg.auto,false);
+ settings.inside.holidays=[-1,0,1].map(n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10));
+ await admin(path('salvar'),{settings:JSON.stringify(settings),stages:JSON.stringify(stages),version:String(version+1)});
+ await admin(path('demo'),{contact:'5511987654998',platform:'openwa',text:'Olá no feriado'});
+ const holiday=db.prepare("SELECT lead_id FROM crm_sdr_messages WHERE body='Olá no feriado'").get().lead_id;
+ assert.match(db.prepare("SELECT body FROM crm_sdr_messages WHERE direction='out' AND lead_id=?").get(holiday).body,/Equipe disponível/);
+ assert.ok(db.prepare("SELECT due_at FROM crm_sdr_tasks WHERE lead_id=? AND dedup_key='opening'").get(holiday).due_at>Date.now());
+ await admin(path('demo'),{contact:'5511987654997',platform:'openwa',text:'ambiente: cozinha; cidade: Recife; fase: obra; prazo: março'});
+ const mql=db.prepare("SELECT lead_id FROM crm_sdr_messages WHERE body LIKE '%cidade: Recife%' AND direction='in'").get().lead_id;
+ const pending=db.prepare("SELECT id,title FROM crm_sdr_tasks WHERE lead_id=? AND completed_at IS NULL");
+ for(let n=1;n<=3;n++){
+  const tasks=pending.all(mql);
+  assert.equal(tasks.length,1);
+  assert.ok(tasks[0].title.startsWith('Ligação '+n+'/3'));
+  db.prepare('UPDATE crm_sdr_tasks SET due_at=0 WHERE id=?').run(tasks[0].id);
+  await admin(path('lead/'+mql+'/tarefa'),{task:String(tasks[0].id),outcome:'missed'});
+ }
+ assert.equal(pending.all(mql).length,0);
+ assert.match((await admin(path('indicadores'))).html,/Desempenho por vendedor/);
 });

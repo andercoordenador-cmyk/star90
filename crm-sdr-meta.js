@@ -79,12 +79,12 @@ async function metaRequest(url,{token,body,form}={}){
  if(result.error)throw Object.assign(Error('Operação rejeitada pela Meta.'),{definite:true});
  return result;
 }
-export async function sendChannelMessage(channel,recipient,text,template=null){
+export async function sendChannelMessage(channel,recipient,text,template=null,video=null){
  if(channel.mode==='demo')return 'demo-'+randomBytes(12).toString('hex');
  const token=tokenFor(channel);
  if(channel.platform==='openwa')return sendOpenwa(channel,recipient,text,token);
  if(channel.platform==='whatsapp'){
-  const content=template?{type:'template',template:{name:template.name,language:{code:template.language}}}:
+  const content=video?{type:'video',video:{id:video}}:template?{type:'template',template:{name:template.name,language:{code:template.language}}}:
    {type:'text',text:{body:text,preview_url:false}};
   const data=await metaRequest(`${graph}/${version()}/${channel.external_id}/messages`,{token,
    body:{messaging_product:'whatsapp',recipient_type:'individual',to:recipient,...content}});

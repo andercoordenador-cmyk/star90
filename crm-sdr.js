@@ -1,8 +1,11 @@
+import {trigger,overdueRules} from './inside-automation.js';
+import {agentFor} from './crm-sdr-ai.js';
+import {evaluate,businessDue} from './inside-sales.js';
 import {randomUUID} from 'node:crypto';
 import {all,get,run,tx} from './db.js';
 import {leadFor,localDay,manager,recordLeadEvent} from './crm-lead-data.js';
 import {moveLead} from './crm-kanban.js';
-import {analyzeMessage,stopRequested,normalizeSdr,negotiationRequested} from './crm-sdr-ai.js';
+import {analyzeMessage,humanRequested,stopRequested,normalizeSdr,negotiationRequested} from './crm-sdr-ai.js';
 import {approvedTemplate,sendChannelMessage} from './crm-sdr-meta.js';
 import {readSdrSettings,inBusinessHours,sdrStages} from './crm-sdr-settings.js';
 
@@ -18,7 +21,7 @@ export function leadSdrState(workspace,lead){
  return get('SELECT * FROM crm_sdr_state WHERE workspace_id=? AND lead_id=?',workspace,lead);
 }
 export function sdrTasks(workspace,lead){
- return all(`SELECT id,title,due_at,completed_at FROM crm_sdr_tasks WHERE workspace_id=? AND lead_id=?
+ return all(`SELECT id,dedup_key,title,due_at,completed_at FROM crm_sdr_tasks WHERE workspace_id=? AND lead_id=?
   ORDER BY completed_at IS NOT NULL,due_at DESC,id DESC LIMIT 30`,workspace,lead);
 }
 export function sdrMessages(workspace,lead){
@@ -33,17 +36,43 @@ const createTask=(workspace,lead,key,title,due)=>run(`INSERT INTO crm_sdr_tasks
  (workspace_id,lead_id,dedup_key,title,due_at) VALUES (?,?,?,?,?) ON CONFLICT(workspace_id,lead_id,dedup_key) DO NOTHING`,workspace,lead,key,title,due);
 const sdrOwned=(workspace,owner)=>owner&&get(`SELECT 1 FROM crm_memberships m JOIN users u ON u.email=m.user_email
  WHERE m.workspace_id=? AND m.user_email=? AND m.active=1 AND m.role IN ('owner','admin','sales') AND u.project IS NULL`,workspace,owner)?owner:null;
+function assignOwner(workspace,settings){
+ if(settings.inside?.enabled&&settings.inside.distribution==='balanced'){
+  const seller=get(`SELECT m.user_email FROM crm_memberships m JOIN users u ON u.email=m.user_email
+   LEFT JOIN crm_lead_pipeline p ON p.workspace_id=m.workspace_id AND p.owner_email=m.user_email AND p.pipeline_id=? AND p.closed_on IS NULL
+   WHERE m.workspace_id=? AND m.active=1 AND m.role='sales' AND u.project IS NULL
+   GROUP BY m.user_email ORDER BY COUNT(p.lead_id),m.user_email LIMIT 1`,settings.pipeline,workspace);
+  if(seller)return seller.user_email;
+ }
+ return sdrOwned(workspace,settings.owner);
+}
 function ensureFollowUp(lead,key,title,due){
  createTask(lead.workspace_id,lead.lead_id,key,title,due);
  const timezone=get('SELECT timezone FROM crm_workspaces WHERE id=?',lead.workspace_id).timezone;
  run(`UPDATE crm_lead_pipeline SET next_action=COALESCE(next_action,?),follow_up_on=COALESCE(follow_up_on,?),version=version+1
   WHERE workspace_id=? AND lead_id=? AND (next_action IS NULL OR follow_up_on IS NULL)`,title,localDay(due,timezone),lead.workspace_id,lead.lead_id);
 }
-function handoff(lead,messageId,why,actor=systemActor){
+function cancelCalls(workspace,id){
+ run("UPDATE crm_sdr_tasks SET completed_at=?,title=title||' · Cancelada' WHERE workspace_id=? AND lead_id=? AND completed_at IS NULL AND dedup_key LIKE 'call:%'",Date.now(),workspace,id);
+}
+function scheduleCall(lead,cycle,n,due){
+ const autoVideo=readSdrSettings(lead.workspace_id)?.inside?.video;
+ const title='Ligação '+n+'/3'+(n===3?' · Última tentativa':autoVideo?' · Sem resposta, verificar envio automático do vídeo':' · Sem resposta, enviar vídeo curto no WhatsApp');
+ createTask(lead.workspace_id,lead.lead_id,'call:'+cycle+':'+n,title,due);
+}
+function handoff(lead,messageId,why,actor=systemActor,cycle=false){
  const workspace=lead.workspace_id,id=lead.lead_id;
  const humanSummary=why.slice(0,1500);
  run("UPDATE crm_sdr_state SET mode='human',summary=? WHERE workspace_id=? AND lead_id=?",humanSummary,workspace,id);
- ensureFollowUp(lead,'handoff:'+messageId,'Assumir e revisar atendimento',Date.now());
+ const settings=readSdrSettings(workspace);
+ if(settings?.inside?.enabled){
+  const tz=get('SELECT timezone FROM crm_workspaces WHERE id=?',workspace).timezone;
+  const due=businessDue(settings,tz,Date.now());
+  run("UPDATE crm_sdr_tasks SET completed_at=?,title='Revisão substituída pela transferência' WHERE workspace_id=? AND lead_id=? AND dedup_key='opening' AND completed_at IS NULL",Date.now(),workspace,id);
+  const replied=cycle&&get("SELECT 1 FROM crm_sdr_messages WHERE workspace_id=? AND lead_id=? AND direction='in' AND id>? LIMIT 1",workspace,id,messageId);
+  if(cycle&&due&&!replied)scheduleCall(lead,messageId,1,due);
+  else ensureFollowUp(lead,'handoff:'+messageId,'Assumir e revisar atendimento',due||Date.now());
+ }else ensureFollowUp(lead,'handoff:'+messageId,'Assumir e revisar atendimento',Date.now());
  recordLeadEvent(workspace,id,actor,'inbox',{note:humanSummary,evidence:messageId||null});
 }
 function blockIdentity(workspace,id,stamp){
@@ -55,6 +84,8 @@ function blockIdentity(workspace,id,stamp){
   const changed=run(`UPDATE crm_sdr_state SET opted_out_at=?,mode='human',summary='Cliente pediu para interromper o contato.'
    WHERE workspace_id=? AND lead_id=? AND opted_out_at IS NULL`,stamp,workspace,lead);
   if(!changed.changes)continue;
+  cancelCalls(workspace,lead);
+  run("UPDATE crm_sdr_tasks SET completed_at=?,title='Cancelada por solicitação do cliente' WHERE workspace_id=? AND lead_id=? AND completed_at IS NULL",Date.now(),workspace,lead);
   run('UPDATE crm_sdr_contacts SET template_consent_at=NULL WHERE workspace_id=? AND lead_id=?',workspace,lead);
   run('UPDATE crm_lead_pipeline SET version=version+1 WHERE workspace_id=? AND lead_id=?',workspace,lead);
  }
@@ -68,6 +99,7 @@ export function ingestSdrMessage(channel,event){
   const settings=readSdrSettings(workspace);
   if(!settings)return false;
   let contact=get(`SELECT * FROM crm_sdr_contacts WHERE workspace_id=? AND channel_id=? AND external_id=?`,workspace,channel.id,event.contact);
+  const fresh=!contact;
   if(!contact){
    const phone=channel.platform==='whatsapp'?event.contact:channel.platform==='openwa'&&event.contact.endsWith('@c.us')?event.contact.split('@')[0]:null;
    const stages=sdrStages(workspace,settings.pipeline);
@@ -79,7 +111,7 @@ export function ingestSdrMessage(channel,event){
     source:channel.platform,phone:phone||''
    }),new Date(event.at).toISOString());
    run(`INSERT INTO crm_lead_pipeline (workspace_id,lead_id,pipeline_id,stage_id,stage_since,owner_email,whatsapp)
-    VALUES (?,?,?,?,?,?,?)`,workspace,lead,settings.pipeline,stage.id,new Date(event.at).toISOString(),sdrOwned(workspace,settings.owner),
+    VALUES (?,?,?,?,?,?,?)`,workspace,lead,settings.pipeline,stage.id,new Date(event.at).toISOString(),assignOwner(workspace,settings),
     phone);
    run('INSERT INTO crm_sdr_state (workspace_id,lead_id) VALUES (?,?)',workspace,lead);
    run('INSERT INTO crm_sdr_contacts (workspace_id,channel_id,external_id,lead_id) VALUES (?,?,?,?)',workspace,channel.id,event.contact,lead);
@@ -92,6 +124,12 @@ export function ingestSdrMessage(channel,event){
   const lead=leadFor(workspace,contact.lead_id);
   const state=leadSdrState(workspace,contact.lead_id);
   usage(workspace,'messages_received');
+  if(event.at>=(contact.last_inbound_at||0))cancelCalls(workspace,lead.lead_id);
+  if(event.at>=(contact.last_inbound_at||0)&&!state.opted_out_at&&!(event.textual&&stopRequested(event.text))){
+   run("UPDATE crm_sdr_tasks SET completed_at=?,title=title||' · Cancelada' WHERE workspace_id=? AND lead_id=? AND dedup_key LIKE 'rule:silent:%' AND completed_at IS NULL",Date.now(),workspace,lead.lead_id);
+   if(fresh)trigger(workspace,lead.lead_id,'lead',message.id,event.at,channel.platform);
+   trigger(workspace,lead.lead_id,'message',message.id,event.at,channel.platform);
+  }
   if(event.textual&&stopRequested(event.text)){
    blockIdentity(workspace,lead.lead_id,event.at);
    recordLeadEvent(workspace,lead.lead_id,systemActor,'inbox',{note:'Pedido de interrupção recebido.',evidence:message.id});
@@ -112,7 +150,7 @@ const selectQueue=`SELECT q.message_id,q.workspace_id,q.lead_id,q.version,q.stat
  JOIN crm_workspaces w ON w.id=q.workspace_id AND w.active=1`;
 function eligible(item,lead,settings,now){
  return lead&&lead.version===item.version&&lead.stage_kind==='open'&&settings?.auto&&item.enabled&&item.lead_mode==='sdr'&&
-  !item.opted_out_at&&lead.pipeline_id===settings.pipeline&&now-item.last_inbound_at<24*hour&&inBusinessHours(settings,item.timezone,now);
+  !item.opted_out_at&&lead.pipeline_id===settings.pipeline&&now-item.last_inbound_at<24*hour&&(settings.inside?.enabled||inBusinessHours(settings,item.timezone,now));
 }
 const queueState=(id,state)=>run('UPDATE crm_sdr_queue SET state=? WHERE message_id=?',state,id);
 function advance(lead,settings,event,evidence,actor=systemActor,body={},trusted=false){
@@ -126,6 +164,7 @@ function advance(lead,settings,event,evidence,actor=systemActor,body={},trusted=
   {origin:trusted?'crm':'sdr',event,evidence});
  if(!result.error){
   const field=event==='qualified'?'qualified_at':event==='meeting'?'booked_at':null;
+  if(event==='qualified')trigger(lead.workspace_id,lead.lead_id,'qualified',evidence.messageId);
   if(field)run(`UPDATE crm_sdr_state SET ${field}=COALESCE(${field},?) WHERE workspace_id=? AND lead_id=?`,Date.now(),lead.workspace_id,lead.lead_id);
  }
  return result;
@@ -186,30 +225,49 @@ function processAnalysis(item,analysis,settingsVersion){
     item.workspace_id,item.lead_id,field.id,value,item.message_id);
   }
   const saved=Object.fromEntries(sdrAnswers(item.workspace_id,item.lead_id).map(a=>[a.field,a.value]));
-  const missing=settings.questions.filter(q=>q.required&&!saved[q.id]);
-  const mismatch=settings.questions.some(q=>saved[q.id]&&q.allowed.length&&!q.allowed.some(v=>normalizeSdr(v)===normalizeSdr(saved[q.id])));
-  const qualified=!missing.length&&!mismatch;
+  const {missing,mismatch,qualified}=evaluate(settings,saved);
+  const inside=settings.inside?.enabled;
+  const outside=inside&&!inBusinessHours(settings,item.timezone,item.occurred_at);
+  if(outside){
+   const due=businessDue(settings,item.timezone,item.occurred_at);
+   if(!current.first_reply_at)trigger(item.workspace_id,item.lead_id,'opening',item.message_id,item.occurred_at,item.platform);
+   createTask(item.workspace_id,item.lead_id,'opening','Retomar pré-qualificação na abertura',due||Date.now());
+  }
+  const previous=inside&&!analysis.summary?leadSdrState(item.workspace_id,item.lead_id)?.summary:'';
+  const narrative=inside&&analysis.summary?'Resumo IA · '+analysis.summary+' · ':
+   previous?.startsWith('Resumo IA · ')?previous.split(' · ').slice(0,2).join(' · ')+' · ':'';
+  if(inside){
+   const summary=narrative+settings.questions.map(q=>q.id+': '+(saved[q.id]||'pendente')).join(' · ');
+   run('UPDATE crm_sdr_state SET summary=? WHERE workspace_id=? AND lead_id=?',summary.slice(0,1500),item.workspace_id,item.lead_id);
+  }
   const events=[];
-  if(analysis.event==='negotiation'&&negotiationRequested(item.body))events.push('negotiation');
+  if(!inside&&analysis.event==='negotiation'&&negotiationRequested(item.body))events.push('negotiation');
   else if(qualified)events.push('qualified');
   else if(Object.keys(saved).length)events.push('qualifying');
-  const next=settings.questions.find(q=>!saved[q.id]);
+  const next=settings.questions.find(q=>!Object.hasOwn(saved,q.id));
   const evidence={messageId:item.message_id};
-  const shouldHandoff=analysis.event==='human'||mismatch||qualified||
+  const shouldHandoff=inside&&!next||analysis.event==='human'||mismatch||qualified||
    analysis.event==='unknown'&&current.first_reply_at&&!analysis.reply;
+  let transfer;
   if(shouldHandoff){
    const issue=mismatch?'Revise a compatibilidade com os critérios da empresa.':qualified?'Qualificação concluída.':'Solicitação de humano ou contexto que exige revisão.';
    const context=settings.questions.filter(q=>saved[q.id]).map(q=>q.id+': '+saved[q.id]).join(' · ');
-   let latest=lead;
-   if(analysis.event!=='human')for(const event of events){
-    const result=advance(latest,settings,event,evidence);
-    if(result&&!result.error)latest=leadFor(item.workspace_id,item.lead_id);
+   transfer={summary:`${narrative}${issue}${context?' '+context:''}${missing.length?' Pendências: '+missing.map(q=>q.id).join(', ')+'.':''} Próxima ação: conferir conversa e retornar.`,
+    cycle:qualified&&analysis.event!=='human'};
+   if(!inside||current.first_reply_at||analysis.event==='human'&&!humanRequested(item.body)){
+    let latest=lead;
+    if(analysis.event!=='human')for(const event of events){
+     const result=advance(latest,settings,event,evidence);
+     if(result&&!result.error)latest=leadFor(item.workspace_id,item.lead_id);
+    }
+    handoff(latest,item.message_id,transfer.summary,systemActor,transfer.cycle&&latest.stage_id===settings.rules.qualified);
+    queueState(item.message_id,'done');
+    return null;
    }
-   handoff(latest,item.message_id,`${issue}${context?' '+context:''}${missing.length?' Pendências: '+missing.map(q=>q.id).join(', ')+'.':''} Próxima ação: conferir conversa e retornar.`);
-   queueState(item.message_id,'done');
-   return null;
+   if(analysis.event==='human')events.length=0;
   }
-  const reply=[analysis.reply,!current.first_reply_at?'Olá! Aqui é o atendimento comercial.':null,next?.label].filter(Boolean).join(' ').trim();
+  const schedule=outside?'Equipe disponível '+settings.days.map(d=>['dom','seg','ter','qua','qui','sex','sáb'][d]).join(', ')+', das '+settings.start+' às '+settings.end+' ('+item.timezone+'), exceto feriados.':null;
+  const reply=[!current.first_reply_at?(inside?agentFor(settings,item.platform)?.greeting||settings.inside.greeting:'Olá! Aqui é o atendimento comercial.'):null,!current.first_reply_at?schedule:null,analysis.reply,transfer?'A equipe dará continuidade ao seu atendimento.':next?.label].filter(Boolean).join(' ').trim();
   if(!reply||reply.length>1000){
    handoff(lead,item.message_id,'Não há uma resposta confiável nas regras ou na base de conhecimento.');
    queueState(item.message_id,'review');
@@ -218,7 +276,7 @@ function processAnalysis(item,analysis,settingsVersion){
   const outgoing=get(`INSERT INTO crm_sdr_messages(workspace_id,channel_id,contact_id,lead_id,direction,body,occurred_at,actor,status)
    VALUES (?,?,?,?,'out',?,?,?,'sending') RETURNING id`,item.workspace_id,item.channel_id,item.recipient,item.lead_id,reply,Date.now(),systemActor);
   usage(item.workspace_id,'message_attempts');
-  return {outgoing:outgoing.id,reply,events,evidence,settingsVersion};
+  return {outgoing:outgoing.id,reply,events,evidence,settingsVersion,transfer};
  });
 }
 function updateLastContact(workspace,lead,now){
@@ -252,6 +310,11 @@ function finishSend(item,prepared,providerId,failed){
     if(result&&!result.error)latest=leadFor(item.workspace_id,item.lead_id);
     if(result?.error)handoff(latest,item.message_id,result.error);
    }
+   if(!prepared.transfer&&current.last_inbound_at===item.last_inbound_at)
+    trigger(item.workspace_id,item.lead_id,'silent',prepared.outgoing,now,item.platform);
+   if(prepared.transfer&&leadSdrState(item.workspace_id,item.lead_id).mode==='sdr'){
+    handoff(latest,item.message_id,prepared.transfer.summary,systemActor,prepared.transfer.cycle&&latest.stage_id===settings.rules.qualified);
+   }
    run("UPDATE crm_sdr_queue SET version=? WHERE workspace_id=? AND lead_id=? AND state='queued' AND version=?",
     latest.version,item.workspace_id,item.lead_id,lead.version);
   }
@@ -264,7 +327,7 @@ async function processNext(demoWorkspace){
  const settings=readSdrSettings(item.workspace_id),lead=leadFor(item.workspace_id,item.lead_id);
  const answers=Object.fromEntries(sdrAnswers(item.workspace_id,item.lead_id).map(a=>[a.field,a.value]));
  const preview=eligible(item,lead,settings,Date.now());
- const analysis=preview?await analyzeMessage(item,settings,answers,settings.questions.find(q=>!answers[q.id]),
+ const analysis=preview?await analyzeMessage(item,settings,answers,settings.questions.find(q=>!Object.hasOwn(answers,q.id)),
   sdrMessages(item.workspace_id,item.lead_id).slice(0,6).map(({body,direction})=>({body,direction}))):{answers:[],units:0,used:false};
  const prepared=processAnalysis(item,analysis,settings?.version);
  if(!prepared)return true;
@@ -306,6 +369,8 @@ export function setSdrMode(workspace,id,email,mode){
   if(!['sdr','human'].includes(mode))return 'Selecione um modo de atendimento válido.';
   if(mode==='sdr'&&(state.opted_out_at||lead.stage_kind!=='open'))return 'Este lead está encerrado ou pediu a interrupção do contato.';
   if(mode===state.mode)return 'Modo de atendimento mantido.';
+  if(mode==='sdr')cancelCalls(workspace,id);
+  if(mode==='human')run("UPDATE crm_sdr_tasks SET completed_at=? WHERE workspace_id=? AND lead_id=? AND completed_at IS NULL AND (dedup_key='opening' OR dedup_key LIKE 'rule:silent:%')",Date.now(),workspace,id);
   run('UPDATE crm_sdr_state SET mode=? WHERE workspace_id=? AND lead_id=?',mode,workspace,id);
   run('UPDATE crm_lead_pipeline SET owner_email=COALESCE(owner_email,?),version=version+1 WHERE workspace_id=? AND lead_id=?',
    mode==='human'?email:null,workspace,id);
@@ -381,14 +446,64 @@ export async function sendSdrManual(workspace,id,email,body){
  });
  return providerId?'Mensagem aceita pelo canal.':'Envio não confirmado. Consulte o histórico antes de tentar novamente.';
 }
-export function completeSdrTask(workspace,id,email,task){
- return tx(()=>{
+export async function completeSdrTask(workspace,id,email,task,outcome){
+ const result=tx(()=>{
   if(!authorizedLead(workspace,id,email)||!Number.isSafeInteger(task))return 'Tarefa indisponível.';
+  const row=get('SELECT * FROM crm_sdr_tasks WHERE workspace_id=? AND lead_id=? AND id=? AND completed_at IS NULL',workspace,id,task);
+  if(row?.dedup_key.startsWith('call:')){
+   const [,cycle,index]=row.dedup_key.split(':'),n=Number(index);
+   const settings=readSdrSettings(workspace),lead=leadFor(workspace,id);
+   const tz=get('SELECT timezone FROM crm_workspaces WHERE id=?',workspace).timezone;
+   const now=Date.now();
+   if(!['answered','missed','cancel'].includes(outcome)||leadSdrState(workspace,id).opted_out_at)return 'Resultado inválido.';
+   if(outcome==='missed'&&now<row.due_at)return 'Aguarde o prazo da tentativa.';
+   if(outcome==='missed'&&n<3&&settings.inside?.enabled){
+    const delay=n===1?settings.inside.secondMinutes:settings.inside.thirdMinutes;
+    if(!delay)return 'Configure o intervalo da terceira tentativa antes de prosseguir.';
+    const due=businessDue(settings,tz,now,delay);
+    if(!due)return 'Revise o calendário da empresa.';
+    scheduleCall(lead,cycle,n+1,due);
+   }
+   const label={answered:'Atendida',missed:'Sem resposta',cancel:'Cancelada'}[outcome];
+   run('UPDATE crm_sdr_tasks SET title=?,completed_at=? WHERE workspace_id=? AND lead_id=? AND id=?','Ligação '+n+'/3 · '+label,now,workspace,id,task);
+   if(outcome==='answered')ensureFollowUp(lead,'discovery:'+cycle,'Aprofundar necessidade, avaliar amostra e preparar orçamento',now);
+   recordLeadEvent(workspace,id,email,'inbox',{note:'Ligação '+n+' · '+label,taskId:task,outcome});
+   if(outcome==='missed'&&n<3&&settings.auto&&settings.inside?.enabled&&settings.inside.video){
+    const channel=get(`SELECT c.*,k.external_id AS recipient,k.last_inbound_at FROM crm_sdr_messages m
+     JOIN crm_sdr_contacts k ON k.workspace_id=m.workspace_id AND k.channel_id=m.channel_id AND k.external_id=m.contact_id AND k.lead_id=m.lead_id
+     JOIN crm_sdr_channels c ON c.workspace_id=m.workspace_id AND c.id=m.channel_id
+     WHERE m.workspace_id=? AND m.lead_id=? AND m.id=? AND m.direction='in' AND c.enabled=1 AND c.platform='whatsapp' AND c.mode='live'`,workspace,id,Number(cycle));
+    if(!channel||now-channel.last_inbound_at>=24*hour||now<channel.last_inbound_at){
+     const note='Vídeo não enviado. Canal WhatsApp Cloud indisponível ou janela de 24 horas encerrada.';
+     recordLeadEvent(workspace,id,email,'inbox',{note,taskId:task});
+     return note;
+    }
+    const message=get(`INSERT INTO crm_sdr_messages(workspace_id,channel_id,contact_id,lead_id,direction,body,kind,occurred_at,actor,status)
+     VALUES (?,?,?,?,'out',?,'video',?,?,'sending') RETURNING id`,workspace,channel.id,channel.recipient,id,'Vídeo · tentativa '+n,now,email);
+    usage(workspace,'message_attempts');
+    return {channel,message,video:settings.inside.video};
+   }
+   return 'Resultado registrado.';
+  }
   const change=run('UPDATE crm_sdr_tasks SET completed_at=? WHERE workspace_id=? AND lead_id=? AND id=? AND completed_at IS NULL',
    Date.now(),workspace,id,task);
   if(change.changes)recordLeadEvent(workspace,id,email,'inbox',{note:'Tarefa comercial concluída.',taskId:task});
   return change.changes?'Tarefa concluída.':'Tarefa indisponível ou já concluída.';
  });
+ if(typeof result==='string')return result;
+ const {channel,message,video}=result;
+ let provider=null,status='uncertain';
+ try{
+  provider=await sendChannelMessage(channel,channel.recipient,'',null,video);
+  status='accepted';
+ }catch(error){if(error.definite)status='failed';}
+ const note=provider?'Vídeo aceito pelo WhatsApp.':status==='failed'?'Vídeo recusado pelo WhatsApp.':'Envio do vídeo sem confirmação. Confira o canal antes de reenviar.';
+ tx(()=>{
+  run('UPDATE crm_sdr_messages SET provider_id=?,status=? WHERE workspace_id=? AND lead_id=? AND id=?',provider,status,workspace,id,message.id);
+  if(provider)usage(workspace,'messages_sent');
+  recordLeadEvent(workspace,id,email,'inbox',{note,taskId:task});
+ });
+ return note;
 }
 export function confirmSdrIdentity(workspace,id,related,email,note){
  return tx(()=>{
@@ -417,6 +532,7 @@ let lastFollowupSweep=0;
 function sweepSdrFollowups(now){
  if(now-lastFollowupSweep<60000)return;
  lastFollowupSweep=now;
+ tx(()=>overdueRules(now));
  const due=all(`SELECT m.id,m.workspace_id,m.lead_id,m.occurred_at+COALESCE(json_extract(k.data,'$.followupHours'),72)*3600000 AS due_at
   FROM crm_sdr_messages m JOIN crm_sdr_contacts c ON c.workspace_id=m.workspace_id AND c.channel_id=m.channel_id AND c.external_id=m.contact_id
   JOIN crm_sdr_state s ON s.workspace_id=m.workspace_id AND s.lead_id=m.lead_id AND s.opted_out_at IS NULL
@@ -424,7 +540,7 @@ function sweepSdrFollowups(now){
   JOIN crm_sdr_settings k ON k.workspace_id=l.workspace_id AND k.pipeline_id=l.pipeline_id
   JOIN crm_pipeline_stages e ON e.workspace_id=l.workspace_id AND e.pipeline_id=l.pipeline_id AND e.id=l.stage_id AND e.kind='open'
   JOIN crm_workspaces w ON w.id=m.workspace_id AND w.active=1
-  WHERE m.direction='out' AND m.status='accepted' AND m.occurred_at>=c.last_inbound_at AND m.occurred_at+COALESCE(json_extract(k.data,'$.followupHours'),72)*3600000<=?
+  WHERE COALESCE(json_extract(k.data,'$.inside.enabled'),0)=0 AND m.direction='out' AND m.status='accepted' AND m.occurred_at>=c.last_inbound_at AND m.occurred_at+COALESCE(json_extract(k.data,'$.followupHours'),72)*3600000<=?
    AND m.id=(SELECT MAX(m2.id) FROM crm_sdr_messages m2 WHERE m2.workspace_id=m.workspace_id AND m2.lead_id=m.lead_id AND m2.direction='out' AND m2.status='accepted')
    AND NOT EXISTS(SELECT 1 FROM crm_sdr_tasks t WHERE t.workspace_id=m.workspace_id AND t.lead_id=m.lead_id AND t.dedup_key='followup:'||m.id)
   LIMIT 25`,now);

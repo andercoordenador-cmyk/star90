@@ -77,14 +77,19 @@ function saveChannel(id,record,hook,connection=null){
 const stageInput=z.array(z.object({id:z.string().regex(/^[a-z0-9_-]{1,80}$/),name:z.string().trim().min(1).max(70)})).min(1).max(25);
 function updateSettings(id,body){
  try{
+  const name=z.string().trim().min(1).max(100).optional().parse(body.workspaceName);
+  const zone=z.string().max(80).optional().parse(body.timezone);
+  if(zone!==undefined)new Intl.DateTimeFormat('en',{timeZone:zone});
   const settings=settingsSchema.parse(JSON.parse(body.settings));
   const stages=stageInput.parse(JSON.parse(body.stages));
+  if(settings.inside?.enabled&&settings.auto&&(!settings.inside.thirdMinutes||!settings.rules.qualified||!settings.owner))return 'Defina intervalo da terceira ligação, etapa MQL e responsável.';
   return tx(()=>{
    const previous=readSdrSettings(id);
    if(!previous||String(previous.version)!==body.version)return 'A configuração mudou. Reabra a página.';
    const current=sdrStages(id,previous.pipeline);
    const stageIds=new Set(stages.map(s=>s.id));
    if(stageIds.size!==stages.length||current.some(s=>!stageIds.has(s.id)))return 'Preserve todas as etapas atuais e use identificadores únicos.';
+   if(settings.inside?.rules.some(r=>r.stage&&!stageIds.has(r.stage)))return 'Selecione uma etapa válida para a automação.';
    const kinds=new Map(stages.map(s=>[s.id,current.find(c=>c.id===s.id)?.kind||'open']));
    if(kinds.get(settings.entry)!=='open')return 'Selecione uma etapa aberta para receber novos leads.';
    for(const [event,to] of [...Object.entries(settings.rules),...Object.entries(settings.trusted)]){
@@ -98,10 +103,16 @@ function updateSettings(id,body){
      ON CONFLICT(workspace_id,pipeline_id,id) DO UPDATE SET name=excluded.name,position=excluded.position`,
     id,previous.pipeline,stage.id,stage.name,kinds.get(stage.id),position);
    }
+   if(zone&&name)run('UPDATE crm_workspaces SET timezone=?,name=? WHERE id=?',zone,name,id);
+   if(previous.inside?.enabled&&(!settings.inside?.enabled||!settings.auto))
+    run("UPDATE crm_sdr_tasks SET completed_at=?,title=title||' · Cancelada' WHERE workspace_id=? AND completed_at IS NULL AND (dedup_key LIKE 'call:%' OR dedup_key='opening' OR dedup_key LIKE 'rule:%')",Date.now(),id);
    run('UPDATE crm_sdr_settings SET data=?,version=version+1 WHERE workspace_id=?',JSON.stringify(settings),id);
    return 'Configuração do SDR salva.';
   });
- }catch{return 'Revise os horários, as perguntas e a configuração das etapas.';}
+ }catch(error){
+  if(error instanceof z.ZodError&&error.issues[0]?.path?.[0]==='inside')return 'Revise os dados de Inside Sales. Use um agente por canal, até 20 regras e um ID numérico para o vídeo.';
+  return 'Revise horários, perguntas, nome da empresa e etapas.';
+ }
 }
 async function provision(req,res,newWorkspace){
  const email=z.string().trim().toLowerCase().email().max(254).safeParse(req.body.email);
@@ -122,7 +133,7 @@ async function provision(req,res,newWorkspace){
   run('INSERT INTO crm_scoped_users VALUES(?)',email.data);
   run('INSERT INTO crm_memberships VALUES (?,?,?,1)',id,email.data,role);
   run("INSERT INTO tokens VALUES (?,?,NULL,'reset',?)",hash(value),email.data,Date.now()+72*3600000);
-  if(newWorkspace)seedSdrTemplate(id);
+  if(newWorkspace)seedSdrTemplate(id,req.body.model==='inside');
   return true;
  });
  if(!created)return goSettings(req,res,'Não foi possível criar o acesso com esse e-mail.');
@@ -155,8 +166,8 @@ export function sdrRoutes(app){
    canProvision:platformAdmin(req),invite:invite?.workspace===id?invite.url:null});
  });
  app.post(path+'/instalar',onlyManagers,(req,res)=>{
-  installSdrTemplate(workspace(req));
-  return goSettings(req,res,'Funil de móveis planejados disponível.');
+  installSdrTemplate(workspace(req),req.body.model==='inside');
+  return goSettings(req,res,'Funil comercial disponível.');
  });
  app.post(path+'/salvar',onlyManagers,(req,res)=>goSettings(req,res,updateSettings(workspace(req),req.body)));
  app.post(path+'/openwa',onlyManagers,async(req,res)=>{
@@ -250,7 +261,7 @@ export function sdrRoutes(app){
  const actions={
   modo:(id,lead,email,b)=>setSdrMode(id,lead,email,b.mode),
   mensagem:sendSdrManual,
-  tarefa:(id,lead,email,b)=>completeSdrTask(id,lead,email,Number(b.task)),
+  tarefa:(id,lead,email,b)=>completeSdrTask(id,lead,email,Number(b.task),b.outcome),
   autorizacao:(id,lead,email,b)=>grantTemplateConsent(id,lead,email,b.channel,b.recipient,b.note),
   evento:(id,lead,email,b)=>recordTrustedSdrEvent(id,lead,email,b,b.version),
   identidade:(id,lead,email,b)=>confirmSdrIdentity(id,lead,b.related,email,b.note)
