@@ -31,6 +31,7 @@ import {assistant} from './assistant.js';
 import {commercialAgent,startCommercialPlans} from './commercial-agent.js';
 import {salesChat,salesChatDiagnostics} from './sales-chat.js';
 import {outbound,outboundAdmin} from './outbound.js';
+import {amGoals} from './am-goals.js';
 import {cnpjMessages,normalizeCnpj} from './cnpj-lookup.js';
 import {monthlyDeliveries} from './monthly-deliveries.js';
 import {crmRoutes,initializeCrm,linkCrmCompany,workspaceAccess} from './crm.js';
@@ -256,6 +257,7 @@ if(crmEnabled)await crmRoutes(app);
 monthlyDeliveries(app);
 commercialAgent(app);
 outboundAdmin(app);
+amGoals(app);
 salesChatDiagnostics(app);
 app.get('/admin/documentos',adminDocumentIndex);
 app.post('/admin/projetos',(req,res)=>{

@@ -1,0 +1,14 @@
+.am-goals .am-metrics,.am-goals .am-columns,.am-goals .am-fields{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));margin:1rem 0}
+.am-goals .am-columns{grid-template-columns:minmax(0,2fr) minmax(240px,1fr);align-items:start}
+.am-goals .am-metrics article{padding:1.15rem;border-radius:14px;background:#152130;color:#fff;border-top:3px solid #dca66a}
+.am-goals .am-metrics article :is(h2,p,small){font-size:.92rem;color:#f1eae0;margin:0 0 .65rem}
+.am-goals .am-metrics strong{font-size:clamp(1.25rem,2vw,1.65rem);color:#ffd199}
+.am-goals progress{display:block;width:100%;accent-color:#e2ad72;height:10px;margin-bottom:.5rem}
+.am-goals .admin-heading form,.am-goals li{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;justify-content:space-between}
+.am-goals ul{padding:0;list-style:none}
+.am-goals li{padding:.7rem 0;border-bottom:1px solid #8885;overflow-wrap:anywhere}
+.am-goals summary{cursor:pointer}
+.am-goals .am-fields :is(input,select){width:100%;min-width:0;display:block}
+.am-goals .am-fields label{min-width:0}
+@media(max-width:900px){.am-goals .am-columns{grid-template-columns:100%}.am-goals .admin-heading{flex-wrap:wrap}}
+.am-goals .am-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}.am-goals .am-metrics small{letter-spacing:normal}
