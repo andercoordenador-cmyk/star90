@@ -34,7 +34,7 @@ test('OpenWA and SDR preserve signed ingress, tenant scope, stage evidence and o
  await new Promise(resolve=>portServer.close(resolve));
  const base='http://127.0.0.1:'+port;
  const child=spawn(process.execPath,['--import','./test-support/instagram.mjs','server.js'],{env:{...process.env,NODE_ENV:'test',TURSO_DATABASE_URL:'',REQUIRE_TURSO:'0',
-  DATABASE_PATH:database,SESSION_SECRET:'test-session-secret',ADMIN_EMAIL:'owner@example.test',ADMIN_PASSWORD:'Senha-local-90!',
+  DATABASE_PATH:database,SESSION_SECRET:'test-session-secret'.repeat(3),ADMIN_EMAIL:'owner@example.test',ADMIN_PASSWORD:'Senha-local-90!',
   APP_URL:base,PORT:String(port),CRM_ENABLED:'1',OPENAI_API_KEY:'',SDR_DEMO:'1',SDR_TOKEN_KEY:'f3'.repeat(32),
   META_INSTAGRAM_APP_ID:'737242',META_INSTAGRAM_APP_SECRET:'test-instagram-secret',META_INSTAGRAM_VERIFY_TOKEN:'instagram-webhook-test',
   OPENWA_GATEWAY_URL:'http://127.0.0.1:'+gateway.address().port},stdio:['ignore','pipe','pipe']});
@@ -80,6 +80,17 @@ test('OpenWA and SDR preserve signed ingress, tenant scope, stage evidence and o
   .all('am-consultoria','moveis-planejados');
  assert.equal((await admin(path('salvar'),{settings:JSON.stringify(settings),stages:JSON.stringify(stages),version:String(config.version)})).status,303);
  assert.equal(JSON.parse(db.prepare('SELECT data FROM crm_sdr_settings WHERE workspace_id=?').get('am-consultoria').data).auto,true);
+ const local={workspace:'am-consultoria',gateway:'https://star90-test.trycloudflare.com',id:randomUUID(),token:'owa_k1_'+'a'.repeat(64),secret:'b'.repeat(64)};
+ const pair=async overrides=>admin(path('openwa'),{pairing:JSON.stringify({...local,...overrides})});
+ const saved=()=>db.prepare('SELECT * FROM crm_sdr_channels WHERE external_id=?').get(local.id);
+ await pair({workspace:'outra'});
+ assert.equal(saved(),undefined);
+ await pair({gateway:'http://127.0.0.1'});
+ assert.equal(saved(),undefined);
+ await pair({});
+ assert.equal(saved()?.connection_state,'connected');
+ assert.ok(saved().secret.startsWith('local1.'));
+ assert.ok(!JSON.stringify(saved()).includes(local.token)&&!JSON.stringify(saved()).includes(local.secret));
  const secret='openwa-webhook-signature-key-for-test';
  const session=randomUUID();
  assert.equal((await admin(path('openwa'),{session,token:channelKey,webhook:secret,label:'OpenWA piloto'})).status,303);

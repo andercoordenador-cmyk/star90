@@ -1,5 +1,5 @@
 import {sendOpenwa} from './crm-sdr-openwa.js';
-import {createCipheriv,createDecipheriv,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
+import {hkdfSync,createCipheriv,createDecipheriv,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 
 const version=()=>process.env.META_GRAPH_VERSION||'v27.0';
 const graph='https://graph.facebook.com';
@@ -13,15 +13,22 @@ function key(){
  if(!/^[a-f0-9]{64}$/i.test(hex))throw Error('SDR_TOKEN_KEY ausente');
  return Buffer.from(hex,'hex');
 }
-export function seal(token,scope){
- const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key(),iv);
+export const localReady=()=>Buffer.byteLength(process.env.SESSION_SECRET||'')>=32;
+function localKey(scope){
+ const [,platform]=JSON.parse(scope);
+ if(!localReady()||!['openwa','openwa-webhook'].includes(platform))throw Error('Chave local indisponível');
+ return Buffer.from(hkdfSync('sha256',process.env.SESSION_SECRET,'star90/openwa/v1',scope,32));
+}
+export function seal(token,scope,local=false){
+ const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',local?localKey(scope):key(),iv);
  cipher.setAAD(Buffer.from(scope));
  const encrypted=Buffer.concat([cipher.update(token,'utf8'),cipher.final()]);
- return [iv,cipher.getAuthTag(),encrypted].map(v=>v.toString('base64url')).join('.');
+ return (local?'local1.':'')+[iv,cipher.getAuthTag(),encrypted].map(v=>v.toString('base64url')).join('.');
 }
 export function unseal(value,scope){
- const [iv,tag,data]=value.split('.').map(v=>Buffer.from(v,'base64url'));
- const decipher=createDecipheriv('aes-256-gcm',key(),iv);
+ const local=value.startsWith('local1.');
+ const [iv,tag,data]=(local?value.slice(7):value).split('.').map(v=>Buffer.from(v,'base64url'));
+ const decipher=createDecipheriv('aes-256-gcm',local?localKey(scope):key(),iv);
  decipher.setAAD(Buffer.from(scope));decipher.setAuthTag(tag);
  return Buffer.concat([decipher.update(data),decipher.final()]).toString('utf8');
 }

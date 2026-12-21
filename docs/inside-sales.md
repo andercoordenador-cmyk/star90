@@ -50,3 +50,9 @@ Os avisos ficam no CRM. O modelo não envia lembretes externos ao vendedor. A qu
 O modo opcional “Registrar MQL somente na venda ganha” separa a pré-qualificação do marco de MQL. A equipe recebe a cadência após os campos obrigatórios e a verificação das respostas compatíveis. Para evitar confusão no quadro, renomeie a coluna aberta de qualificação concluída para “Pré-qualificado”. Mantenha Venda Ganha como etapa final. A primeira venda ganha registrada na ficha SDR marca o MQL e encerra ligações pendentes. O histórico anterior permanece intacto.
 
 Escolha minutos úteis ou dias corridos para o prazo da terceira ligação. Com jornada de dez horas, quatro jornadas equivalem a 2.400 minutos úteis. Quatro dias corridos equivalem a 96 horas, com ajuste para a próxima abertura quando necessário. A mudança vale para novas tentativas.
+
+### Conexão local do WhatsApp
+
+Um gestor pode cadastrar o canal no espaço selecionado com o pacote privado do painel local. Ele contém credenciais reais. Nunca o envie por chat, logs ou URL. O CRM exige o identificador do espaço atual, valida uma origem HTTPS de túnel rápido Cloudflare e consulta a sessão antes de salvar. Ao mudar o endereço do túnel, repita o cadastro da mesma sessão com os dados atuais. O túnel é temporário e indicado para testes.
+
+O formato local1 protege o canal e a assinatura em separado com AES-GCM e chaves derivadas por HKDF do SESSION_SECRET estável do servidor (mínimo de 32 bytes). A mudança desse segredo exige recadastro dos canais locais. Preserve as chaves anteriores para os canais convencionais. O cadastro não habilita respostas automáticas.

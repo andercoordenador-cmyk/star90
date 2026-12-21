@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {localGateway,sendOpenwa,verifyOpenwaSession} from '../crm-sdr-openwa.js';
+import {seal,unseal,scopedKey} from '../crm-sdr-meta.js';
+test('canal local independente do Render e vinculado à empresa',async t=>{
+ const env={...process.env};
+ t.after(()=>{process.env=env;});
+ delete process.env.OPENWA_GATEWAY_URL;
+ delete process.env.SDR_TOKEN_KEY;
+ delete process.env.META_TOKEN_KEY;
+ const scope=scopedKey('a','openwa','wa');
+ process.env.SESSION_SECRET='short';
+ assert.throws(()=>seal('test',scope,true));
+ process.env.SESSION_SECRET='test-only-secret'.repeat(4);
+ const gateway='https://pilot-test.trycloudflare.com';
+ for(const invalid of [gateway+'.test',gateway+'@localhost',gateway+'/path',gateway+'?x',gateway+':8080','http://test.trycloudflare.com'])assert.equal(localGateway(invalid),false);
+ const token='local1:'+JSON.stringify({gateway,token:'demo'});
+ const encrypted=seal(token,scope,true);
+ assert.throws(()=>unseal(encrypted,scopedKey('b','openwa','wa')));
+ assert.throws(()=>unseal(encrypted,scopedKey('a','openwa-webhook','wa')));
+ const clear=unseal(encrypted,scope);
+ assert.equal(clear,token);
+ t.mock.method(globalThis,'fetch',async(url,req)=>{
+  assert.equal(req.redirect,'error');
+  assert.equal(req.headers['X-API-Key'],'demo');
+  assert.equal(url,gateway+'/api/sessions/wa'+(req.method==='POST'?'/messages/send-text':''));
+  return Response.json({id:'wa',status:'ready',messageId:'ok'});
+ });
+ assert.equal(await verifyOpenwaSession('wa',clear),'connected');
+ assert.equal(await sendOpenwa({external_id:'wa'},'5511999999999@c.us','Teste',clear),'ok');
+});

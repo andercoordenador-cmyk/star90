@@ -27,13 +27,23 @@ export function openwaGateway(){
   return url.href.replace(/\/$/,'');
  }catch{return null;}
 }
-function sessionUrl(id){
- const gateway=openwaGateway();
+export function localGateway(value){
+ return typeof value==='string'&&/^https:\/\/[a-z0-9-]{1,63}\.trycloudflare\.com$/.test(value)&&!/[\r\n]/.test(value);
+}
+function credentials(id,token){
+ let gateway=openwaGateway();
+ if(token.startsWith('local1:')){
+  const data=JSON.parse(token.slice(7));
+  if(!localGateway(data.gateway))throw Error('Túnel inválido');
+  gateway=data.gateway;
+  token=data.token;
+ }
  if(!gateway||!openwaId(id))throw Object.assign(Error('Canal OpenWA indisponível.'),{definite:true});
- return gateway+'/api/sessions/'+encodeURIComponent(id);
+ return {url:gateway+'/api/sessions/'+encodeURIComponent(id),key:token};
 }
 export async function verifyOpenwaSession(id,token){
- const response=await fetch(sessionUrl(id),{redirect:'error',headers:{'X-API-Key':token},signal:AbortSignal.timeout(8000)});
+ const {url,key}=credentials(id,token);
+ const response=await fetch(url,{redirect:'error',headers:{'X-API-Key':key},signal:AbortSignal.timeout(8000)});
  if(!response.ok)return false;
  const data=await response.json();
  if(data.id!==id)return false;
@@ -41,8 +51,9 @@ export async function verifyOpenwaSession(id,token){
 }
 export async function sendOpenwa(channel,recipient,text,token){
  if(!directChat(recipient))throw Object.assign(Error('Contato OpenWA inválido.'),{definite:true});
- const res=await fetch(sessionUrl(channel.external_id)+'/messages/send-text',{
-  method:'POST',redirect:'error',headers:{'X-API-Key':token,'Content-Type':'application/json'},
+ const {url,key}=credentials(channel.external_id,token);
+ const res=await fetch(url+'/messages/send-text',{
+  method:'POST',redirect:'error',headers:{'X-API-Key':key,'Content-Type':'application/json'},
   body:JSON.stringify({chatId:recipient,text}),signal:AbortSignal.timeout(20000)
  });
  if(!res.ok)throw Object.assign(Error('Envio OpenWA não confirmado.'),{definite:res.status<500&&res.status!==408});

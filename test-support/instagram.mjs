@@ -1,6 +1,7 @@
 const original=globalThis.fetch;
 globalThis.fetch=async (resource,init)=>{
  const url=new URL(resource);
+ if(url.hostname==='star90-test.trycloudflare.com'&&init?.headers?.['X-API-Key']==='owa_k1_'+'a'.repeat(64)&&init.redirect==='error')return Response.json({id:url.pathname.split('/').at(-1),status:'ready'});
  if(url.hostname==='api.instagram.com'&&url.pathname==='/oauth/access_token'){
   const form=init?.body;
   if(form?.get('code')!=='test-code'||form.get('client_secret')!=='test-instagram-secret')return new Response('',{status:400});

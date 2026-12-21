@@ -93,11 +93,11 @@ function channelStatus(row,timezone){
  return report.filter(Boolean).join(' · ');
 }
 export function sdrSettingsPage(req,res,options){
- const {id}=req.crmWorkspace,{settings,wa,nonce,ig,openwa,canProvision,invite}=options;
+ const {id}=req.crmWorkspace,{settings,wa,nonce,ig,openwa,local,canProvision,invite}=options;
  const editor=settings?settingsEditor(res,id,settings,req.crmWorkspace):res.locals.form(sdrUrl(id,'instalar'),modelPicker()+button('Instalar modelo'),'panel admin-panel');
  const channels=settings?channelRows(id).map(row=>`<li><div><strong>${esc(row.label)}</strong><p>${esc(labels[row.platform])}
  · ${esc(channelStatus(row,req.crmWorkspace.timezone))}</p></div>
- ${row.configured&&row.platform==='openwa'&&openwa?res.locals.form(sdrUrl(id,'canais/'+row.id+'/verificar'),button('Verificar sessão'),'sdr-actions'):''}
+ ${row.configured&&row.platform==='openwa'&&(openwa||local)?res.locals.form(sdrUrl(id,'canais/'+row.id+'/verificar'),button('Verificar sessão'),'sdr-actions'):''}
  ${row.configured||row.mode==='demo'?res.locals.form(sdrUrl(id,'canais/'+row.id),hidden('enabled',row.enabled?'0':'1')+button(row.enabled?'Pausar':'Ativar'),'sdr-actions'):''}</li>`).join(''):'';
  const openwaForm=openwa?res.locals.form(sdrUrl(id,'openwa'),input('label','Nome do canal','','text',false)+
   input('session','ID da sessão')+
@@ -114,8 +114,9 @@ export function sdrSettingsPage(req,res,options){
  page(req,res,'Configuração do SDR',`<script src="/crm-sdr.js" defer></script>
   ${settings?`<section class="panel admin-panel"><h2>Canais</h2>${channels?`<ul class="admin-list">${channels}</ul>`:''}
    <details open><summary>Conectar WhatsApp via OpenWA</summary>
-    <p>No gateway, vincule o aparelho e cadastre <code>/webhooks/sdr/openwa</code> do seu domínio para o evento <code>message.received</code>. Use o mesmo segredo de assinatura no gateway e nesta tela.</p>
-    ${openwaForm}</details>${metaWa}${metaIg}</section>`:''}${editor}
+    ${local?res.locals.form(sdrUrl(id,'openwa'),'<label>Conexão local do WhatsApp<input id="conexao-local" type="password" name="pairing" autocomplete="off" placeholder="Cole o código privado do computador" maxlength="1024" required></label>'+button('Conectar WhatsApp local'),'sdr-form'):''}
+    ${openwa||!local?`<p>No gateway, vincule o aparelho e cadastre <code>/webhooks/sdr/openwa</code> do seu domínio para o evento <code>message.received</code>. Use o mesmo segredo de assinatura no gateway e nesta tela.</p>
+    ${openwaForm}`:' '}</details>${metaWa}${metaIg}</section>`:''}${editor}
   <section class="panel admin-panel"><h2>Equipe</h2>
    ${invite?`<label>Link individual para definir a senha<input readonly value="${esc(invite)}"></label><p>O link expira em 72 horas.</p>`:''}
    <ul>${memberList}</ul>

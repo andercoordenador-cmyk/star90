@@ -6,8 +6,8 @@ import {hash,password,same,secret} from './auth.js';
 import {canWrite,leadFor,manager,kanbanUrl} from './crm-lead-data.js';
 import {installSdrTemplate,readSdrSettings,sdrStages,settingsSchema,seedSdrTemplate} from './crm-sdr-settings.js';
 import {drainSdr,ingestSdrMessage,setSdrMode,sendSdrManual,grantTemplateConsent,completeSdrTask,confirmSdrIdentity,recordTrustedSdrEvent} from './crm-sdr.js';
-import {metaMessages,verifyMeta,sealChannel,seal,unseal,scopedKey,waConfig,igConfig,publicBase,tokenFor,exchangeWhatsApp,exchangeInstagram} from './crm-sdr-meta.js';
-import {openwaId,openwaMessages,verifyOpenwa,openwaGateway,verifyOpenwaSession} from './crm-sdr-openwa.js';
+import {localReady,metaMessages,verifyMeta,seal,unseal,scopedKey,waConfig,igConfig,publicBase,tokenFor,exchangeWhatsApp,exchangeInstagram} from './crm-sdr-meta.js';
+import {localGateway,openwaId,openwaMessages,verifyOpenwa,openwaGateway,verifyOpenwaSession} from './crm-sdr-openwa.js';
 import {sdrUrl,sdrHome,sdrSettingsPage,sdrMetricsPage,sdrMetricsLimit} from './crm-sdr-view.js';
 
 const path='/admin/crm/sdr';
@@ -70,9 +70,9 @@ function reserveChannel(id,record,mode='live'){
 }
 function saveChannel(id,record,hook,connection=null){
  const channel=reserveChannel(id,record);
- const encrypted=sealChannel(record.token,id,record.platform,record.external);
+ const encrypted=seal(record.token,scopedKey(id,record.platform,record.external),record.local);
  run(`UPDATE crm_sdr_channels SET label=?,business_id=?,secret=?,webhook_secret=?,enabled=1,connection_state=?,checked_at=? WHERE workspace_id=? AND id=?`,
-  record.label,record.business??null,encrypted,hook?seal(hook,webhookScope(channel)):null,connection,connection?Date.now():null,id,channel.id);
+  record.label,record.business??null,encrypted,hook?seal(hook,webhookScope(channel),record.local):null,connection,connection?Date.now():null,id,channel.id);
 }
 const stageInput=z.array(z.object({id:z.string().regex(/^[a-z0-9_-]{1,80}$/),name:z.string().trim().min(1).max(70)})).min(1).max(25);
 function updateSettings(id,body){
@@ -164,7 +164,7 @@ export function sdrRoutes(app){
    res.set('Cross-Origin-Opener-Policy','same-origin-allow-popups');
    connectCsp(req,res,()=>{});
   }
-  sdrSettingsPage(req,res,{settings,wa,nonce:req.session.sdrWa?.nonce,ig:readyIg(),openwa:Boolean(openwaGateway()),
+  sdrSettingsPage(req,res,{settings,wa,nonce:req.session.sdrWa?.nonce,ig:readyIg(),openwa:Boolean(openwaGateway()),local:localReady(),
    canProvision:platformAdmin(req),invite:invite?.workspace===id?invite.url:null});
  });
  app.post(path+'/instalar',onlyManagers,(req,res)=>{
@@ -173,16 +173,27 @@ export function sdrRoutes(app){
  });
  app.post(path+'/salvar',onlyManagers,(req,res)=>goSettings(req,res,updateSettings(workspace(req),req.body)));
  app.post(path+'/openwa',onlyManagers,async(req,res)=>{
-  const external=req.body.session,token=trim(req.body.token,512),hook=trim(req.body.webhook,512);
-  if(!readSdrSettings(workspace(req))||!openwaGateway()||!openwaId(external)||token.length<16||hook.length<32)
+  let external=req.body.session,token=trim(req.body.token,512),hook=trim(req.body.webhook,512);
+  const local=Object.hasOwn(req.body,'pairing');
+  if(local){
+   const parsed=z.object({workspace:z.literal(workspace(req)),gateway:z.string().refine(localGateway),id:z.string().uuid(),
+    token:z.string().regex(/^owa_k1_[a-f0-9]{64}$/),secret:z.string().regex(/^[a-f0-9]{64}$/)}).strict();
+   let data;
+   try{data=parsed.parse(JSON.parse(req.body.pairing));}catch{return goSettings(req,res,'Código inválido ou de outra empresa.');}
+   if(!localReady())return goSettings(req,res,'Configuração local indisponível.');
+   external=data.id;
+   hook=data.secret;
+   token='local1:'+JSON.stringify({gateway:data.gateway,token:data.token});
+  }else if(token.startsWith('local1:'))return res.sendStatus(400);
+  if(!readSdrSettings(workspace(req))||(!local&&!openwaGateway())||!openwaId(external)||token.length<16||hook.length<32)
    return goSettings(req,res,'Confira o gateway, o ID da sessão e os segredos do OpenWA.');
   try{
    const connection=await verifyOpenwaSession(external,token);
-   if(!connection)return goSettings(req,res,'O gateway não confirmou a sessão para essa chave de API.');
+   if(!connection||local&&connection!=='connected')return goSettings(req,res,'O gateway não confirmou a sessão para essa chave de API.');
    tx(()=>{
     const role=get('SELECT role FROM crm_memberships WHERE workspace_id=? AND user_email=? AND active=1',workspace(req),req.user.email)?.role;
     if(!manager(role))throw Error('Acesso alterado.');
-    saveChannel(workspace(req),{external,token,platform:'openwa',label:trim(req.body.label,80)||'WhatsApp via OpenWA'},hook,connection);
+    saveChannel(workspace(req),{external,token,local,platform:'openwa',label:trim(req.body.label,80)||'WhatsApp via OpenWA'},hook,connection);
    });
    return goSettings(req,res,connection==='connected'?'Sessão conectada. Envie uma mensagem de teste pelo WhatsApp.':
     'Canal salvo. Vincule o número no OpenWA e use Verificar sessão.');
