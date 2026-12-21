@@ -1,0 +1,9 @@
+@echo off
+setlocal
+title STAR 90 - Conectar WhatsApp da Empresa Momento
+cd /d "%SystemRoot%\System32" || exit /b 1
+set "PATH=%SystemRoot%\System32;%SystemRoot%\System32\WindowsPowerShell\v1.0;%ProgramFiles%\Docker\Docker\resources\bin;%LOCALAPPDATA%\Docker\Docker\resources\bin;%PATH%"
+set "DOCKER_CONTEXT=desktop-linux"
+echo Verificando a conexao local da Momento...
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop';try { $t='star90-momento-tunnel-1';$p='star90-momento-painel-1'; $state=docker.exe inspect --format '{{json .State}}' $t | ConvertFrom-Json; if(!$state.Running){throw 'tunel'}; $since=([datetimeoffset]::Parse([string]$state.StartedAt)).ToUnixTimeSeconds(); $log=cmd.exe /d /c ('docker.exe logs --since '+$since+' '+$t+' 2>&1') | Out-String; $m=[regex]::Matches($log,'https://[a-z0-9-]+\.trycloudflare\.com(?=\s|$)'); if(!$m.Count){throw 'url'}; $url=$m[$m.Count-1].Value; $raw=docker.exe exec $p cat /config/momento.json; if($LASTEXITCODE -ne 0){throw 'painel'}; $s=$raw | ConvertFrom-Json; if($s.pending -or $s.token -cnotmatch '^owa_k1_[0-9a-f]{64}$' -or $s.secret -cnotmatch '^[0-9a-f]{64}$' -or $s.id -notmatch '^[a-f0-9-]{36}$'){throw 'sessao'}; $w='c543a776-dcaf-4012-8030-bc37d1594c5d'; $data=@{workspace=$w;gateway=$url;id=$s.id;token=$s.token;secret=$s.secret} | ConvertTo-Json -Compress; Start-Process ('https://grupoamconsultoria.com.br/admin/crm/sdr/configuracao?workspace='+$w+'#conexao-local'); Set-Clipboard -Value $data; Write-Host 'Codigo privado copiado por ate 3 minutos. Cole somente no STAR 90 da Momento. Clique em Conectar WhatsApp local.'; Write-Host 'Nao compartilhe a area de transferencia. Esta janela fecha sozinha.'; Start-Sleep -Seconds 180; if(([string](Get-Clipboard -Raw)).TrimEnd() -eq $data){Set-Clipboard -Value 'STAR 90'} }catch{Write-Host 'Nao foi possivel preparar a conexao. Confira se o Docker e o tunel estao ativos.';exit 1}"
+if errorlevel 1 pause
