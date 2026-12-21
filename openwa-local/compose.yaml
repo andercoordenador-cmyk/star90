@@ -1,0 +1,40 @@
+name: star90-momento
+services:
+  gateway:
+    image: ghcr.io/rmyndharis/openwa:0.25.0@sha256:bb883bd67101b9c985649ebd4e7677dc7ecd9db034c2d164a8f3d522fdd4311d
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:2785/api/health/ready').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      retries: 15
+    restart: unless-stopped
+    environment:
+      ENGINE_TYPE: baileys
+      PORT: "2785"
+      WEBHOOK_SSRF_PROTECT: "true"
+    volumes:
+      - sessions:/app/data
+  painel:
+    image: node:22-alpine
+    restart: unless-stopped
+    command: ["node","/painel.mjs"]
+    healthcheck:
+      test: ["CMD","node","-e","require('net').connect(8731,'127.0.0.1').on('connect',()=>process.exit(0))"]
+      interval: 5s
+      retries: 20
+    depends_on:
+      gateway:
+        condition: service_healthy
+    volumes:
+      - ./painel.mjs:/painel.mjs:ro
+      - sessions:/dados:ro
+      - settings:/config
+    ports:
+      - "127.0.0.1:8731:8731"
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    depends_on: [painel]
+    command: tunnel --no-autoupdate --url http://painel:9090
+    restart: unless-stopped
+volumes:
+  sessions:
+  settings:
