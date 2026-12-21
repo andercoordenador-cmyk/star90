@@ -157,7 +157,9 @@ function settingsEditor(res,id,settings,workspace){
   `<label class="sdr-check"><input name="auto" type="checkbox"${settings.auto?' checked':''}> Ativar respostas e regras automáticas</label>
    <fieldset><legend>Inside Sales IA</legend>
    <label class="sdr-check"><input name="inside" type="checkbox"${settings.inside?.enabled?' checked':''}> Ativar metodologia nesta empresa</label>
-   <p>A IA atende 24h com respostas automáticas ativas. Os dias e horários abaixo regem a equipe humana. Para MQL, defina respostas compatíveis em pelo menos uma pergunta e selecione a etapa de qualificação.</p>
+   <p>A IA atende 24h com respostas automáticas ativas. Os dias e horários abaixo regem a equipe humana. Para MQL por perfil, defina pelo menos uma lista de respostas compatíveis.</p>
+   <label class="sdr-check"><input type="checkbox" name="mqlOnWin"${settings.inside?.mqlOnWin?' checked':''}> Registrar MQL somente na venda ganha</label>
+   <p>Nesse modo, completar a pré-qualificação inicia as ligações. Em Movimentações autorizadas, use uma etapa aberta de pré-qualificação para “Qualificação concluída”. Somente a venda ganha registra o MQL, sem iniciar novas ligações.</p>
    ${input('workspaceName','Nome da empresa no CRM',workspace.name)}
    ${select('timezone','Fuso horário da empresa',Array.from(new Set([workspace.timezone,'UTC',...Intl.supportedValuesOf('timeZone')])).map(t=>[t,t]),workspace.timezone)}
    ${select('distribution','Distribuição de leads',[['fixed','Responsável padrão'],['balanced','Vendedor com menos leads abertos, com fallback para o responsável padrão']],settings.inside?.distribution)}
@@ -166,7 +168,8 @@ function settingsEditor(res,id,settings,workspace){
    ${input('greeting','Saudação sem pergunta',settings.inside?.greeting||'Olá! Aqui é o atendimento comercial.')}
    ${area('holidays','Feriados em AAAA-MM-DD, um por linha',settings.inside?.holidays.join('\n')||'',false)}
    <div class="sdr-actions"><label>2ª ligação · minutos úteis<input name="second" type="number" min="1" max="2400" required value="${settings.inside?.secondMinutes??120}"></label>
-   <label>3ª ligação · minutos úteis<input name="third" type="number" min="1" max="2400" value="${settings.inside?.thirdMinutes??''}"></label></div>
+   <label>3ª ligação · intervalo<input name="third" type="number" min="1" max="2400" value="${settings.inside?.thirdDays??settings.inside?.thirdMinutes??''}"></label>
+   ${select('thirdUnit','Unidade da terceira ligação',[['minutes','Minutos úteis'],['days','Dias corridos (até 90), com ajuste para a próxima abertura']],settings.inside?.thirdDays?'days':'minutes')}</div>
    <label>ID de mídia do vídeo no WhatsApp Cloud (opcional)<input name="video" inputmode="numeric" pattern="[0-9]{5,40}" value="${esc(settings.inside?.video||'')}"></label>
    <p>Com ID preenchido, registrar “Sem resposta” nas duas primeiras ligações envia o vídeo pela Meta dentro da janela de 24 horas.</p>
    ${editor('agents','Agentes de IA por canal',settings.inside?.agents,agent)}

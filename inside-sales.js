@@ -4,6 +4,8 @@ import {normalizeSdr} from './crm-sdr-ai.js';
 export const triggers={lead:'Novo lead',message:'Mensagem recebida',qualified:'MQL',stage:'Mudança de etapa',silent:'Sem resposta',opening:'Abertura após entrada fora de horário',overdue:'Tarefa vencida',proposal:'Proposta enviada',won:'Venda ganha',lost:'Venda perdida'};
 const channel=z.enum(['','whatsapp','openwa','instagram']);
 export const methodology=z.object({
+ mqlOnWin:z.boolean().default(false),
+ thirdDays:z.number().int().min(1).max(90).nullable().default(null),
  agents:z.array(z.object({name:z.string().trim().min(1).max(60),channel,focus:z.string().trim().min(1).max(500),greeting:z.string().trim().max(200).regex(/^[^?]*$/)})).max(4)
   .refine(rows=>new Set(rows.map(r=>r.channel)).size===rows.length).default([]),
  video:z.string().trim().regex(/^([0-9]{5,40})?$/).default(''),
@@ -16,12 +18,20 @@ export const methodology=z.object({
  segment:z.string().max(120),icp:z.string().max(500)
 });
 
+export function thirdDue(settings,tz,stamp){
+ const {thirdDays,thirdMinutes}=settings.inside;
+ if(thirdDays)return businessDue(settings,tz,stamp+thirdDays*86400000);
+ return thirdMinutes?businessDue(settings,tz,stamp,thirdMinutes):null;
+}
+
 export function evaluate(settings,saved){
  const missing=settings.questions.filter(q=>q.required&&!Object.hasOwn(saved,q.id));
  const criteria=settings.questions.filter(q=>q.allowed.length);
  const mismatch=criteria.some(q=>Object.hasOwn(saved,q.id)&&!q.allowed.some(v=>normalizeSdr(v)===normalizeSdr(saved[q.id])));
  const ready=!settings.inside?.enabled||criteria.length>0&&criteria.every(q=>Object.hasOwn(saved,q.id));
- return {missing,mismatch,qualified:!!ready&&!missing.length&&!mismatch};
+ const onWin=settings.inside?.enabled&&settings.inside.mqlOnWin;
+ const complete=!missing.length&&!mismatch;
+ return {missing,mismatch,qualified:!onWin&&!!ready&&complete,prequalified:!!onWin&&complete};
 }
 
 const formatters=new Map();

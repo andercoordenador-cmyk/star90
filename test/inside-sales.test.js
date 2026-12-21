@@ -57,3 +57,11 @@ test('WhatsApp Cloud recebe o ID de mídia no formato de vídeo',async t=>{
  });
  assert.equal(await sendChannelMessage(channel,'5511000000000','',null,'987654'),'confirmed');
 });
+
+import {thirdDue} from '../inside-sales.js';
+test('Terceira tentativa distingue dias corridos de minutos úteis com feriado',()=>{
+ const start=Date.parse('2026-09-02T15:00Z');
+ const plan={...s,inside:{...s.inside,thirdDays:4}};
+ assert.equal(thirdDue(plan,tz,start),Date.parse('2026-09-08T11:00Z'));
+ assert.equal(thirdDue({...s,inside:{...s.inside,thirdMinutes:2400}},tz,start),Date.parse('2026-09-09T15:00Z'));
+});

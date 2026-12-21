@@ -292,4 +292,20 @@ test('OpenWA and SDR preserve signed ingress, tenant scope, stage evidence and o
  }
  assert.equal(pending.all(mql).length,0);
  assert.match((await admin(path('indicadores'))).html,/Desempenho por vendedor/);
+ settings.inside.mqlOnWin=true;
+ settings.inside.thirdMinutes=null;
+ settings.inside.thirdDays=4;
+ settings.inside.rules=[{event:'qualified',channel:'',stage:'won',minutes:0,action:'alert',title:'Venda e MQL'}];
+ settings.questions[0].allowed=[];
+ await admin(path('salvar'),{settings:JSON.stringify(settings),stages:JSON.stringify(stages),version:String(version+2)});
+ await admin(path('demo'),{contact:'5511987654996',platform:'openwa',text:'ambiente: sala; cidade: Curitiba; fase: obra; prazo: abril'});
+ const sale=db.prepare("SELECT lead_id FROM crm_sdr_messages WHERE body LIKE '%cidade: Curitiba%' AND direction='in'").get().lead_id;
+ const state=()=>db.prepare('SELECT qualified_at,stage_id,version FROM crm_sdr_state JOIN crm_lead_pipeline USING(workspace_id,lead_id) WHERE lead_id=?').get(sale);
+ assert.equal(state().qualified_at,null);
+ assert.match(pending.get(sale).title,/Ligação 1/);
+ await admin(path('lead/'+sale+'/evento'),{event:'won',note:'Venda confirmada',final:'150',closed_on:new Date().toISOString().slice(0,10),version:String(state().version)});
+ assert.equal(state().stage_id,'won');
+ assert.ok(state().qualified_at);
+ assert.equal(pending.all(sale).length,0);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM crm_lead_events WHERE lead_id=? AND json_extract(data,'$.note')='Venda e MQL'").get(sale).n,1);
 });

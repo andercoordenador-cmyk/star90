@@ -82,7 +82,7 @@ function updateSettings(id,body){
   if(zone!==undefined)new Intl.DateTimeFormat('en',{timeZone:zone});
   const settings=settingsSchema.parse(JSON.parse(body.settings));
   const stages=stageInput.parse(JSON.parse(body.stages));
-  if(settings.inside?.enabled&&settings.auto&&(!settings.inside.thirdMinutes||!settings.rules.qualified||!settings.owner))return 'Defina intervalo da terceira ligação, etapa MQL e responsável.';
+  if(settings.inside?.enabled&&settings.auto&&((!settings.inside.thirdMinutes&&!settings.inside.thirdDays)||!settings.rules.qualified||!settings.owner))return 'Defina intervalo da terceira ligação, etapa MQL e responsável.';
   return tx(()=>{
    const previous=readSdrSettings(id);
    if(!previous||String(previous.version)!==body.version)return 'A configuração mudou. Reabra a página.';
@@ -104,6 +104,8 @@ function updateSettings(id,body){
     id,previous.pipeline,stage.id,stage.name,kinds.get(stage.id),position);
    }
    if(zone&&name)run('UPDATE crm_workspaces SET timezone=?,name=? WHERE id=?',zone,name,id);
+   if(previous.inside?.mqlOnWin&&settings.inside?.enabled&&settings.inside.mqlOnWin===false&&!Object.hasOwn(JSON.parse(body.settings).inside,'mqlOnWin'))
+    throw Error('Atualize a página de configuração.');
    if(previous.inside?.enabled&&(!settings.inside?.enabled||!settings.auto))
     run("UPDATE crm_sdr_tasks SET completed_at=?,title=title||' · Cancelada' WHERE workspace_id=? AND completed_at IS NULL AND (dedup_key LIKE 'call:%' OR dedup_key='opening' OR dedup_key LIKE 'rule:%')",Date.now(),id);
    run('UPDATE crm_sdr_settings SET data=?,version=version+1 WHERE workspace_id=?',JSON.stringify(settings),id);

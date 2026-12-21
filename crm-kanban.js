@@ -169,6 +169,14 @@ export function moveLead(req,lead,member,automation){
  });
  const key=String(movement.lastInsertRowid??now);
  trigger(lead.workspace_id,lead.lead_id,'stage',key);
+ if(stage.kind==='won'&&lead.pipeline_id===sdrPipeline){
+  const config=readSdrSettings(lead.workspace_id);
+  if(config?.inside?.enabled&&config.inside.mqlOnWin){
+   const firstWin=run(`UPDATE crm_sdr_state SET qualified_at=?,mode='human'
+    WHERE workspace_id=? AND lead_id=? AND qualified_at IS NULL`,Date.now(),lead.workspace_id,lead.lead_id);
+   if(firstWin.changes)trigger(lead.workspace_id,lead.lead_id,'qualified',key);
+  }
+ }
  if(stage.kind!=='open')trigger(lead.workspace_id,lead.lead_id,stage.kind,key);
  else if(stage.id===stage.proposal_stage||automation?.event==='proposal')trigger(lead.workspace_id,lead.lead_id,'proposal',key);
  return {message:'Lead movido para '+stage.name+'.'};

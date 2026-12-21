@@ -44,3 +44,9 @@ A aceitação da API não comprova entrega ou leitura. Uma falha ou resposta inc
 Use Node.js 24, npm ci e npm test. Consulte o README para configurar o servidor e os webhooks. A suíte local usa bancos isolados e respostas controladas para os serviços externos. Antes da ativação, valide com credenciais de homologação a chegada de uma mensagem, o resumo, a transferência, o recebimento do vídeo e a interrupção por pedido do cliente. Confira o acesso de vendedores com contas distintas. Não use contatos reais sem autorização.
 
 Os avisos ficam no CRM. O modelo não envia lembretes externos ao vendedor. A qualificação compara valores exatos, sem pontuação ou faixas numéricas. A retomada automática opcional da primeira mensagem e a recuperação de orçamentos não estão ativas.
+
+## MQL no fechamento e prazo da terceira tentativa
+
+O modo opcional “Registrar MQL somente na venda ganha” separa a pré-qualificação do marco de MQL. A equipe recebe a cadência após os campos obrigatórios e a verificação das respostas compatíveis. Para evitar confusão no quadro, renomeie a coluna aberta de qualificação concluída para “Pré-qualificado”. Mantenha Venda Ganha como etapa final. A primeira venda ganha registrada na ficha SDR marca o MQL e encerra ligações pendentes. O histórico anterior permanece intacto.
+
+Escolha minutos úteis ou dias corridos para o prazo da terceira ligação. Com jornada de dez horas, quatro jornadas equivalem a 2.400 minutos úteis. Quatro dias corridos equivalem a 96 horas, com ajuste para a próxima abertura quando necessário. A mudança vale para novas tentativas.

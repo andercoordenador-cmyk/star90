@@ -1,6 +1,6 @@
 import {trigger,overdueRules} from './inside-automation.js';
 import {agentFor} from './crm-sdr-ai.js';
-import {evaluate,businessDue} from './inside-sales.js';
+import {evaluate,businessDue,thirdDue} from './inside-sales.js';
 import {randomUUID} from 'node:crypto';
 import {all,get,run,tx} from './db.js';
 import {leadFor,localDay,manager,recordLeadEvent} from './crm-lead-data.js';
@@ -163,8 +163,8 @@ function advance(lead,settings,event,evidence,actor=systemActor,body={},trusted=
  const result=moveLead({body:{...body,stage:target}},lead,{email:actor,role:trusted?'owner':'automation'},
   {origin:trusted?'crm':'sdr',event,evidence});
  if(!result.error){
-  const field=event==='qualified'?'qualified_at':event==='meeting'?'booked_at':null;
-  if(event==='qualified')trigger(lead.workspace_id,lead.lead_id,'qualified',evidence.messageId);
+  const field=event==='qualified'&&!(settings.inside?.enabled&&settings.inside.mqlOnWin)?'qualified_at':event==='meeting'?'booked_at':null;
+  if(event==='qualified'&&field)trigger(lead.workspace_id,lead.lead_id,'qualified',evidence.messageId);
   if(field)run(`UPDATE crm_sdr_state SET ${field}=COALESCE(${field},?) WHERE workspace_id=? AND lead_id=?`,Date.now(),lead.workspace_id,lead.lead_id);
  }
  return result;
@@ -225,7 +225,8 @@ function processAnalysis(item,analysis,settingsVersion){
     item.workspace_id,item.lead_id,field.id,value,item.message_id);
   }
   const saved=Object.fromEntries(sdrAnswers(item.workspace_id,item.lead_id).map(a=>[a.field,a.value]));
-  const {missing,mismatch,qualified}=evaluate(settings,saved);
+  const {missing,mismatch,qualified,prequalified}=evaluate(settings,saved);
+  const startCalls=qualified||prequalified;
   const inside=settings.inside?.enabled;
   const outside=inside&&!inBusinessHours(settings,item.timezone,item.occurred_at);
   if(outside){
@@ -242,18 +243,18 @@ function processAnalysis(item,analysis,settingsVersion){
   }
   const events=[];
   if(!inside&&analysis.event==='negotiation'&&negotiationRequested(item.body))events.push('negotiation');
-  else if(qualified)events.push('qualified');
+  else if(startCalls)events.push('qualified');
   else if(Object.keys(saved).length)events.push('qualifying');
   const next=settings.questions.find(q=>!Object.hasOwn(saved,q.id));
   const evidence={messageId:item.message_id};
-  const shouldHandoff=inside&&!next||analysis.event==='human'||mismatch||qualified||
+  const shouldHandoff=inside&&!next||analysis.event==='human'||mismatch||startCalls||
    analysis.event==='unknown'&&current.first_reply_at&&!analysis.reply;
   let transfer;
   if(shouldHandoff){
-   const issue=mismatch?'Revise a compatibilidade com os critérios da empresa.':qualified?'Qualificação concluída.':'Solicitação de humano ou contexto que exige revisão.';
+   const issue=mismatch?'Revise a compatibilidade com os critérios da empresa.':prequalified?'Pré-qualificação concluída. MQL pendente de venda ganha.':qualified?'Qualificação concluída.':'Solicitação de humano ou contexto que exige revisão.';
    const context=settings.questions.filter(q=>saved[q.id]).map(q=>q.id+': '+saved[q.id]).join(' · ');
    transfer={summary:`${narrative}${issue}${context?' '+context:''}${missing.length?' Pendências: '+missing.map(q=>q.id).join(', ')+'.':''} Próxima ação: conferir conversa e retornar.`,
-    cycle:qualified&&analysis.event!=='human'};
+    cycle:startCalls&&analysis.event!=='human'};
    if(!inside||current.first_reply_at||analysis.event==='human'&&!humanRequested(item.body)){
     let latest=lead;
     if(analysis.event!=='human')for(const event of events){
@@ -458,9 +459,7 @@ export async function completeSdrTask(workspace,id,email,task,outcome){
    if(!['answered','missed','cancel'].includes(outcome)||leadSdrState(workspace,id).opted_out_at)return 'Resultado inválido.';
    if(outcome==='missed'&&now<row.due_at)return 'Aguarde o prazo da tentativa.';
    if(outcome==='missed'&&n<3&&settings.inside?.enabled){
-    const delay=n===1?settings.inside.secondMinutes:settings.inside.thirdMinutes;
-    if(!delay)return 'Configure o intervalo da terceira tentativa antes de prosseguir.';
-    const due=businessDue(settings,tz,now,delay);
+    const due=n===1?businessDue(settings,tz,now,settings.inside.secondMinutes):thirdDue(settings,tz,now);
     if(!due)return 'Revise o calendário da empresa.';
     scheduleCall(lead,cycle,n+1,due);
    }

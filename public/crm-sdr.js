@@ -50,7 +50,9 @@ if(form){
   form.elements.settings.value=JSON.stringify({
    inside:{agents:collect('agents'),rules:collect('rules'),video:form.elements.video.value,distribution:form.elements.distribution.value,enabled:form.elements.inside.checked,segment:form.elements.segment.value,icp:form.elements.icp.value,
     greeting:form.elements.greeting.value,holidays:form.elements.holidays.value.split(/\s+/).filter(Boolean),
-    secondMinutes:Number(form.elements.second.value),thirdMinutes:Number(form.elements.third.value)||null},
+    secondMinutes:Number(form.elements.second.value),mqlOnWin:form.elements.mqlOnWin.checked,
+    thirdDays:form.elements.thirdUnit.value==='days'?Number(form.elements.third.value)||null:null,
+    thirdMinutes:form.elements.thirdUnit.value==='minutes'?Number(form.elements.third.value)||null:null},
    auto:form.elements.auto.checked,always:form.elements.always.checked,entry:form.elements.entry.value,start:form.elements.start.value,end:form.elements.end.value,
    followupHours:Number(form.elements.followupHours.value),days:items(form,'[name="days"]:checked').map(field=>Number(field.value)),owner:form.elements.owner.value||null,
    knowledge:form.elements.knowledge.value,
