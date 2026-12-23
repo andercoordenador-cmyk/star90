@@ -7,6 +7,7 @@ if(remoteUrl&&process.env.NODE_ENV!=='test'&&!/^(libsql|https):\/\//.test(remote
 if(process.env.REQUIRE_TURSO==='1'&&!remoteUrl)throw Error('Configure TURSO_DATABASE_URL para este ambiente');
 const {default:Libsql}=remoteUrl?await import('libsql'):{};
 export const db=remoteUrl?new Libsql(remoteUrl,{authToken:remoteToken}):new DatabaseSync(process.env.DATABASE_PATH||'star90.sqlite');
+if(remoteUrl&&process.env.PILOT_ONLY==='1')(await import('./star-runtime.js')).claimAgencyDb(db);
 if(!remoteUrl)db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000');
 db.exec('CREATE TABLE IF NOT EXISTS migrations(name TEXT PRIMARY KEY)');
 export const get=(sql,...args)=>db.prepare(sql).get(...args);

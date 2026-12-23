@@ -5,7 +5,7 @@ import {calendarLink,calendarPath,editorialRoutes} from './editorial-routes.js';
 import {igPath} from './ig-account.js';
 import {igRoutes,instagramLink} from './ig-routes.js';
 import {studioRoutes,studioLink} from './studio-routes.js';
-import {configure} from './radar.js';
+import {getSettings,scan,configure} from './radar.js';
 import {radarView} from './radar-view.js';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
@@ -13,6 +13,8 @@ import {all} from './db.js';
 import {agencyConfigured} from './agency-engine.js';
 import {esc,button,input,area} from './view.js';
 import {grants} from './marketing-access.js';
+import {paused} from './editorial-policy.js';
+import {config as instagramConfig} from './ig-account.js';
 import {brand,latest,save,generate,decide,roles,fields,parts,specialists,profileSchema} from './marketing.js';
 
 const path='/admin/agentes/marketing';
@@ -62,7 +64,7 @@ export function marketingRoutes(app){
   res.locals.page('Agência de Marketing IA',`<section class="admin-content"><div class="wrap agency-center mk">
   <small>AGÊNCIA DE MARKETING IA · MODO MANUAL</small><h1>${esc(company.name)}</h1>
   ${choices.length>1?`<nav>${choices.map(s=>`<a href="${esc(url(s))}">${esc(brand(s).name)} · ${esc(s[0])}</a>`).join('')}</nav>`:''}
-  ${process.env.PILOT_ONLY==='1'?'<p>Marketing interno · Anderson Magalhães</p><p>Do diagnóstico comercial à venda, acompanhe as oportunidades do STAR 90 no <a href="/admin/crm/kanban?workspace=am-consultoria">funil do CRM</a>.</p><p>Ambiente temporário · As alterações são perdidas ao reiniciar. IA externa e automações pausadas.</p>':''}
+  ${process.env.PILOT_ONLY==='1'?'<p>Marketing interno · Anderson Magalhães</p><p>Do diagnóstico comercial à venda, acompanhe as oportunidades do STAR 90 no <a href="/admin/crm/kanban?workspace=am-consultoria">funil do CRM</a>.</p><p>'+(process.env.REQUIRE_TURSO?'Turso · Armazenamento persistente':'Banco temporário · Alterações são perdidas ao reiniciar')+'</p><p>Groq · '+(agencyConfigured()?'Chave configurada':'Sem chave')+' · Instagram · '+(instagramConfig()?'OAuth configurado':'Configuração pendente')+' · Publicação automática bloqueada</p>':''}
   <p>${version?'Briefing v'+version:'Salve o briefing para começar.'} · A aprovação é interna. Nenhuma peça será publicada.</p>
   <details ${version?'':'open'}><summary>Estratégia e equipe de agentes</summary>
   ${form(`<div class="mk-grid">${briefing}</div><h2>Equipe de agentes IA</h2><p>Escolha os especialistas disponíveis para o CMO. Cada geração usa um especialista.</p><div class="mk-grid">${team}</div><button name="action" value="save" class="button">Salvar nova versão</button>`)}</details>
@@ -86,6 +88,12 @@ export function marketingRoutes(app){
   const version=Number(b.version);
   if(!Number.isSafeInteger(version)||version<0)return res.sendStatus(422);
   let code=409;
+  if(b.action==='scanRadar'&&process.env.PILOT_ONLY==='1'){
+   if(paused(scope)||version!==latest(scope)?.version)return res.sendStatus(409);
+   if(!getSettings(scope))configure(scope,{query:'gestão comercial vendas liderança negócios empresas clientes',sources:['trends','news']});
+   const result=await scan(scope);
+   return res.locals.go(url(scope)+'#radar',result?'Consulte o resultado da coleta.':'Confira a pausa ou a coleta já registrada hoje.');
+  }
   if(['saveRadar','pauseRadar'].includes(b.action)){
    if(!configure(scope,b))return res.status(422).send('Verifique o briefing, os termos e as fontes disponíveis.');
    return res.locals.go(url(scope)+'#radar','Configuração do radar atualizada.');
@@ -99,7 +107,7 @@ export function marketingRoutes(app){
    if(b.action==='generate'){
     const goal=z.string().trim().min(1).max(2000).safeParse(b.objective);
     if(!goal.success)return res.sendStatus(422);
-    code=await generate(scope,version,b.id,goal.data);
+    code=await generate(scope,version,b.id,goal.data,()=>!paused(scope));
    }else if(typeof b.note==='string'&&decide(scope,b.id,b.action,b.note))code=200;
   }
   if(code===200)return res.locals.go(url(scope),'Registro salvo.');

@@ -51,7 +51,7 @@ export function authorize(scope,session,body){
  ensure(/^[a-z0-9_.]{1,30}$/.test(expected));
  const state=secret();
  const scopes=[basic];
- if(body.publish==='yes')scopes.push(publishScope);
+ if(process.env.PILOT_ONLY!=='1'&&body.publish==='yes')scopes.push(publishScope);
  if(body.insights==='yes')scopes.push(insightScope);
  tx(()=>{
   run('DELETE FROM ig_auth_requests WHERE abs(expires)<=? OR (workspace_id=? AND company_id=?)',Date.now(),scope[0],scope[1]);

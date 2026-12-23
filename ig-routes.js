@@ -21,7 +21,7 @@ function panel(scope,form){
  const canMeasure=valid&&a.scopes.split(',').includes(insightScope);
  const submit=(action,controls,id='')=>form(url(scope),hidden('operation',action)+hidden('id',id)+hidden('revision',a?.revision)+controls,'mk-form');
  const auth=cfg?submit('connect',`<label>Usuário profissional esperado<input name="username" type="text" maxlength="31" required value="${esc(a?.username)}" placeholder="@empresa"></label>
- <label><input name="publish" type="checkbox" value="yes"> Autorizar publicação de conteúdo</label>
+ ${process.env.PILOT_ONLY==="1"?"":"<label><input name=publish type=checkbox value=yes> Autorizar publicação de conteúdo</label>"}
  <label><input name="insights" type="checkbox" value="yes"> Consultar métricas de mídia</label>
  <p>O login será feito no Instagram. Nenhuma senha será armazenada no STAR 90.</p>${button(a?'Reautorizar conta':'Conectar Instagram')}`):
  '<p>Configure a URL HTTPS, o aplicativo da Meta e a chave de proteção de tokens no servidor.</p>';

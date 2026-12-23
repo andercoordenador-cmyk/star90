@@ -181,7 +181,7 @@ app.get('/entrar',(req,res)=>{
  if(req.user)return res.redirect(destination(req.user));
  const notice=req.session.notice;
  delete req.session.notice;
- res.send(loginView(res.locals.csrf,notice||(pilotOnly?'Piloto temporário. Use somente dados de teste. Alterações são perdidas ao reiniciar.':'')));
+ res.send(loginView(res.locals.csrf,notice||(pilotOnly&&!process.env.REQUIRE_TURSO?'Piloto temporário. Use somente dados de teste. Alterações são perdidas ao reiniciar.':'')));
 });
 const dummy=await password(secret());
 app.post('/entrar',throttle(12),async(req,res)=>{
@@ -440,6 +440,7 @@ function startBackgroundWork(){
  startEditorial();
  startPerformance();
 }
+if(pilotOnly)startRadar();
 if(!pilotOnly){
  if(process.env.NODE_ENV==='production')setTimeout(startBackgroundWork,5000).unref();
  else startBackgroundWork();

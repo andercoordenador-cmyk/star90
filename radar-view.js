@@ -42,6 +42,8 @@ export function radarView(scope,version,form,url,selected){
  }).join('');
  const html=`<section id="radar"><h2>Radar de Tendências</h2>
  <p>STAR 90 Trend Intelligence · ${cfg?.enabled?'Ativo · coleta diária no fuso do workspace':'Pausado'}</p>
+ ${process.env.PILOT_ONLY==='1'&&(!cfg||cfg.enabled)?form('<button class="button" name="action" value="scanRadar">'+(cfg?'Consultar agora':'Ativar e consultar Google Trends Brasil e Agência Brasil')+'</button>'):''}
+ ${process.env.PILOT_ONLY==='1'?'<p>A coleta diária depende do servidor ativo. No plano gratuito, ele pode dormir por inatividade.</p>':''}
  <details ${cfg?'':'open'}><summary>Fontes e termos monitorados</summary>
  ${form(`<label>Termos públicos, hashtags ou concorrentes<input type="text" name="query" required minlength="3" maxlength="120" value="${esc(config.query)}"></label>
  ${options}<label><input type="checkbox" name="ai" value="yes" ${!agencyConfigured()?'disabled':config.ai?'checked':''}> Sugerir pautas com a Groq ${agencyConfigured()?'':'· sem chave'}</label>
