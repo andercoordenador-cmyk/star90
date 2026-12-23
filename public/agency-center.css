@@ -79,3 +79,6 @@
 .executive li{margin-bottom:.75rem}
 .executive nav [aria-current]{background:var(--agency-accent);color:var(--agency-bg)}
 .executive .perf-data dd small{font:400 .82rem/1.4 system-ui;color:var(--agency-muted)}
+.mk nav.agency-tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:.8rem;margin:1.5rem 0}
+.mk .agency-tools a{display:flex;align-items:center;padding:1rem;background:var(--agency-panel);border:1px solid var(--agency-border);border-radius:10px;text-decoration:none;color:var(--agency-accent);font:600 1rem/1.4 system-ui}
+.mk .agency-tools a:is(:hover,:focus-visible){border-color:var(--agency-accent)}

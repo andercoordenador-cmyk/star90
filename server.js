@@ -77,7 +77,7 @@ const userLookup=`EXISTS(SELECT 1 FROM crm_memberships m JOIN crm_workspaces w O
  WHERE m.user_email=u.email AND m.active=1 AND w.active=1 AND m.role IN ('owner','admin')) AS agencyEligible,
  EXISTS(SELECT 1 FROM crm_scoped_users s WHERE s.email=u.email) AS crmScoped
  FROM users u WHERE u.email=?`;
-const destination=user=>user.project?'/cliente':user.crmScoped?(crmEnabled?'/admin/crm':agencyPath):'/admin';
+const destination=user=>pilotOnly?'/admin/agentes/marketing?workspace=am-consultoria&company=star90':user.project?'/cliente':user.crmScoped?(crmEnabled?'/admin/crm':agencyPath):'/admin';
 app.use((req,res,next)=>{
  res.set('Cache-Control','no-store');
  if(!['/','/metodo'].includes(req.path)&&!(crmEnabled&&req.path==='/demonstracao-crm'))res.set('X-Robots-Tag','noindex, nofollow');

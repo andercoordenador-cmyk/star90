@@ -61,16 +61,19 @@ export function marketingRoutes(app){
   const briefing=Object.entries(fields).map(([key,label])=>key==='memory'?area(key,label,profile[key],false):input(key,label,profile[key],'text',['offerings','audience','goals'].includes(key))).join('');
   res.locals.page('Agência de Marketing IA',`<section class="admin-content"><div class="wrap agency-center mk">
   <small>AGÊNCIA DE MARKETING IA · MODO MANUAL</small><h1>${esc(company.name)}</h1>
-  <nav>${choices.map(s=>`<a href="${esc(url(s))}">${esc(brand(s).name)} · ${esc(s[0])}</a>`).join('')}</nav>
+  ${choices.length>1?`<nav>${choices.map(s=>`<a href="${esc(url(s))}">${esc(brand(s).name)} · ${esc(s[0])}</a>`).join('')}</nav>`:''}
+  ${process.env.PILOT_ONLY==='1'?'<p>Marketing interno · Anderson Magalhães</p><p>Do diagnóstico comercial à venda, acompanhe as oportunidades do STAR 90 no <a href="/admin/crm/kanban?workspace=am-consultoria">funil do CRM</a>.</p><p>Ambiente temporário · As alterações são perdidas ao reiniciar. IA externa e automações pausadas.</p>':''}
   <p>${version?'Briefing v'+version:'Salve o briefing para começar.'} · A aprovação é interna. Nenhuma peça será publicada.</p>
   <details ${version?'':'open'}><summary>Estratégia e equipe de agentes</summary>
   ${form(`<div class="mk-grid">${briefing}</div><h2>Equipe de agentes IA</h2><p>Escolha os especialistas disponíveis para o CMO. Cada geração usa um especialista.</p><div class="mk-grid">${team}</div><button name="action" value="save" class="button">Salvar nova versão</button>`)}</details>
+  <nav class="agency-tools" aria-label="Ferramentas da agência">
   ${version?studioLink(scope):''}
   ${instagramLink(scope)}
   ${calendarLink(scope)}
   ${executiveLink(scope)}
   ${performanceLink(scope)}
   ${campaignLink(scope)}
+  </nav>
   ${radar.html}
   <div id="criar"></div>
   ${version&&agencyConfigured()?form(`<input type="hidden" name="id" value="${randomUUID()}">${area('objective','Qual é o objetivo da peça?',radar.objective)}<p>Ao gerar, você envia à Groq o briefing, a memória, o objetivo, até cinco conclusões PDCA autorizadas e as cinco últimas decisões. Use apenas informações autorizadas.</p><button name="action" value="generate" class="button">Gerar peça AIDA</button>`):!agencyConfigured()?'<p>Geração indisponível. Configure a chave da Groq no servidor.</p>':''}

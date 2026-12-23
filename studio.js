@@ -32,6 +32,7 @@ export async function savePiece(scope,body){
  if(!brand(scope))return;
  const parsed=schema.safeParse(body);
  if(!parsed.success)return;
+ if(process.env.PILOT_ONLY==='1'&&parsed.data.brand!=='STAR 90')return;
  const {parent,source,rights,...data}=parsed.data;
  if(data.base.toLowerCase()===data.accent.toLowerCase())return;
  try{data.logo=await normalizeLogo(data.logo);}catch{return;}

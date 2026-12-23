@@ -11,7 +11,7 @@ export function studioLink(scope,source){
  return `<a class="admin-action" href="${esc(link(scope,source?{source}:{}))}">${source?'Adaptar no Estúdio Criativo':'Estúdio Criativo'}</a>`;
 }
 function editor(scope,version,d,parent,source,form){
- const field=(name,label,max)=>`<label>${label} · até ${max} caracteres<input name="${name}" type="text" value="${esc(d[name])}" maxlength="${max}" required></label>`;
+ const field=(name,label,max)=>`<label>${label} · até ${max} caracteres<input name="${name}" type="text" value="${esc(d[name])}" maxlength="${max}" ${name==='brand'&&process.env.PILOT_ONLY==='1'?'readonly':''} required></label>`;
  return form(link(scope),`${hidden('version',version)}${hidden('parent',parent)}${hidden('source',source)}${hidden('operation','create')}
  <h2>${parent?'Preparar revisão':'Criar campanha'}</h2>
  <p>${source?'Adapte o texto aprovado aos limites de cada quadro.':'Escreva as quatro etapas da sua mensagem.'} O post usa atenção, desejo e ação. Os outros formatos incluem as quatro etapas.</p>
