@@ -1,0 +1,8 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6fa;color:#122640;font:1.05rem/1.55 system-ui}
+main{margin:4vh auto;max-width:42rem;padding:clamp(1.3rem,5vw,3rem);background:white;border-radius:1.3rem;overflow-wrap:anywhere}
+strong,a{color:#075f78}
+h1,h2{line-height:1.15;letter-spacing:-.03em}
+form,label{display:block;margin-top:1rem}
+input:not([type=checkbox]),button{width:100%;font:inherit;border:1px solid #9aaebe;border-radius:.6rem;padding:.65rem;margin-top:.35rem}
+button{margin-top:1.5rem;background:#075f78;color:white;cursor:pointer}

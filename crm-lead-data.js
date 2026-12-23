@@ -18,7 +18,7 @@ export function linkLead(id=null){
 }
 export const manager=role=>role==='owner'||role==='admin';
 export const canWrite=(member,lead)=>manager(member.role)||(member.role==='sales'&&lead.owner_email===member.email);
-export const sources={manual:'Cadastro manual',site:'Formulário do site',institucional:'Diagnóstico institucional',chat_comercial:'Chat comercial',indicacao:'Indicação',outro:'Outra origem',whatsapp:'WhatsApp',openwa:'WhatsApp via OpenWA',instagram:'Instagram'};
+export const sources={campanha:'Campanha de marketing',manual:'Cadastro manual',site:'Formulário do site',institucional:'Diagnóstico institucional',chat_comercial:'Chat comercial',indicacao:'Indicação',outro:'Outra origem',whatsapp:'WhatsApp',openwa:'WhatsApp via OpenWA',instagram:'Instagram'};
 export const normalizeSearch=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
 export function matchesLead(lead,search){
  if(!search)return true;

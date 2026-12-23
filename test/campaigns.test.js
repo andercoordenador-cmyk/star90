@@ -1,0 +1,104 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+Object.assign(process.env,{DATABASE_PATH:':memory:',TURSO_DATABASE_URL:'',REQUIRE_TURSO:'0',CRM_ENABLED:'1',MARKETING_CAPTURE:'1',MARKETING_PAUSED:'0'});
+const {run,get}=await import('../db.js');
+const {save,fields}=await import('../marketing.js');
+const {savePiece,reviewPiece}=await import('../studio.js');
+const {installSdrTemplate,sdrPipeline}=await import('../crm-sdr-settings.js');
+const {recordLeadEvent}=await import('../crm-lead-data.js');
+const {createCampaign,capture,journey,totals,mark,landing}=await import('../campaigns.js');
+const email='owner@example.test',w='w',a=[w,'a',email],b=[w,'b',email];
+process.env.MARKETING_ACCESS=JSON.stringify([a,b].map(([workspace,company])=>({workspace,company,email})));
+run("INSERT INTO users(email,password) VALUES (?,'x')",email);
+run("INSERT INTO crm_workspaces(id,name) VALUES ('w','Workspace')");
+run("INSERT INTO crm_memberships(workspace_id,user_email,role) VALUES ('w',?,'owner')",email);
+installSdrTemplate(w,true);
+run("UPDATE crm_sdr_settings SET data=json_set(data,'$.auto',1,'$.inside.rules',json(?))",
+ JSON.stringify([{action:'alert',event:'lead',minutes:0,title:'Novo contato'}]));
+async function setup(scope){
+ run("INSERT INTO crm_companies(workspace_id,id,name) VALUES ('w',?,?)",scope[1],scope[1]);
+ save(scope,0,{...Object.fromEntries(Object.keys(fields).map(k=>[k,'Teste'])),team:['copy']});
+ const piece=await savePiece(scope,{brand:'Horizonte',version:1,campaign:'Educativa',rights:'yes',base:'#102030',accent:'#ffcc00',
+ attention:'Teste',interest:'Interesse',desire:'Desejo',action:'Visite',link:''});
+ reviewPiece(scope,piece,'approved');
+ return {piece,pipeline:sdrPipeline,title:'Teste',source:'social',medium:'link',privacy:'https://example.test',spend:''};
+}
+const first=await setup(a),other=await setup(b);
+const id=createCampaign(a,first);
+const data={name:'Nome',email:'lead@example.test',website:'',consent:'yes'};
+test('proteções de captação e revogação',()=>{
+ assert.ok(landing(id));
+ assert.equal(createCampaign(b,first),undefined);
+ assert.equal(createCampaign(a,{...first,privacy:'javascript:alert(1)'}),undefined);
+ process.env.MARKETING_PAUSED='1';
+ assert.equal(capture(id,data),false);
+ process.env.MARKETING_PAUSED='0';
+ process.env.MARKETING_CAPTURE='0';
+ assert.equal(capture(id,data),false);
+ process.env.MARKETING_CAPTURE='1';
+ run('UPDATE crm_memberships SET active=0');
+ assert.equal(capture(id,data),false);
+ run('UPDATE crm_memberships SET active=1');
+ assert.equal(capture(id,{...data,website:'bot'}),false);
+});
+test('primeira captação, isolamento, Inside Sales e pós-venda por fechamento',()=>{
+ assert.ok(capture(id,data));
+ assert.ok(capture(createCampaign(a,first),data));
+ assert.ok(capture(createCampaign(b,other),data));
+ assert.equal(journey(a).length,1);
+ assert.equal(journey(b).length,1);
+ assert.deepEqual(journey(['outro','a',email]),[]);
+ const lead=journey(a)[0].lead_id;
+ assert.equal(journey(a)[0].campaign,id);
+ assert.equal(get('SELECT mode FROM crm_sdr_state WHERE lead_id=?',lead).mode,'human');
+ assert.equal(get("SELECT count(*) AS n FROM crm_lead_events WHERE lead_id=? AND actor_email='Inside Sales IA'",lead).n,1);
+ assert.equal(mark(b,lead,'mql','teste'),false);
+ assert.equal(mark(a,lead,'sql','teste'),false);
+ assert.ok(mark(a,lead,'mql','teste'));
+ assert.ok(mark(a,lead,'sql','teste'));
+ assert.equal(mark(a,lead,'sql','teste'),false);
+ assert.equal(mark(a,lead,'aftercare','teste'),false);
+ run("UPDATE leads SET created=datetime('now','-3 days') WHERE id=?",lead);
+ run("UPDATE crm_lead_pipeline SET estimated_cents=5000,follow_up_on='2020-01-01' WHERE lead_id=?",lead);
+ const stats=()=>totals(journey(a));
+ assert.equal(stats().late,1);
+ assert.equal(stats().follow,1);
+ assert.equal(stats().value,0);
+ recordLeadEvent(w,lead,email,'contact',{note:'Ligação'});
+ function move(toId,value=null){
+  run('UPDATE crm_lead_pipeline SET stage_id=?,final_cents=? WHERE lead_id=?',toId,value,lead);
+  recordLeadEvent(w,lead,email,'stage',{toId});
+ }
+ move('proposal');move('negotiation');move('won');
+ assert.equal(stats().value,null);
+ move('won',3200);
+ assert.ok(mark(a,lead,'aftercare','Ligação'));
+ assert.deepEqual(stats(),{leads:1,mql:1,sql:1,attended:1,proposal:1,negotiation:1,won:1,lost:0,aftercare:1,value:3200,late:0,follow:0});
+ assert.equal(totals(journey(b)).value,0);
+ move('new');
+ assert.equal(stats().value,0);
+ move('lost');
+ assert.equal(stats().lost,1);
+ move('won',100);
+ assert.equal(stats().aftercare,0);
+ assert.equal(stats().value,100);
+});
+test('executivo separa empresas e períodos e preserva gasto desconhecido',async()=>{
+ const {dashboard}=await import('../executive.js');
+ const now=Date.now(),day=86400000;
+ run('UPDATE marketing_campaigns SET created=?,spend=500 WHERE id=?',now-7*day,id);
+ run("UPDATE marketing_campaigns SET created=? WHERE company_id='a' AND id<>?",now-8*day,id);
+ const d=dashboard(a,7,'24',now);
+ assert.equal(d.stats.spend,500);
+ assert.equal(d.stats.leads,1);
+ assert.equal(d.stats.value,100);
+ assert.equal(d.stats.conversion,1);
+ assert.equal(d.previous.count,1);
+ assert.equal(d.previous.spend,null);
+ assert.equal(d.previous.conversion,null);
+ assert.equal(dashboard(a,30,'24',now).stats.spend,null);
+ assert.equal(dashboard(b).stats.value,0);
+ assert.equal(dashboard(['w','a','outro@example.test']),undefined);
+ assert.equal(dashboard(a,0),undefined);
+ assert.equal(dashboard(a,7,'9'),undefined);
+});

@@ -1,3 +1,10 @@
+import {publicCampaigns} from "./campaign-routes.js";
+import {startPerformance} from './performance-insights.js';
+import {startEditorial} from './editorial.js';
+import {assetRoute} from './ig-posts.js';
+import {startRadar} from './radar.js';
+import {grants} from "./marketing-access.js";
+import {marketingRoutes} from "./marketing-routes.js";
 import {clientPreparation,onboardingReady} from './client-preparation.js';
 import {companyIntelligence} from './company-intelligence.js';
 import {crmEnabled} from './crm-enabled.js';
@@ -42,6 +49,7 @@ const base=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localho
 const demo=process.env.DEMO==='1'&&process.env.NODE_ENV!=='production';
 if(process.env.TRUST_PROXY==='1') app.set('trust proxy',1);
 app.use(helmet({contentSecurityPolicy:{directives:{imgSrc:["'self'","data:"]}},strictTransportSecurity:process.env.NODE_ENV==='production'?undefined:false}));
+assetRoute(app);
 app.get('/healthz',(_req,res)=>{
  get('SELECT 1');
  res.set('Cache-Control','no-store').sendStatus(200);
@@ -51,6 +59,13 @@ app.get(/^\/metodo\/+$/,(req,res)=>res.redirect(301,'/metodo'+req.originalUrl.sl
 app.use(express.static('public',{index:false,setHeaders(res,file){
  if(file.endsWith('/marca-01.webp'))res.setHeader('Cache-Control','public, max-age=86400');
 }}));
+const pilotOnly=process.env.PILOT_ONLY==='1';
+if(pilotOnly)app.use((req,res,next)=>{
+ res.set('X-Robots-Tag','noindex, nofollow');
+ if(req.path==='/')return res.redirect('/entrar');
+ if(['/entrar','/sair'].includes(req.path)||req.path.startsWith('/admin/'))return next();
+ res.sendStatus(404);
+});
 const sdrWorker=crmEnabled?(await import('./crm-sdr.js')).startSdrWorker:null;
 if(crmEnabled)(await import('./crm-sdr-routes.js')).sdrWebhooks(app,express);
 app.use(express.urlencoded({extended:false,limit:'48kb',parameterLimit:180}));
@@ -79,7 +94,7 @@ app.use((req,res,next)=>{
  res.locals.page=(title,body,opts={})=>{
   const notice=req.session.notice;
   delete req.session.notice;
-  res.send(layout(title,body,{user:req.user,csrf:req.session.csrf,notice,adminPath:pagePath,preview:req.clientPreview,agencyWorkspace:crmManager(req.crmWorkspace?.role)?req.crmWorkspace.id:undefined,...opts}));
+  res.send(layout(title,body,{user:req.user,marketingEnabled:req.user?.agencyEligible&&grants(req.user.email).length>0,csrf:req.session.csrf,notice,adminPath:pagePath,preview:req.clientPreview,agencyWorkspace:crmManager(req.crmWorkspace?.role)?req.crmWorkspace.id:undefined,...opts}));
  };
  res.locals.go=(url,notice)=>{if(notice)req.session.notice=notice;res.redirect(303,url);};
  next();
@@ -88,6 +103,7 @@ guestVideoRoutes(app);
 salesChat(app);
 outbound(app);
 const throttle=(limit)=>rateLimit({windowMs:15*60000,limit,message:'Muitas tentativas. Aguarde alguns minutos e tente novamente.'});
+publicCampaigns(app,throttle);
 app.get('/metodo',(req,res)=>{res.set('Cache-Control','no-store');res.locals.page('Método STAR Comercial',landing(),{publicPage:true});});
 if(crmEnabled)app.get('/demonstracao-crm',(req,res)=>res.locals.page('Demonstração do CRM STAR 90',crmDemo(res.locals.csrf,randomUUID()),{publicPage:true}));
 const email=z.string().trim().toLowerCase().email().max(254);
@@ -165,7 +181,7 @@ app.get('/entrar',(req,res)=>{
  if(req.user)return res.redirect(destination(req.user));
  const notice=req.session.notice;
  delete req.session.notice;
- res.send(loginView(res.locals.csrf,notice));
+ res.send(loginView(res.locals.csrf,notice||(pilotOnly?'Piloto temporário. Use somente dados de teste. Alterações são perdidas ao reiniciar.':'')));
 });
 const dummy=await password(secret());
 app.post('/entrar',throttle(12),async(req,res)=>{
@@ -252,6 +268,7 @@ app.use('/cliente',auth,(req,res,next)=>req.user.project?project(req,res,next):r
 adminDashboard(app);
 companyIntelligence(app);
 app.use(agencyPath,workspaceAccess(true));
+marketingRoutes(app);
 agencyRoutes(app,initializeAgencyCatalog());
 if(crmEnabled)await crmRoutes(app);
 monthlyDeliveries(app);
@@ -418,6 +435,11 @@ function startBackgroundWork(){
  startCommercialPlans();
  sdrWorker?.();
  startAgencyWorker();
+ startRadar();
+ startEditorial();
+ startPerformance();
 }
-if(process.env.NODE_ENV==='production')setTimeout(startBackgroundWork,5000).unref();
-else startBackgroundWork();
+if(!pilotOnly){
+ if(process.env.NODE_ENV==='production')setTimeout(startBackgroundWork,5000).unref();
+ else startBackgroundWork();
+}
