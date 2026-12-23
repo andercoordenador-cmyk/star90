@@ -2,7 +2,7 @@
 export function storage(env){
  const url=env.STAR_TURSO_URL?.trim(),token=env.STAR_TURSO_TOKEN?.trim();
  if(!url&&!token)return {DATABASE_PATH:':memory:'};
- if(!token||!/^libsql:\/\/[a-z0-9-]+\.turso\.io\/?$/i.test(url||''))throw Error('Confira STAR_TURSO_URL e STAR_TURSO_TOKEN.');
+ if(!token||!/^libsql:\/\/[a-z0-9-]+(?:\.aws-[a-z]{2}-[a-z]+-[0-9]+)?\.turso\.io\/?$/i.test(url||''))throw Error('Confira STAR_TURSO_URL e STAR_TURSO_TOKEN.');
  return {REQUIRE_TURSO:'1',TURSO_DATABASE_URL:url,TURSO_AUTH_TOKEN:token};
 }
 export function claimAgencyDb(db){

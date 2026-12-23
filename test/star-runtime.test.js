@@ -27,3 +27,9 @@ test('radar restringe destinos e bloqueia publicação externa',()=>{
  assert.throws(()=>send('https://example.com'));
  assert.throws(()=>send('https://graph.instagram.com/v27.0/me/media_publish',{method:'POST'}));
 });
+test('aceita a região AWS de São Paulo e rejeita endereços fora do Turso',()=>{
+ const url='libsql://star90-agencia-amconsultoria.aws-sa-east-1.turso.io';
+ const check=value=>storage({STAR_TURSO_URL:value,STAR_TURSO_TOKEN:'fixture'});
+ assert.equal(check(url).TURSO_DATABASE_URL,url);
+ for(const suffix of ['.example.org','@example.org','?redirect=1','/outra'])assert.throws(()=>check(url+suffix));
+});
