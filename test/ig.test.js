@@ -241,3 +241,45 @@ test('desconexão remove credenciais e cancela pendências',async t=>{
  assert.equal(postFor(a,id).status,'cancelled');
  await assert.rejects(connect(pending,'code'));
 });
+
+test('piloto unificado restringe conta, empresa, autorização e destinos',async t=>{
+ const {pilot}=await import('../ig-pilot.js');
+ const {agencyFetch}=await import('../star-runtime.js');
+ const old={...process.env};
+ t.after(()=>{delete process.env.PILOT_ONLY;Object.assign(process.env,old)});
+ Object.assign(process.env,{PILOT_ONLY:'1',META_INSTAGRAM_APP_ID:pilot.app,APP_URL:pilot.origin});
+ const body={username:pilot.username};
+ for(const extra of [{publish:'yes'},{insights:'yes'},{username:'outra'}])
+  assert.throws(()=>authorize(a,'sess',{...body,...extra}));
+ let business='wrong',id='123';
+ const send=agencyFetch((url,opts)=>{
+  const path=new URL(url).pathname;
+  assert.equal(opts.redirect,'error');
+  if(path.endsWith('/access_token'))return Response.json({access_token:'fake-test-token'});
+  assert.equal(opts.headers.Authorization,'Bearer fake-test-token');
+  return Response.json(path.endsWith('/me')?{client_business_id:business}:{data:[{id,username:body.username}]});
+ });
+ t.mock.method(globalThis,'fetch',send);
+ assert.throws(()=>send('https://graph.facebook.com/v27.0/me',{method:'POST'}));
+ assert.throws(()=>send('https://graph.facebook.com/v27.0/me/media_publish'));
+ function start(){
+  const u=new URL(authorize(a,'sess',body));
+  assert.equal(u.origin,'https://www.facebook.com');
+  assert.equal(u.searchParams.get('config_id'),pilot.configuration);
+  const state=u.searchParams.get('state');
+  assert.equal(consume('bad',email,state),undefined);
+  const r=consume('sess',email,state);
+  assert.equal(consume('sess',email,state),undefined);
+  return r;
+ }
+ await assert.rejects(connect(start(),'code'));
+ business=pilot.business;
+ await assert.rejects(connect(start(),'code'));
+ id=pilot.account;
+ await connect(start(),'code');
+ assert.equal(accountFor(a).scopes,'instagram_basic');
+ assert.equal(authorized(a,'instagram_basic').token,'fake-test-token');
+ assert.throws(()=>authorized(a,publishScope));
+ await assert.rejects(refresh(a));
+ disconnect(a);
+});

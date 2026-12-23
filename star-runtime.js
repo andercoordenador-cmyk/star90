@@ -26,9 +26,9 @@ export function agencyFetch(send){
   const method=options.method||'GET';
   const feed=method==='GET'&&['https://trends.google.com/trending/rss?geo=BR','https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml'].includes(url.href);
   const ai=method==='POST'&&url.href==='https://api.groq.com/openai/v1/chat/completions'&&process.env.AGENCY_GROQ_API_KEY;
-  const ig=process.env.META_INSTAGRAM_APP_ID&&(
-   method==='GET'&&url.origin==='https://graph.instagram.com'||
-   method==='POST'&&url.href==='https://api.instagram.com/oauth/access_token');
+  const ig=process.env.META_INSTAGRAM_APP_ID&&method==='GET'&&url.origin==='https://graph.facebook.com'&&
+   ['/v27.0/oauth/access_token','/v27.0/me','/v27.0/me/assigned_instagram_accounts'].includes(url.pathname)&&
+   !url.searchParams.has('method');
   if(!feed&&!ai&&!ig)throw Error('Destino externo desativado.');
   return send(url.href,{...options,redirect:'error'});
  };

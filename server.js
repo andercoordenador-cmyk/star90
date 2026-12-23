@@ -48,7 +48,7 @@ const app=express();
 const base=process.env.APP_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000';
 const demo=process.env.DEMO==='1'&&process.env.NODE_ENV!=='production';
 if(process.env.TRUST_PROXY==='1') app.set('trust proxy',1);
-app.use(helmet({contentSecurityPolicy:{directives:{imgSrc:["'self'","data:"]}},strictTransportSecurity:process.env.NODE_ENV==='production'?undefined:false}));
+app.use(helmet({contentSecurityPolicy:{directives:{imgSrc:["'self'","data:"],...(process.env.PILOT_ONLY==='1'?{formAction:["'self'","https://www.facebook.com","https://www.instagram.com"]}:{})}},strictTransportSecurity:process.env.NODE_ENV==='production'?undefined:false}));
 assetRoute(app);
 app.get('/healthz',(_req,res)=>{
  get('SELECT 1');

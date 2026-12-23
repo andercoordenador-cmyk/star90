@@ -1,3 +1,4 @@
+import {pilot,unified} from './ig-pilot.js';
 import {jobFor,paused} from './editorial-policy.js';
 import {rateLimit} from 'express-rate-limit';
 import {all} from './db.js';
@@ -20,10 +21,10 @@ function panel(scope,form){
  const canSend=valid&&enabled()&&!paused(scope)&&a.scopes.split(',').includes(publishScope);
  const canMeasure=valid&&a.scopes.split(',').includes(insightScope);
  const submit=(action,controls,id='')=>form(url(scope),hidden('operation',action)+hidden('id',id)+hidden('revision',a?.revision)+controls,'mk-form');
- const auth=cfg?submit('connect',`<label>Usuário profissional esperado<input name="username" type="text" maxlength="31" required value="${esc(a?.username)}" placeholder="@empresa"></label>
+ const auth=cfg?submit('connect',`<label>Usuário profissional esperado<input name="username" type="text" maxlength="31" required value="${esc(unified()?pilot.username:a?.username)}" ${unified()?"readonly":""} placeholder="@empresa"></label>
  ${process.env.PILOT_ONLY==="1"?"":"<label><input name=publish type=checkbox value=yes> Autorizar publicação de conteúdo</label>"}
- <label><input name="insights" type="checkbox" value="yes"> Consultar métricas de mídia</label>
- <p>O login será feito no Instagram. Nenhuma senha será armazenada no STAR 90.</p>${button(a?'Reautorizar conta':'Conectar Instagram')}`):
+ ${unified()?'<p>Login unificado da Meta · somente leitura do perfil e mídias. Reautorize em até 60 dias.</p>':`<label><input name="insights"  type="checkbox" value="yes"> Consultar métricas de mídia</label>
+ <p>O login será feito no Instagram. Nenhuma senha será armazenada no STAR 90.</p>`}${button(a?'Reautorizar conta':'Conectar Instagram')}`):
  '<p>Configure a URL HTTPS, o aplicativo da Meta e a chave de proteção de tokens no servidor.</p>';
  const version=latest(scope)?.version;
  const pieces=version&&canSend?all(`SELECT s.id,json_extract(s.data,'$.attention') AS title,s.source FROM studio_pieces s
@@ -37,7 +38,7 @@ function panel(scope,form){
  <h1>Instagram · ${esc(brand(scope).name)}</h1>
  ${a?`<article><strong>@${esc(a.username)}</strong> · ${esc(a.kind)}<p>Token ${a.expires>Date.now()?'válido até':'expirado em'} ${date(a.expires)} BRT</p>
  <p>Permissões concedidas · ${esc(a.scopes)}</p>
- ${valid&&Date.now()-a.issued>=86400000?submit('refresh',button('Renovar acesso')):''}
+ ${!unified()&&valid&&Date.now()-a.issued>=86400000?submit('refresh',button('Renovar acesso')):''}
  ${submit('disconnect','<p>Remove o token do marketing e cancela preparos pendentes. Para revogar a permissão do aplicativo, use as configurações do Instagram. Isso pode afetar o SDR.</p>'+button('Desconectar do marketing'))}</article>`:'<p>Nenhuma conta vinculada.</p>'}
  <details ${a?'':'open'}><summary>Login e permissões</summary>${auth}</details>
  <h2>Publicação manual</h2>
