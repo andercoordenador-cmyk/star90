@@ -138,7 +138,7 @@ export function crmDemo(csrf,leadId){
 }
 export function loginView(csrf,notice){
  const fields=`<label for="login-email">E-mail</label><input id="login-email" name="email" type="email" autocomplete="username" maxlength="254" placeholder="voce@empresa.com.br" required>
-   <label for="login-password">Senha</label><div class="login-password"><input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="128" required><button type="button" data-password-toggle aria-controls="login-password" hidden>Mostrar</button></div>
+   <label for="login-password">Senha</label><div class="login-password"><input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="200" required><button type="button" data-password-toggle aria-controls="login-password" hidden>Mostrar</button></div>
    ${button('Entrar')}<a class="login-recovery" href="/recuperar">Recuperar senha</a>`;
  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Entrar no STAR 90</title>${publicFavicon}<link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/login.css"><link rel="stylesheet" href="/action-buttons.css?v=5"><link rel="stylesheet" href="/star90-theme.css?v=1"><script src="/login.js" defer></script>${publicTransitionAssets}</head>
  <body class="login-page"><a class="skip" href="#conteudo">Ir ao conteúdo</a><header><div class="wrap nav">${brand}<nav aria-label="Principal"><a href="/metodo">Conheça o Método STAR</a></nav></div></header><main id="conteudo">

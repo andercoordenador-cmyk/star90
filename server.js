@@ -186,8 +186,9 @@ app.get('/entrar',(req,res)=>{
 const dummy=await password(secret());
 app.post('/entrar',throttle(12),async(req,res)=>{
  const address=email.safeParse(req.body.email);
+ const pilotLogin=pilotOnly&&address.success&&(await import('./pilot-login.js')).acceptPilot(address.data,req.body.password);
  const user=address.success&&get('SELECT u.email,u.project,u.password,'+userLookup,address.data);
- if(!await verify(user?.password||dummy,String(req.body.password||'').slice(0,300))||!user) return res.locals.go('/entrar','Confira o e-mail e a senha.');
+ if(!(pilotOnly?pilotLogin:await verify(user?.password||dummy,String(req.body.password||'').slice(0,300)))||!user) return res.locals.go('/entrar','Confira o e-mail e a senha.');
  if(!crmEnabled&&user.crmScoped&&!user.agencyEligible)return res.status(403).send(loginView(res.locals.csrf,'O acesso ao CRM foi desativado.'));
  const returnTo=req.session.returnTo;
  await new Promise((resolve,reject)=>req.session.regenerate(e=>e?reject(e):resolve()));

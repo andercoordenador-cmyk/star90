@@ -6,6 +6,3 @@ services:
     plan: free
     autoDeployTrigger: off
     healthCheckPath: /healthz
-    envVars:
-      - key: PILOT_ACCOUNTS
-        sync: false
