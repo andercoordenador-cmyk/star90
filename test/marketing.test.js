@@ -97,6 +97,14 @@ test('rota exibe histórico escapado e recusa acesso cruzado',async t=>{
  assert.doesNotMatch(html,/SEGREDO-B|<script>/);
  assert.equal((await fetch(base+'other')).status,404);
 });
+test('diagnóstico de indisponibilidade não grava resposta sensível',async t=>{
+ const id=randomUUID();
+ t.mock.method(globalThis,'fetch',async()=>new Response('segredo-do-provedor',{status:429}));
+ assert.equal(await generate(b,1,id,'Consulta'),502);
+ const {usage}=get('SELECT usage FROM marketing_drafts WHERE id=?',id);
+ assert.equal(JSON.parse(usage).failure,'Groq HTTP 429');
+ assert.doesNotMatch(usage,/segredo-do-provedor/);
+});
 test('limite compartilhado pelo workspace inclui tentativas malsucedidas',async t=>{
  const calls=mock(t,[]);
  const count=get("SELECT COUNT(*) n FROM marketing_drafts WHERE workspace_id='w'").n;

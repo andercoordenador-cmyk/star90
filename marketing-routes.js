@@ -22,8 +22,11 @@ const url=([workspace,company])=>path+'?'+new URLSearchParams({workspace,company
 const labels={review:'Aguardando aprovação',approved:'Aprovada',rejected:'Reprovada',blocked:'Bloqueada na revisão',running:'Em produção',error:'Falha na geração'};
 function card(row,version,form,scope){
  const data=JSON.parse(row.result);
+ const usage=JSON.parse(row.usage||'{}');
+ const count=usage?.calls?.length;
  const pending=row.status==='review'&&row.version===version;
  return `<article><small>${labels[row.status]} · v${row.version} · ${new Date(row.created).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})} BRT</small>
+ ${Number.isInteger(count)?`<p>Groq · ${count} de 4 respostas recebidas${usage.failure?' · Etapa '+esc(usage.stage)+' · '+esc(usage.failure):''}</p>`:''}
  <h3>${esc(row.objective)}</h3>
  ${data?`<p>${roles[data.plan.agent][0]} · ${esc(data.plan.journey)}</p><p>${esc(data.plan.brief)}</p>
  ${Object.entries(parts).map(([key,label])=>`<p><strong>${label}</strong><br>${esc(data.draft[key])}</p>`).join('')}
