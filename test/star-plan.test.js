@@ -7,6 +7,7 @@ const {run,all}=await import('../db.js');
 test('30 dias e aprovação isolada',()=>{
  const scope=['am-consultoria','star90','gestor@piloto.example'];
  assert.equal(plan.length,30);
+ assert.deepEqual(["Reel","Carrossel","Imagem","Story"].map(f=>plan.filter(p=>p.format===f).length),[7,5,3,15]);
  assert.equal(plan[29].date,'2027-01-22');
  assert.equal(new Set(plan.map(p=>p.title)).size,30);
  assert.equal(overlaps([plan[0],plan[0]])[1].length,1);
