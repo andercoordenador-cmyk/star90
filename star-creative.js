@@ -1,5 +1,6 @@
+import {covers} from "./star-press.js";
 import {speech} from "./star-speech.js";
-import sharp from 'sharp';
+
 import {plan} from './star-plan.js';
 import {esc} from './view.js';
 
@@ -35,13 +36,12 @@ const copy=[
 ['Traga uma dificuldade que se repete. Por que as reuniões caíram?','Vamos localizar a etapa, escolher uma ação e definir o indicador do diagnóstico.','Envie STAR no Direct'],
 ['O que você quer ver no próximo ciclo?','Qual tema comercial você gostaria de aprofundar?','Envie STAR no Direct']
 ];
-let logo;
+
 export const canPlan=([w,c])=>process.env.PILOT_ONLY==='1'&&w==='am-consultoria'&&c==='star90';
 export async function creative(day){
  if(!/^(?:[1-9]|[12]\d|30)$/.test(String(day))||Array.isArray(day))throw Error('Dia inválido');
  const p=plan[day-1],[interest,desire,action]=copy[day-1];
- logo??=(await sharp(new URL('./public/marca-01.png',import.meta.url).pathname).resize(210).png({palette:true,colours:128}).toBuffer()).toString('base64');
- return {template:"portrait30",brand:'STAR 90',attention:p.title,interest,desire,action,base:'#08192e',accent:'#edbd70',link:'',logo,campaign:p.pillar==='Conversão'?'Promocional':'Educativa'};
+ return {template:"press"+day,brand:'STAR 90',attention:(covers[day-1][1]==='number'?covers[day-1][2]+' ':'')+covers[day-1][3].replaceAll("|"," "),interest,desire,action,base:'#08192e',accent:'#edbd70',link:'',logo:'',campaign:p.pillar==='Conversão'?'Promocional':'Educativa'};
 }
 export function planIntro(scope,link,day){
  if(!canPlan(scope))return '';
@@ -50,5 +50,5 @@ export function planIntro(scope,link,day){
  const list=plan.map((item,i)=>`<p><a href="${href({day:i+1})}">${item.date.slice(5).split('-').reverse().join('/')} · ${item.format} · ${esc(item.title)}</a></p>`).join('');
  return `<details ${p?'':'open'}><summary>Plano de 30 dias · Abrir uma composição</summary>${list}</details>`+(p?`<article><small>Dia ${day} · ${p.format} · Rascunho</small><h2>${esc(p.title)}</h2>
  <div class="studio-strip">${(p.format==='Imagem'?['post0']:Array.from({length:4},(_,n)=>(p.format==='Carrossel'?'slide':'story')+n)).map(asset=>`<img alt="Prévia ${asset}" src="${href({day,asset})}">`).join('')}</div>
- <p>${esc(p.caption||p.script)}</p>${speech[day]?`<h3>Fala sugerida · 20 segundos</h3><ol>${speech[day].map((s,i)=>`<li>${i*5}–${i*5+5}s · ${esc(s)}</li>`).join("")}</ol>`:""}<p>Prévia com retrato. Adicione enquetes e caixas de resposta no Instagram. Edite a composição abaixo e confira a legenda gerada antes de aprovar.</p></article>`:'');
+ <p>${esc(p.caption||p.script)}</p>${speech[day]?`<h3>Fala sugerida · 20 segundos</h3><ol>${speech[day].map((s,i)=>`<li>${i*5}–${i*5+5}s · ${esc(s)}</li>`).join("")}</ol>`:""}<p>Prévia editorial. A fotografia e a assinatura fazem parte do modelo. Adicione enquetes e caixas de resposta no Instagram. Edite a composição abaixo e confira a legenda gerada antes de aprovar.</p></article>`:'');
 }

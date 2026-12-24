@@ -1,3 +1,4 @@
+import {press} from "./star-press.js";
 import {layout,portrait} from "./star-layout.js";
 import sharp from 'sharp';
 import {execFile} from 'node:child_process';
@@ -33,6 +34,7 @@ async function textLayer(value,color,size,width,height,left,top){
  return {input,left,top};
 }
 export async function frame(d,index,format){
+ if(d.template?.startsWith("press"))return press(d,index,format);
  if(d.template==="portrait30")return portrait(d,index,format,ink(d.base));
  if(d.template==="star30")return layout(d,index,format,ink(d.base));
  const vertical=format==='story',single=format==='post';
