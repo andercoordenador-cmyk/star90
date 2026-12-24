@@ -7,6 +7,7 @@ import {normalizeLogo,frame,bundle,reel} from './studio-render.js';
 const plain=n=>z.string().trim().min(1).max(n).regex(/^[^\u0000-\u001f\u007f]+$/u);
 const color=z.string().regex(/^#[0-9a-f]{6}$/i);
 const schema=z.object({
+ template:z.literal("star30").optional(),
  brand:plain(45),base:color,accent:color,attention:plain(80),interest:plain(140),desire:plain(110),action:plain(48),
  link:z.string().trim().max(500).refine(v=>!v||(URL.canParse(v)&&new URL(v).protocol==='https:'&&!new URL(v).username&&!new URL(v).password)),
  logo:z.string().max(32000).regex(/^[a-zA-Z0-9+/=]*$/).default(''),

@@ -1,3 +1,4 @@
+import {layout} from "./star-layout.js";
 import sharp from 'sharp';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -32,6 +33,7 @@ async function textLayer(value,color,size,width,height,left,top){
  return {input,left,top};
 }
 export async function frame(d,index,format){
+ if(d.template==="star30")return layout(d,index,format,ink(d.base));
  const vertical=format==='story',single=format==='post';
  const h=vertical?1920:1350, y=vertical?280:96;
  const bg=index===3?d.accent:d.base,accent=index===3?d.base:d.accent,fg=ink(bg);

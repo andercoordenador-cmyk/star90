@@ -26,3 +26,18 @@ test('30 dias e aprovação isolada',()=>{
  assert.equal(all('SELECT * FROM star_plan_reviews').length,0);
  assert.equal(all('SELECT * FROM editorial_jobs').length,0);
 });
+test('composições do piloto respeitam limites e datas',async()=>{
+ const {creative,canPlan}=await import('../star-creative.js');
+ const {frame,normalizeLogo}=await import('../studio-render.js');
+ assert(!canPlan(['am-consultoria','outro']));
+ await assert.rejects(creative('31'));
+ for(let n=1;n<=30;n++){
+  const d=await creative(n);
+  assert.equal(d.attention,plan[n-1].title);
+  assert.ok(d.interest.length<=140&&d.desire.length<=110&&d.action.length<=48);
+  if(n===1){
+   assert.ok(await normalizeLogo(d.logo));
+   assert.ok((await frame(d,0,'post')).length>1000);
+  }
+ }
+});

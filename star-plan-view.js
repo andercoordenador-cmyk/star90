@@ -38,6 +38,7 @@ export function planView(scope,submit){
  <ol>${p.script.split(' | ').map(s=>'<li>'+esc(s)+'</li>').join('')}</ol>
  ${p.caption?'<strong>Legenda</strong><p>'+esc(p.caption)+'</p>':''}
  ${similar[i].length?'<p>Confira possível repetição com '+esc(similar[i].join(' · '))+'</p>':''}
+ <p><a href="/admin/agentes/marketing/estudio?workspace=am-consultoria&amp;company=star90&amp;day=${i+1}">Ver arte e editar no Estúdio Criativo</a></p>
  ${ok?submit('plan-reset',button('Voltar a rascunho'),id):submit('plan-approve','<label><input name="confirm" type="checkbox" required value="yes"> Revisei o texto desta peça</label>'+button('Aprovar texto'),id)}</details>`;
  }).join('')}</details>`;
 }

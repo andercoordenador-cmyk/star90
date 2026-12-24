@@ -1,6 +1,7 @@
+import {creative,planIntro,canPlan} from './star-creative.js';
 import {esc,button} from './view.js';
 import {brand,latest,parts} from './marketing.js';
-import {copy,keys} from './studio-render.js';
+import {copy,keys,frame} from './studio-render.js';
 import {studioHistory,studioRow,sourceRow,reviewPiece,savePiece,download,preview} from './studio.js';
 import {rateLimit} from 'express-rate-limit';
 
@@ -12,7 +13,7 @@ export function studioLink(scope,source){
 }
 function editor(scope,version,d,parent,source,form){
  const field=(name,label,max)=>`<label>${label} · até ${max} caracteres<input name="${name}" type="text" value="${esc(d[name])}" maxlength="${max}" ${name==='brand'&&process.env.PILOT_ONLY==='1'?'readonly':''} required></label>`;
- return form(link(scope),`${hidden('version',version)}${hidden('parent',parent)}${hidden('source',source)}${hidden('operation','create')}
+ return form(link(scope),`${d.template?hidden('template',d.template):''}${hidden('version',version)}${hidden('parent',parent)}${hidden('source',source)}${hidden('operation','create')}
  <h2>${parent?'Preparar revisão':'Criar campanha'}</h2>
  <p>${source?'Adapte o texto aprovado aos limites de cada quadro.':'Escreva as quatro etapas da sua mensagem.'} O post usa atenção, desejo e ação. Os outros formatos incluem as quatro etapas.</p>
  <div class="mk-grid">${field('brand','Marca',45)}
@@ -45,7 +46,16 @@ export function studioRoutes(app,path){
  app.get(path,async(req,res)=>{
   res.set('Cache-Control','private, no-store');
   const {scope}=res.locals.marketing;
-  const {id,source,asset}=req.query;
+  const {id,source,asset,day}=req.query;
+  let design;
+  if(day!==undefined){
+   if(!canPlan(scope)||id!==undefined||source!==undefined||typeof day!=='string'||!/^([1-9]|[12]\d|30)$/.test(day))return res.sendStatus(404);
+   design=await creative(day);
+   if(asset!==undefined){
+    if(typeof asset!=='string'||!/^(post0|slide[0-3]|story[0-3])$/.test(asset))return res.sendStatus(404);
+    return res.type('png').send(await frame(design,Number(asset.at(-1)),asset.slice(0,-1)));
+   }
+  }
   if(asset!==undefined)return preview(scope,id,asset,res);
   const profile=latest(scope);
   if(!profile)return res.status(409).send('Salve o briefing da empresa antes de criar peças.');
@@ -54,7 +64,7 @@ export function studioRoutes(app,path){
   if((id&&!row)||(source&&!draft)||(source&&id))return res.sendStatus(404);
   const identity=JSON.parse(profile.data).identity;
   const colors=identity.match(/#[a-f0-9]{6}\b/gi)||[];
-  const d=row?JSON.parse(row.data):{brand:brand(scope).name,base:colors[0]||'#152942',accent:colors[1]||'#f6b650',
+  const d=row?JSON.parse(row.data):design||{brand:brand(scope).name,base:colors[0]||'#152942',accent:colors[1]||'#f6b650',
    ...(draft?JSON.parse(draft.result).draft:{})};
   const history=studioHistory(scope);
   const home='/admin/agentes/marketing?'+new URLSearchParams({workspace:scope[0],company:scope[1]});
@@ -62,6 +72,7 @@ export function studioRoutes(app,path){
   res.locals.page('Estúdio Criativo',`<section class="admin-content"><div class="wrap agency-center mk">
    <nav><a href="${esc(home)}">← Agência de Marketing IA</a>${studioLink(scope)}</nav>
    <h1>Estúdio Criativo</h1><p>${esc(brand(scope).name)} · ${esc(identity)}</p>
+   ${!row&&!draft?planIntro(scope,link,day):''}
    ${row?proof(scope,row,version,form):''}
    ${row&&(row.replaced||row.version!==version)?'':`<details ${row?'':'open'}><summary>${row?'Editar e criar nova versão':'Composição AIDA'}</summary>
    ${row?'<p>Salvar outra versão desativa a exportação da anterior.</p>':''}
