@@ -1,0 +1,9 @@
+export const speech={
+ 5:['Dois canais receberam a mesma verba. Qual deles você manteria?','Imagine que o primeiro trouxe quarenta contatos e duas vendas. Cinco por cento.','O segundo trouxe quinze contatos e três vendas. Vinte por cento.','Antes de decidir, compare quanto sobrou de margem em cada canal.'],
+ 9:['Qual vai ser sua primeira decisão comercial de dois mil e vinte e sete?','No STAR 90, começo identificando onde a venda trava.','Se a equipe demora para responder, teste uma escala de atendimento.','Depois confira quantos contatos viraram conversas. Esse número melhorou?'],
+ 13:['Antes de abrir a tabela de preços, eu faço três perguntas.','Primeira. O que precisa mudar na sua operação?','Segunda. Quanto custa manter tudo como está?','Terceira. Como vocês vão escolher a solução? Agora, escute.'],
+ 19:['Seu cliente disse que ficou caro. O que você responde?','Antes de oferecer desconto, eu procuro entender a comparação.','O que pesou mais, o valor total, o prazo ou o que está incluído?','Cada resposta muda a negociação. Dê tempo para o cliente explicar.'],
+ 23:['Quer saber se confirmar na véspera reduz faltas nas reuniões?','Nesta semana, divida as reuniões realizadas pelas marcadas.','Na próxima, confirme na véspera e calcule a taxa de novo.','Compare as semanas. Se houver poucas reuniões, repita o teste.'],
+ 25:['Tem dez minutos para treinar sua equipe de vendas?','Use dois para escolher uma dificuldade. Por exemplo, comparar concorrentes.','Em cinco minutos, simule a conversa com um colega.','Nos três finais, dê um retorno e repitam a frase mais difícil.'],
+ 29:['O que se repete toda semana no comercial da sua empresa?','Se as reuniões caíram, vamos descobrir em qual etapa isso começou.','No STAR 90, escolhemos uma ação e um indicador para acompanhar.','Para solicitar seu diagnóstico comercial, envie STAR no Direct.']
+};

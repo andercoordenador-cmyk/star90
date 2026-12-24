@@ -42,3 +42,17 @@ test('composições do piloto respeitam limites e datas',async()=>{
   }
  }
 });
+test('roteiros em quatro cenas acompanham os sete Reels',async()=>{
+ const {speech}=await import('../star-speech.js');
+ const {creative,planIntro}=await import('../star-creative.js');
+ const scope=['am-consultoria','star90'];
+ for(const [i,p] of plan.entries()){
+  const d=await creative(i+1);
+  assert.equal(d.template,'portrait30');
+  assert.equal(!!speech[i+1],p.format==='Reel');
+  if(p.format==='Reel'){
+   assert.equal(speech[i+1].length,4);
+   assert.match(planIntro(scope,()=>'',String(i+1)),/15–20s/);
+  }
+ }
+});
