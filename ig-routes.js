@@ -89,7 +89,20 @@ export function igRoutes(app){
     if(plan&&!(operation==='check'&&plan.state==='uncertain'))return res.sendStatus(409);
    }
    switch(operation){
-    case 'connect':return res.redirect(303,authorize(scope,req.sessionID,req.body));
+    case 'connect':{
+     const destination=authorize(scope,req.sessionID,req.body);
+     if(!unified())return res.redirect(303,destination);
+     // End the same-origin form submission before navigating to Meta.
+     return res.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer',
+      Refresh:'1; url='+destination}).send(`<!doctype html><html lang="pt-BR">
+      <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>STAR 90 · Instagram</title>
+      <style>body{background:#091524;color:#fff;font:18px/1.5 system-ui;margin:10vh auto;max-width:36em;padding:24px}a{color:#ffc070}a:first-of-type{display:inline-block;padding:14px 22px;background:#e3a978;color:#151515;border-radius:10px;font-weight:bold}</style>
+      <main><h1>Abrindo a Meta…</h1><p>Confirme apenas a leitura do perfil e das mídias de @${esc(pilot.username)}.</p>
+      <a href="${esc(destination)}" rel="noreferrer">Continuar na Meta</a>
+      <p>Se a página não abrir automaticamente, use o botão acima em até 10 minutos.</p>
+      <div><a href="${esc(url(scope))}">Voltar ao STAR 90</a></div></main></html>`);
+    }
     case 'disconnect':disconnect(scope);break;
     case 'refresh':await refresh(scope);break;
     case 'prepare':await prepare(scope,req.body);break;
