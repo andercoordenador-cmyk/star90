@@ -27,8 +27,13 @@ export function ensure(ok){
 async function request(url,token,body){
  const headers=token?{Authorization:'Bearer '+token}:{};
  const response=await fetch(url,{method:body?'POST':'GET',body,headers,redirect:'error',signal:AbortSignal.timeout(15000)});
- ensure(response.ok);
  const data=await response.json();
+ if(unified()&&(!response.ok||data?.error)){
+  const err=Error('Consulta à Meta recusada');
+  err.metaCode=data?.error?.code;
+  throw err;
+ }
+ ensure(response.ok);
  ensure(data&&!data.error);
  return data;
 }
@@ -79,7 +84,7 @@ function expiry(token){
 }
 export async function connect(r,code){
  const scope=[r.workspace_id,r.company_id,r.actor],cfg=config();
- ensure(cfg&&brand(scope)&&typeof code==='string'&&code.length>0&&code.length<=2048);
+ ensure(cfg&&brand(scope)&&typeof code==='string'&&code.length>0&&code.length<=(unified()?8192:2048));
  const {token,me}=unified()?await unifiedAccount(request,ensure,code,cfg,r):await directAccount(cfg,r,code);
  const expires=expiry(token);
  const account=String(me.user_id??''),kind=String(me.account_type).toUpperCase();

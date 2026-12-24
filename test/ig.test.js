@@ -255,7 +255,12 @@ test('piloto unificado restringe conta, empresa, autorização e destinos',async
  const send=agencyFetch((url,opts)=>{
   const path=new URL(url).pathname;
   assert.equal(opts.redirect,'error');
-  if(path.endsWith('/access_token'))return Response.json({access_token:'fake-test-token'});
+  if(path.endsWith('/access_token')){
+   const params=new URL(url).searchParams;
+   assert.equal(params.get('redirect_uri'),pilot.origin+'/admin/agentes/marketing/instagram/callback');
+   if(params.get('code')==='denied')return Response.json({error:{code:100,message:'private'}},{status:400});
+   return Response.json({access_token:'fake-test-token'});
+  }
   assert.equal(opts.headers.Authorization,'Bearer fake-test-token');
   return Response.json(path.endsWith('/me')?{client_business_id:business}:{data:[{id,username:body.username}]});
  });
@@ -272,7 +277,8 @@ test('piloto unificado restringe conta, empresa, autorização e destinos',async
   assert.equal(consume('sess',email,state),undefined);
   return r;
  }
- await assert.rejects(connect(start(),'code'));
+ await assert.rejects(connect(start(),'denied'),{message:'Falha na etapa de troca do código (Meta 100).'});
+ await assert.rejects(connect(start(),'code'),/identificação do portfólio/);
  business=pilot.business;
  await assert.rejects(connect(start(),'code'));
  id=pilot.account;

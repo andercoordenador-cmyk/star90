@@ -1,4 +1,4 @@
-import {pilot,unified} from './ig-pilot.js';
+import {pilot,unified,PilotLoginError} from './ig-pilot.js';
 import {jobFor,paused} from './editorial-policy.js';
 import {rateLimit} from 'express-rate-limit';
 import {all} from './db.js';
@@ -77,7 +77,15 @@ export function igRoutes(app){
   try{
    await connect(r,req.query.code);
    return res.locals.go(url(scope),'Instagram conectado ao marketing.');
-  }catch{return res.locals.go(url(scope),'Falha ao conectar. Confira a conta, o vínculo e as permissões solicitadas.');}
+  }catch(error){
+   if(unified()){
+    const msg=error instanceof PilotLoginError?error.message:
+     typeof req.query.code!=='string'||!req.query.code||req.query.code.length>8192?
+      'Código de autorização ausente ou inválido.':'Falha na validação local ou ao salvar o vínculo.';
+    console.warn('Instagram STAR 90:',msg);
+    return res.locals.go(url(scope),msg);
+   }
+   return res.locals.go(url(scope),'Falha ao conectar. Confira a conta, o vínculo e as permissões solicitadas.');}
  });
  app.get(igPath,(req,res)=>res.locals.page('Instagram',panel(res.locals.marketing.scope,res.locals.form),{agencyStyles:true}));
  app.post(igPath,rateLimit({limit:20,windowMs:60000,keyGenerator:req=>req.user.email}),async(req,res)=>{
