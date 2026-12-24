@@ -40,3 +40,10 @@ export async function unifiedAccount(request,ensure,code,cfg,r){
  }
 }
 export class PilotLoginError extends Error {}
+
+const endpoint='https://graph.facebook.com/v27.0/'+pilot.account;
+export const readUrls=Object.freeze({
+ profile:endpoint+'?fields=id,username,biography',
+ media:endpoint+'/media?fields=id,caption,media_type,media_product_type,timestamp,permalink&limit=25',
+ simple:endpoint+'/media?fields=id,caption,media_type,timestamp&limit=25'
+});

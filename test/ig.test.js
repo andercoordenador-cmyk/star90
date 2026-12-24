@@ -289,3 +289,17 @@ test('piloto unificado restringe conta, empresa, autorização e destinos',async
  await assert.rejects(refresh(a));
  disconnect(a);
 });
+test('diagnóstico restringe leituras e escapa legendas',async()=>{
+ const {renderReview}=await import('../ig-review.js');
+ const {agencyFetch}=await import('../star-runtime.js');
+ const {readUrls}=await import('../ig-pilot.js');
+ const send=agencyFetch(()=>true);
+ for(const url of Object.values(readUrls)){
+  assert.equal(send(url),true);
+  assert.throws(()=>send(url,{method:'POST'}));
+  assert.throws(()=>send(url+'&fields=messages'));
+ }
+ const html=renderReview(null,[{caption:'STAR 90? <script>',media_type:'IMAGE',permalink:'javascript:bad'}]);
+ assert.match(html,/Menções ao STAR 90 em 1/);
+ assert.doesNotMatch(html,/<script>|javascript:/);
+});

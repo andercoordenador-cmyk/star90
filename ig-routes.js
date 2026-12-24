@@ -1,3 +1,4 @@
+import {review} from './ig-review.js';
 import {pilot,unified,PilotLoginError} from './ig-pilot.js';
 import {jobFor,paused} from './editorial-policy.js';
 import {rateLimit} from 'express-rate-limit';
@@ -39,6 +40,7 @@ function panel(scope,form){
  ${a?`<article><strong>@${esc(a.username)}</strong> · ${esc(a.kind)}<p>Token ${a.expires>Date.now()?'válido até':'expirado em'} ${date(a.expires)} BRT</p>
  <p>Permissões concedidas · ${esc(a.scopes)}</p>
  ${!unified()&&valid&&Date.now()-a.issued>=86400000?submit('refresh',button('Renovar acesso')):''}
+ ${unified()&&valid?submit('review',button('Diagnóstico editorial · Ler até 25 publicações')):''}
  ${submit('disconnect','<p>Remove o token do marketing e cancela preparos pendentes. Para revogar a permissão do aplicativo, use as configurações do Instagram. Isso pode afetar o SDR.</p>'+button('Desconectar do marketing'))}</article>`:'<p>Nenhuma conta vinculada.</p>'}
  <details ${a?'':'open'}><summary>Login e permissões</summary>${auth}</details>
  <h2>Publicação manual</h2>
@@ -97,6 +99,13 @@ export function igRoutes(app){
     if(plan&&!(operation==='check'&&plan.state==='uncertain'))return res.sendStatus(409);
    }
    switch(operation){
+    case 'review':{
+     if(!unified())return res.sendStatus(404);
+     res.set('Cache-Control','no-store');
+     const html=await review(scope,req.body.revision).catch(()=>null);
+     if(!html)return res.locals.go(url(scope),'Não foi possível ler as publicações do Instagram. Confira o acesso da conta.');
+     return res.locals.page('Diagnóstico editorial',html,{agencyStyles:true});
+    }
     case 'connect':{
      const destination=authorize(scope,req.sessionID,req.body);
      if(!unified())return res.redirect(303,destination);
