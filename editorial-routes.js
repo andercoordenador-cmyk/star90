@@ -1,3 +1,4 @@
+import {planView,decidePlan} from './star-plan-view.js';
 import {all} from './db.js';
 import {esc,button} from './view.js';
 import {brand,latest} from './marketing.js';
@@ -67,6 +68,7 @@ function page(scope,form,selected){
  return `<section class="admin-content"><div class="wrap agency-center mk">
  <nav><a href="${esc(url(scope,'/admin/agentes/marketing'))}">← Agência de Marketing IA</a><a href="${esc(url(scope,'/admin/agentes/marketing/instagram'))}">Instagram e histórico de envios</a></nav>
  <h1>Calendário editorial</h1><p>${esc(brand(scope).name)} · ${modes[p.mode]} · ${esc(zone)}</p>
+ ${planView(scope,submit)}
  ${globalPause()?'<p role="alert">Pausa geral no servidor. Nenhuma automação de marketing será iniciada.</p>':''}
  ${operator(scope[2])?submit(switchPaused()?'resumeAll':'pauseAll',button(switchPaused()?'Retomar todas as empresas':'Suspender automações de todas as empresas')):''}
  ${submit(p.paused?'resume':'pause',p.paused?'<p>Agendamentos pausados. Retomar pode executar horários ainda dentro da tolerância.</p>'+button('Retomar automações desta empresa'):button('Suspender automações desta empresa'))}
@@ -82,6 +84,10 @@ export function editorialRoutes(app){
  app.post(calendarPath,(req,res)=>{
   const {scope}=res.locals.marketing,b=req.body;
   try{
+   if(['plan-approve','plan-reset'].includes(b.operation)){
+    if(!decidePlan(scope,b))return res.sendStatus(422);
+    return res.locals.go(url(scope)+'#plano','Revisão interna atualizada. Nenhuma publicação agendada.');
+   }
    if(b.operation==='policy')setPolicy(scope,b);
    else if(b.operation==='pauseAll'||b.operation==='resumeAll')pauseAll(scope,b.operation==='pauseAll');
    else if(b.operation==='pause'||b.operation==='resume')pause(scope,b.operation==='pause');
