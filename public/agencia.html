@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agência de Marketing IA · STAR 90</title>
+<meta name="description" content="Agência de Marketing IA do STAR 90: estratégia, criação, calendário editorial, dashboard executivo, performance e PDCA, campanhas com inside sales e radar de tendências em um só painel.">
+<meta name="robots" content="index,follow">
+<link rel="icon" href="/am-favicon.png">
+<style>
+*{box-sizing:border-box}
+:root{
+  --bg:#08192e;--bg-2:#0b1f36;--panel:#0e2238;--line:#1c3a55;
+  --gold:#edbd70;--text:#e9e2d4;--muted:#9fb0c1;--ok:#5fd39a;
+  --radius:14px;--max:1120px;
+}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;min-height:100vh;background:var(--bg);
+  background-image:radial-gradient(900px 520px at 12% -8%,rgba(237,189,112,.10),transparent 60%),radial-gradient(1000px 620px at 88% 0%,rgba(38,104,160,.22),transparent 62%);
+  color:var(--text);
+  font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+a{color:var(--gold)}
+.wrap{max-width:var(--max);margin:0 auto;padding:22px 20px 56px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.brand{font-family:"Liberation Serif",Georgia,"Times New Roman",serif;font-size:20px;letter-spacing:.18em;color:var(--gold);text-decoration:none}
+.eyebrow{margin:38px 0 10px;font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:"Liberation Serif",Georgia,"Times New Roman",serif;font-size:clamp(30px,5vw,52px);line-height:1.1;margin:0 0 14px;font-weight:600}
+.lede{font-size:clamp(17px,2vw,20px);max-width:62ch;margin:0 0 20px}
+.muted{color:var(--muted)}
+.status{display:inline-flex;align-items:center;gap:10px;font-size:14px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:7px 14px;background:rgba(14,34,56,.6)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(95,211,154,.15);flex:none}
+.cta{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0 8px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:999px;border:1px solid var(--line);color:var(--text);text-decoration:none;font-weight:600;font-size:15px;background:rgba(14,34,56,.7)}
+.btn:hover{border-color:var(--gold);color:var(--gold)}
+.btn.solid{background:var(--gold);border-color:var(--gold);color:#08192e}
+.btn.solid:hover{color:#08192e;filter:brightness(1.06)}
+.btn.ghost{background:transparent}
+details.team{margin:26px 0 0;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);padding:0 18px}
+details.team>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0;font-weight:600}
+details.team>summary::-webkit-details-marker{display:none}
+details.team>summary::after{content:"▸";color:var(--gold);font-size:14px;flex:none}
+details.team[open]>summary::after{content:"▾"}
+.team-body{padding:0 0 18px}
+.team-body>p{margin:0 0 14px;font-size:14px;color:var(--muted)}
+.team-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:12px}
+.role{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:rgba(8,25,46,.55)}
+.role b{display:block;font-size:14px;color:var(--gold);font-weight:600}
+.role span{font-size:13px;color:var(--muted)}
+h2.section{font-family:"Liberation Serif",Georgia,"Times New Roman",serif;font-size:clamp(22px,3vw,30px);font-weight:600;margin:54px 0 6px}
+.section-note{margin:0;color:var(--muted);font-size:15px}
+.mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(288px,1fr));gap:16px;margin-top:22px}
+.mod{display:block;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);padding:18px;text-decoration:none;color:inherit;transition:border-color .15s ease,transform .15s ease}
+.mod:hover,.mod:focus-visible{border-color:var(--gold);transform:translateY(-2px)}
+.mod h3{margin:0 0 8px;font-size:17px;color:var(--gold)}
+.mod p{margin:0;font-size:14px;color:var(--muted)}
+.radar{margin-top:18px;border:1px solid var(--line);border-radius:var(--radius);padding:20px;background:linear-gradient(180deg,rgba(237,189,112,.08),transparent 70%),var(--panel)}
+.radar h3{margin:0 0 8px;font-size:17px;color:var(--gold)}
+.radar p{margin:0 0 12px;font-size:14px;color:var(--muted)}
+footer{margin-top:56px;padding-top:22px;border-top:1px solid var(--line);display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between;font-size:14px;color:var(--muted)}
+footer nav{display:flex;gap:18px;flex-wrap:wrap}
+@media (max-width:640px){
+  .wrap{padding:18px 16px 40px}
+  .top{padding-bottom:14px}
+  .mods{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){
+  .mod{transition:none}
+  .mod:hover,.mod:focus-visible{transform:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <a class="brand" href="/agencia.html">STAR 90</a>
+    <a class="btn ghost" href="/admin/agentes/marketing?workspace=am-consultoria&amp;company=star90">Entrar no painel</a>
+  </header>
+
+  <p class="eyebrow">Agência de Marketing IA · Modo manual</p>
+  <h1>Estratégia, criação e resultado no mesmo painel.</h1>
+
+  <p class="lede">
+    A Agência de Marketing IA do STAR 90 reúne um time de agentes especialistas
+    para transformar o seu briefing em peças, calendário, medições e decisões —
+    com aprovação humana em cada etapa.
+  </p>
+
+  <p class="status"><span class="dot" aria-hidden="true"></span> Base Turso · geração com Groq · Instagram em modo manual (publicação automática bloqueada)</p>
+
+  <div class="cta">
+    <a class="btn solid" href="/admin/agentes/marketing?workspace=am-consultoria&amp;company=star90">Abrir a Agência</a>
+    <a class="btn ghost" href="https://grupoamconsultoria.com.br/">Conhecer o STAR 90</a>
+  </div>
+
+  <details class="team">
+    <summary>Time de agentes · 17 especialistas</summary>
+    <div class="team-body">
+      <p>Cada geração escolhe um especialista disponível. O Diretor de Marketing e o Supervisor de Qualidade revisam todas as entregas antes da aprovação.</p>
+      <div class="team-grid">
+        <div class="role"><b>Diretor de Marketing</b><span>Coordena entregas e revisa resultados</span></div>
+        <div class="role"><b>Gestor de Marketing</b><span>Planeja a sequência de produção</span></div>
+        <div class="role"><b>Estrategista Digital</b><span>Define jornada e proposta</span></div>
+        <div class="role"><b>Inteligência de Mercado</b><span>Identifica segmentos com evidências</span></div>
+        <div class="role"><b>Caçador de Tendências Digitais</b><span>Avalia sinais de tendência</span></div>
+        <div class="role"><b>Analista de Concorrência</b><span>Diferencia a oferta</span></div>
+        <div class="role"><b>Especialista em AIDA</b><span>Conecta dor, desejo e ação</span></div>
+        <div class="role"><b>Copywriter</b><span>Redige a mensagem persuasiva</span></div>
+        <div class="role"><b>Designer Criativo</b><span>Descreve a composição visual</span></div>
+        <div class="role"><b>Produtor de Vídeos</b><span>Escreve roteiro por cenas</span></div>
+        <div class="role"><b>Social Media</b><span>Adapta a legenda ao canal</span></div>
+        <div class="role"><b>Especialista em SEO</b><span>Alinha o texto à intenção de busca</span></div>
+        <div class="role"><b>Gestor de Tráfego Pago</b><span>Propõe anúncios sem alterar verba</span></div>
+        <div class="role"><b>Especialista em Automação</b><span>Planeja cadência consentida</span></div>
+        <div class="role"><b>Supervisor de Qualidade</b><span>Verifica fatos, direitos, riscos e AIDA</span></div>
+        <div class="role"><b>Analista de Performance</b><span>Avalia evidências sem inferir causalidade</span></div>
+        <div class="role"><b>Conversão Comercial</b><span>Qualifica a chamada para contato</span></div>
+      </div>
+    </div>
+  </details>
+
+  <h2 class="section">Módulos da agência</h2>
+  <p class="section-note">Todos os módulos abrem no mesmo painel do STAR 90, com o acesso autorizado da sua conta.</p>
+
+  <div class="mods">
+    <a class="mod" href="/admin/agentes/marketing?workspace=am-consultoria&amp;company=star90">
+      <h3>Central · Modo Manual</h3>
+      <p>Briefing da marca, equipe de agentes, geração de peça AIDA, revisão e histórico de decisões.</p>
+    </a>
+    <a class="mod" href="/admin/agentes/marketing/estudio?workspace=am-consultoria&amp;company=star90">
+      <h3>Estúdio Criativo</h3>
+      <p>Transforma o texto aprovado em peça visual, com formatos para feed, story e outras saídas.</p>
+    </a>
+    <a class="mod" href="/admin/agentes/marketing/instagram?workspace=am-consultoria&amp;company=star90">
+      <h3>Instagram</h3>
+      <p>Conexão da conta profissional, permissões, histórico de envios e controle do que é publicado.</p>
+    </a>
+    <a class="mod" href="/admin/agentes/marketing/calendario?workspace=am-consultoria&amp;company=star90">
+      <h3>Calendário editorial</h3>
+      <p>Modo manual, semiautomático ou automático, frequência, horários e aprovação de cada slot.</p>
+    </a>
+    <a class="mod" href="/admin/agentes/marketing/executivo?workspace=am-consultoria&amp;company=star90">
+      <h3>Dashboard executivo</h3>
+      <p>Resultado comercial, jornada dos leads, desempenho por formato e plano de ação automático.</p>
+    </a>
+    <a class="mod" href="/admin/agentes/marketing/performance?workspace=am-consultoria&amp;company=star90">
+      <h3>Performance e PDCA</h3>
+      <p>Desempenho orgânico, testes A/B, resultados comerciais informados e ciclos de aprendizagem.</p>
+    </a>
+    <a class="mod" href="/admin/agentes/marketing/comercial?workspace=am-consultoria&amp;company=star90">
+      <h3>Campanhas e Inside Sales</h3>
+      <p>Link público de captação, qualificação de leads e acompanhamento do funil do CRM.</p>
+    </a>
+  </div>
+
+  <div class="radar">
+    <h3>Radar de Tendências</h3>
+    <p>Coleta diária de sinais para alimentar o briefing da marca e sugerir pautas e ângulos de conteúdo — com pausa e termos configuráveis por empresa.</p>
+    <a class="btn ghost" href="/admin/agentes/marketing?workspace=am-consultoria&amp;company=star90#radar">Ver o radar</a>
+  </div>
+
+  <footer>
+    <span>Agência de Marketing IA · aprovação interna. Nenhuma peça é publicada sem autorização.</span>
+    <nav>
+      <a href="/admin/agentes/marketing?workspace=am-consultoria&amp;company=star90">Entrar no painel</a>
+      <a href="https://grupoamconsultoria.com.br/">Site STAR 90</a>
+    </nav>
+  </footer>
+
+</div>
+</body>
+</html>
