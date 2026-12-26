@@ -998,11 +998,15 @@ test('ciclo da empresa, autenticação, persistência, permissões e publicaçã
  await admin(project+'/materiais',{});
  assert.equal((await manager('/cliente/materiais/apostila')).status,200);
  assert.equal((await other('/cliente/materiais/apostila')).status,404);
+ assert.match((await manager('/cliente')).html,/Responder questionário/);
+ assert.match((await manager('/cliente/diagnostico')).html,/0 de 4 etapas completas/);
+ assert.doesNotMatch((await manager('/cliente/diagnostico?etapa=5')).html,/Enviar para revisão/);
  const groups=[['Equipe piloto','Gestor','Ponto focal'],['Enviada, negociação, decisão','Escopo discutido','Planilha','Ações incompletas'],['P-34','Negociação','2026-01-01','Reunião','Validação técnica','Quem valida','Agendar revisão de escopo','Gestor','2026-01-08'],['Sem próximo passo','45%','Planilha','2026-01-01','40','18 de 40','Nenhuma']];
  for(const [i,values] of groups.entries()){
   const page=await manager('/cliente/diagnostico?etapa='+(i+1));
   const res=await manager('/cliente/diagnostico/'+(i+1),{...fields(values),version:version(page.html)});
   assert.match(res.location,new RegExp('etapa='+(i+2)+'$'),logs);
+  assert.match((await manager('/cliente/diagnostico')).html,new RegExp((i+1)+' de 4 etapas completas'));
  }
  assert.match((await manager('/cliente/diagnostico?etapa=1')).html,/Equipe piloto/);
  let page=await manager('/cliente/diagnostico?etapa=5');
